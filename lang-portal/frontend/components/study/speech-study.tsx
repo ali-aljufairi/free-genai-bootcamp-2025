@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Mic, MicOff, Image as ImageIcon, FileText, Loader2 } from "lucide-react";
+import { Mic, MicOff, Image as ImageIcon, FileText, Loader2, ScrollText } from "lucide-react";
 import { useSpeechStudy } from "@/hooks/api/use-speech-study";
+import { useChat } from '@ai-sdk/react';
 
 interface SpeechStudyProps {
     sessionId: string;
@@ -24,6 +25,31 @@ export function SpeechStudy({ sessionId, onComplete }: SpeechStudyProps) {
         stopRecording,
         formatTime
     } = useSpeechStudy();
+
+    const { messages, isLoading: isAnalyzing } = useChat({
+        api: "/api/analyze-speech",
+        id: sessionId,
+        body: {
+            transcript: transcription
+        }
+    });
+
+    const analysis = messages[messages.length - 1]?.content;
+
+    // Add useEffect to log messages and analysis
+    useEffect(() => {
+        if (messages.length > 0) {
+            console.log('Chat messages:', messages);
+            console.log('Latest analysis:', analysis);
+        }
+    }, [messages, analysis]);
+
+    // Add logging when transcription changes
+    useEffect(() => {
+        if (transcription) {
+            console.log('New transcription:', transcription);
+        }
+    }, [transcription]);
 
     return (
         <div className="space-y-6 min-h-screen w-full p-4 md:p-6 lg:p-8">
@@ -111,6 +137,23 @@ export function SpeechStudy({ sessionId, onComplete }: SpeechStudyProps) {
                             <h3 className="text-xl font-bold">Your Transcription</h3>
                         </div>
                         <p className="text-sm bg-muted p-4 rounded-md">{transcription}</p>
+                        
+                        {isAnalyzing ? (
+                            <div className="flex items-center justify-center mt-4">
+                                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                <span className="text-sm text-muted-foreground">Analyzing your speech...</span>
+                            </div>
+                        ) : analysis ? (
+                            <div className="mt-4">
+                                <div className="flex items-center gap-2 mb-2">
+                                    <ScrollText className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                                    <h4 className="font-semibold">Analysis</h4>
+                                </div>
+                                <div className="text-sm bg-muted/50 p-4 rounded-md prose prose-sm max-w-none">
+                                    {analysis}
+                                </div>
+                            </div>
+                        ) : null}
                     </CardContent>
                 </Card>
             )}
