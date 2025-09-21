@@ -4,11 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BookOpen, ArrowRight, Sparkles } from "lucide-react";
 import { useSignIn } from "@clerk/nextjs";
 import { toast } from "sonner";
+import Logo from "@/components/Logo";
 
 export default function Page() {
     const [email, setEmail] = useState("");
@@ -62,7 +64,7 @@ export default function Page() {
                 <Card className="glass-card border-0 shadow-2xl bg-background/80 backdrop-blur-xl rounded-3xl overflow-hidden">
                     <CardHeader className="text-center space-y-4">
                         <div className="mx-auto w-16 h-16 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl flex items-center justify-center">
-                            <BookOpen className="w-8 h-8 text-white" />
+                            <Logo className="w-8 h-8 text-white" />
                         </div>
                         <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
                             Welcome Back
