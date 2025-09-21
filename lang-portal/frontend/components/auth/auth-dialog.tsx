@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogClose, DialogTitle } from "@/components/ui
 import { SignIn, SignUp } from "@clerk/nextjs";
 import { X } from "lucide-react";
 import { clerkAppearance } from "@/lib/clerk-appearance";
+import { cn } from "@/lib/utils";
 
 type Mode = "sign-in" | "sign-up";
 
@@ -14,18 +15,30 @@ export interface AuthDialogProps {
 
 export function AuthDialog({ mode, open, onOpenChange }: AuthDialogProps) {
   const appearance = clerkAppearance;
+  // Surface container bounds when debugging layout in development
+  const debugOutline = process.env.NODE_ENV !== "production"
+    ? "outline outline-1 outline-dashed outline-red-500/70"
+    : "";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="bg-transparent border-0 shadow-none p-4 sm:p-8 rounded-none max-w-none w-full h-full animate-none duration-0 data-[state=open]:!animate-none data-[state=closed]:!animate-none flex items-center justify-center"
+        className={cn(
+          "bg-transparent border-0 shadow-none p-4 sm:p-8 rounded-none max-w-none w-full h-full animate-none duration-0 data-[state=open]:!animate-none data-[state=closed]:!animate-none flex items-center justify-center",
+          debugOutline,
+        )}
         overlayClassName="bg-black/80 backdrop-blur-lg animate-none duration-0"
         hideClose
       >
         <DialogTitle className="sr-only">
           {mode === "sign-in" ? "Sign in to Sorami" : "Sign up for Sorami"}
         </DialogTitle>
-        <div className="relative mx-auto w-full max-w-full sm:w-fit sm:max-w-lg min-h-[520px]">
+        <div
+          className={cn(
+            "relative mx-auto w-full max-w-full sm:w-[38rem] min-h-[520px]",
+            debugOutline,
+          )}
+        >
           {mode === "sign-in" ? (
             <SignIn
               appearance={appearance}
