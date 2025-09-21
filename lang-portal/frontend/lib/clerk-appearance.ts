@@ -6,11 +6,16 @@
  * Only removes development artifacts while preserving the original look.
  */
 
+// Adds visible outlines in development to help inspect layout bounds
+const DEBUG_OUTLINE = process.env.NODE_ENV !== "production"
+  ? " outline outline-1 outline-dashed outline-red-500/70"
+  : "";
+
 export const clerkAppearance = {
   elements: {
     // Base layout - restore original glass card styling
-    rootBox: "w-full flex flex-col items-center",
-    card: "glass-card rounded-2xl border border-blue-700/30 shadow-2xl bg-[#0A1120]/75 backdrop-blur-md p-12 w-full max-w-lg mx-auto min-h-[520px] relative",
+    rootBox: `w-full flex flex-col items-center sm:items-stretch sm:w-full${DEBUG_OUTLINE}`,
+    card: `glass-card rounded-2xl border border-blue-700/30 shadow-2xl bg-[#0A1120]/75 backdrop-blur-md p-10 sm:p-12 w-full !max-w-[38rem] sm:!w-[38rem] mx-auto min-h-[520px] relative${DEBUG_OUTLINE}`,
     
     // Headers - restore original styling
     headerTitle: "text-3xl font-bold text-white text-center mb-4",
@@ -20,7 +25,7 @@ export const clerkAppearance = {
     
     // Modal system - restore original backdrop
     modalBackdrop: "backdrop-blur-md bg-black/60 animate-none duration-0",
-    modalContent: "bg-transparent animate-none duration-0 flex items-center justify-center p-4 min-h-full",
+    modalContent: `bg-transparent animate-none duration-0 flex items-center justify-center p-4 min-h-full${DEBUG_OUTLINE}`,
     modalCloseButton: "hidden",
     
     // User button styling - restore original
@@ -40,6 +45,9 @@ export const clerkAppearance = {
     formFieldWarning: "text-yellow-400 text-sm mt-2",
     formFieldInfo: "text-blue-400 text-sm mt-2",
     formFieldLabelRow: "text-blue-100/90 mb-3",
+    form: `w-full${DEBUG_OUTLINE}`,
+    form__signIn: `w-full${DEBUG_OUTLINE}`,
+    form__signUp: `w-full${DEBUG_OUTLINE}`,
     
     // Buttons - restore original consistent styling
     formButtonPrimary: "h-14 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold shadow-lg shadow-blue-900/30 text-base mt-6",
@@ -49,7 +57,7 @@ export const clerkAppearance = {
     // Social authentication - restore original consistent styling
     socialButtonsBlockButton: "h-14 px-6 bg-[#0A1120]/40 border border-blue-700/40 text-white hover:bg-[#0A1120]/60 hover:border-blue-600/50 transition-all duration-200 flex items-center justify-center gap-3 rounded-lg backdrop-blur-sm mb-4",
     socialButtonsBlockButtonText: "text-white font-medium text-base leading-none",
-    socialButtonsBlockButtonContainer: "gap-4 mt-4 mb-8",
+    socialButtonsBlockButtonContainer: `gap-4 mt-4 mb-8 w-full${DEBUG_OUTLINE}`,
     socialButtonsBlockButtonArrow: "text-blue-200/70",
     socialButtonsProviderIcon: "!text-white filter brightness-100 contrast-100 w-6 h-6",
     socialButtonsProviderIcon__github: "w-6 h-6 filter invert brightness-0 contrast-100", 
@@ -59,11 +67,11 @@ export const clerkAppearance = {
     socialButtonsIconButton__google: "!text-white w-6 h-6",
     
     // Layout and spacing - restore original proportions
-    card__main: "gap-8 flex flex-col w-full",
-    main__signIn: "gap-6 w-full flex flex-col items-center",
-    main__signUp: "gap-6 w-full flex flex-col items-center", 
-    card__signIn: "gap-8 w-full",
-    card__signUp: "gap-8 w-full",
+    card__main: `gap-8 flex flex-col w-full sm:w-full${DEBUG_OUTLINE}`,
+    main__signIn: `gap-6 w-full flex flex-col items-stretch${DEBUG_OUTLINE}`,
+    main__signUp: `gap-6 w-full flex flex-col items-stretch${DEBUG_OUTLINE}`, 
+    card__signIn: `gap-8 w-full${DEBUG_OUTLINE}`,
+    card__signUp: `gap-8 w-full${DEBUG_OUTLINE}`,
     
     // Dividers - restore original styling
     dividerRow: "my-8",
@@ -71,7 +79,7 @@ export const clerkAppearance = {
     dividerText: "text-blue-100/85 text-base",
     
     // Footer - restore original theming
-    footer: "bg-transparent border-t border-blue-700/30 mt-8 pt-6",
+    footer: `bg-transparent border-t border-blue-700/30 mt-8 pt-6 w-full${DEBUG_OUTLINE}`,
     footerText: "text-blue-200/70 text-base",
     footerAction: "text-blue-300 hover:text-blue-200 font-medium underline underline-offset-2 transition-colors text-base",
     footerActionText: "text-blue-200/70 text-base",
@@ -90,8 +98,8 @@ export const clerkAppearance = {
     navbarButton: "hidden",
     
     // Background consistency
-    main: "bg-transparent w-full flex flex-col items-center",
-    page: "bg-transparent w-full",
+    main: `bg-transparent w-full flex flex-col items-center${DEBUG_OUTLINE}`,
+    page: `bg-transparent w-full${DEBUG_OUTLINE}`,
     
     // Hide development banners and debug elements
     footerActionLink__signUp: "text-blue-400 hover:text-blue-300 font-medium transition-colors text-base",
