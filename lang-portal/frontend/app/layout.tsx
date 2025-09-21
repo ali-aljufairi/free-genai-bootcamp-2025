@@ -15,6 +15,9 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Sorami - Language Learning Portal",
   description: "Learn Japanese with AI-powered tools and interactive features",
+  icons: {
+    icon: '/logo.ico',
+  },
 };
 
 export default function RootLayout({
