@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { useUserProfile } from "@/hooks/api/useGroup"
 import { useQueryClient } from "@tanstack/react-query"
-import { Settings, Globe, Clock, Target, GraduationCap, CheckCircle2 } from "lucide-react"
+import { Settings, Globe, Clock, Target, GraduationCap, CheckCircle2, BookOpenText } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -62,6 +62,8 @@ export function UserSettingsTab() {
     const [currentJLPTLevel, setCurrentJLPTLevel] = useState(5)
 
     const setJlptInStore = useUserSettingsStore((s) => s.setFromSettings)
+    const textHighlightAssistantEnabled = useUserSettingsStore((s) => s.textHighlightAssistantEnabled)
+    const setTextHighlightAssistantEnabled = useUserSettingsStore((s) => s.setTextHighlightAssistantEnabled)
 
     // Initialize form from user profile (only once on mount)
     useEffect(() => {
@@ -174,6 +176,23 @@ export function UserSettingsTab() {
                         </div>
                         <p className="text-xs text-muted-foreground">
                             Hide English translations to challenge yourself more
+                        </p>
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="highlight-assistant" className="text-sm font-medium flex items-center gap-2">
+                                <BookOpenText className="w-4 h-4 text-muted-foreground" />
+                                Highlight Dictionary Assistant
+                            </Label>
+                            <Switch
+                                id="highlight-assistant"
+                                checked={textHighlightAssistantEnabled}
+                                onCheckedChange={setTextHighlightAssistantEnabled}
+                            />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Show dictionary panel when text is highlighted anywhere in the app
                         </p>
                     </div>
 
@@ -314,4 +333,3 @@ export function UserSettingsTab() {
         </div>
     )
 }
-
