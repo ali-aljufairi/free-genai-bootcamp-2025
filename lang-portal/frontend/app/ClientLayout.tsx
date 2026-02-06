@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/components/providers/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useEffect } from "react"
+import { GlobalTextHighlightAssistant } from "@/components/common/global-text-highlight-assistant"
 // Import the instrumentation client for Sentry
 import "../instrumentation-client"
 
@@ -49,6 +50,7 @@ export default function ClientLayout({ children, nonce }: { children: React.Reac
             <main className="flex-1">{children}</main>
             <Footer />
           </div>
+          <GlobalTextHighlightAssistant />
           <Toaster />
         </ThemeProvider>
       </QueryClientProvider>
@@ -68,6 +70,7 @@ export default function ClientLayout({ children, nonce }: { children: React.Reac
           <main className="min-h-screen flex items-center justify-center p-4 md:p-8">
             {children}
           </main>
+          <GlobalTextHighlightAssistant />
           <Toaster />
         </ThemeProvider>
       </QueryClientProvider>
@@ -89,6 +92,7 @@ export default function ClientLayout({ children, nonce }: { children: React.Reac
             <main className="flex-1">{children}</main>
             <Footer />
           </div>
+          <GlobalTextHighlightAssistant />
           <Toaster />
         </ThemeProvider>
       </QueryClientProvider>
@@ -114,6 +118,7 @@ export default function ClientLayout({ children, nonce }: { children: React.Reac
             </main>
           </div>
         </div>
+        <GlobalTextHighlightAssistant />
         <Toaster />
       </ThemeProvider>
     </QueryClientProvider>
