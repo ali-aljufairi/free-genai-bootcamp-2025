@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/components/ui/use-mobile";
 import {
+  type DictionaryEntry,
   lookupHighlightedText,
   type HighlightLookupResult,
 } from "@/services/selection-lookup";
-import type { Kanji, Word } from "@/types/api";
 
 type AnchorPoint = {
   x: number;
@@ -58,20 +58,27 @@ function isInsideIgnoredElement(container: Node | null): boolean {
   );
 }
 
-function getWordPrimaryText(word: Word): string {
-  return (
-    (word as { kanji?: string }).kanji ??
-    (word as { japanese?: string }).japanese ??
-    word.kana ??
-    ""
-  );
+function getEntryPrimaryText(entry: DictionaryEntry): string {
+  return entry.word ?? entry.reading ?? entry.slug;
 }
 
-function getKanjiMeanings(kanji: Kanji): string {
-  if (!Array.isArray(kanji.meanings)) {
+function getEntrySecondaryText(entry: DictionaryEntry): string | null {
+  if (entry.word && entry.reading && entry.word !== entry.reading) {
+    return entry.reading;
+  }
+
+  if (!entry.word && entry.reading) {
+    return entry.reading;
+  }
+
+  return null;
+}
+
+function getEntryMeanings(entry: DictionaryEntry): string {
+  if (!Array.isArray(entry.meanings) || entry.meanings.length === 0) {
     return "";
   }
-  return kanji.meanings.slice(0, 6).join(", ");
+  return entry.meanings.slice(0, 4).join(", ");
 }
 
 export function GlobalTextHighlightAssistant() {
@@ -178,7 +185,7 @@ export function GlobalTextHighlightAssistant() {
 
       setLookupResult(result);
     } catch {
-      setErrorMessage("No explanation found for this selection.");
+      setErrorMessage("No dictionary result found for this selection.");
       setLookupResult(null);
     } finally {
       setIsLoading(false);
@@ -322,8 +329,8 @@ export function GlobalTextHighlightAssistant() {
     };
   }, [anchor, isMobile, viewport.height, viewport.width]);
 
-  const wordMatch = lookupResult?.wordMatch ?? null;
-  const kanjiMatch = lookupResult?.kanjiMatch ?? null;
+  const bestMatch = lookupResult?.bestMatch ?? null;
+  const alternatives = lookupResult?.alternatives ?? [];
 
   const showTrigger = Boolean(selectionText && anchor && !isPanelOpen);
   const showPanel = Boolean(anchor && isPanelOpen);
@@ -381,7 +388,7 @@ export function GlobalTextHighlightAssistant() {
             {isLoading && (
               <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 p-3 text-sm">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Looking up matching vocabulary...
+                Looking up dictionary entries...
               </div>
             )}
 
@@ -393,52 +400,68 @@ export function GlobalTextHighlightAssistant() {
 
             {!isLoading && !errorMessage && (
               <div className="space-y-3">
-                {wordMatch && (
+                {bestMatch && (
                   <section className="space-y-2 border-t border-border/60 pt-3">
                     <div className="flex items-center gap-2">
-                      <Badge variant="secondary">Word</Badge>
-                      {wordMatch.jlpt != null && (
-                        <Badge variant="outline">JLPT N{wordMatch.jlpt}</Badge>
-                      )}
+                      <Badge variant="secondary">Best Match</Badge>
+                      {bestMatch.isCommon && <Badge variant="outline">Common</Badge>}
+                      {bestMatch.jlpt.slice(0, 1).map((level) => (
+                        <Badge key={level} variant="outline">
+                          {level.toUpperCase()}
+                        </Badge>
+                      ))}
                     </div>
-                    <p className="text-lg font-semibold">{getWordPrimaryText(wordMatch)}</p>
-                    {wordMatch.kana && (
-                      <p className="text-sm text-muted-foreground">{wordMatch.kana}</p>
+                    <p className="text-lg font-semibold">{getEntryPrimaryText(bestMatch)}</p>
+                    {getEntrySecondaryText(bestMatch) && (
+                      <p className="text-sm text-muted-foreground">
+                        {getEntrySecondaryText(bestMatch)}
+                      </p>
                     )}
-                    {wordMatch.romaji && (
-                      <p className="text-sm text-muted-foreground">{wordMatch.romaji}</p>
+                    {getEntryMeanings(bestMatch) && (
+                      <p className="text-sm">{getEntryMeanings(bestMatch)}</p>
                     )}
-                    {wordMatch.english && <p className="text-sm">{wordMatch.english}</p>}
-                    {wordMatch.part_of_speech && (
+                    {bestMatch.partsOfSpeech.length > 0 && (
                       <p className="text-xs uppercase text-muted-foreground">
-                        {wordMatch.part_of_speech}
+                        {bestMatch.partsOfSpeech.slice(0, 2).join(" • ")}
                       </p>
                     )}
                   </section>
                 )}
 
-                {kanjiMatch && (
+                {alternatives.length > 0 && (
                   <section className="space-y-2 border-t border-border/60 pt-3">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="secondary">Kanji</Badge>
-                      {kanjiMatch.jlpt != null && (
-                        <Badge variant="outline">JLPT N{kanjiMatch.jlpt}</Badge>
-                      )}
-                    </div>
-                    <p className="text-2xl font-semibold">{kanjiMatch.character}</p>
-                    {getKanjiMeanings(kanjiMatch) && (
-                      <p className="text-sm">{getKanjiMeanings(kanjiMatch)}</p>
-                    )}
-                    <div className="space-y-1 text-xs text-muted-foreground">
-                      {kanjiMatch.onyomi && <p>Onyomi: {kanjiMatch.onyomi}</p>}
-                      {kanjiMatch.kunyomi && <p>Kunyomi: {kanjiMatch.kunyomi}</p>}
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      More Results
+                    </p>
+                    <div className="space-y-2">
+                      {alternatives.slice(0, 3).map((entry) => (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          className="w-full rounded-md border border-border/60 bg-muted/20 p-2 text-left transition-colors hover:bg-muted/35"
+                          data-no-text-highlight-assistant="true"
+                          onClick={() => window.open(entry.url, "_blank", "noopener,noreferrer")}
+                        >
+                          <p className="text-sm font-medium">{getEntryPrimaryText(entry)}</p>
+                          {getEntrySecondaryText(entry) && (
+                            <p className="text-xs text-muted-foreground">
+                              {getEntrySecondaryText(entry)}
+                            </p>
+                          )}
+                          {getEntryMeanings(entry) && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {getEntryMeanings(entry)}
+                            </p>
+                          )}
+                        </button>
+                      ))}
                     </div>
                   </section>
                 )}
 
-                {!wordMatch && !kanjiMatch && (
+                {!bestMatch && (
                   <div className="rounded-md border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground">
-                    No direct match in your vocabulary dataset yet.
+                    No matching dictionary result found.
                   </div>
                 )}
               </div>
@@ -459,8 +482,11 @@ export function GlobalTextHighlightAssistant() {
                 }
               >
                 <ExternalLink className="mr-2 h-3.5 w-3.5" />
-                Open In Jisho
+                Open Full Jisho Search
               </Button>
+              <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                Powered by Jisho.org
+              </p>
             </div>
           </div>
         </Card>
