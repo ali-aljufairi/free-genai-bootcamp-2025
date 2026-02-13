@@ -1,5 +1,5 @@
-import { DashboardLabLayout } from "@/components/dashboard-lab/lab-layout";
+import { LabHomePage } from "@/components/dashboard-lab/pages/lab-home-page";
 
 export default function DashboardLabPage() {
-  return <DashboardLabLayout />;
+  return <LabHomePage />;
 }

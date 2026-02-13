@@ -1,56 +1,72 @@
 export type DashboardVariantId =
-  | "variant-action-first"
-  | "variant-consistency"
-  | "variant-skill-mastery"
-  | "variant-plan-vs-actual"
-  | "variant-timeline";
+  | "action-first"
+  | "consistency"
+  | "mastery"
+  | "plan-vs-actual"
+  | "timeline";
 
 export interface DashboardVariantMeta {
   id: DashboardVariantId;
+  path: string;
   title: string;
   shortLabel: string;
   description: string;
+  accentClass: string;
 }
 
 export const DASHBOARD_VARIANTS: DashboardVariantMeta[] = [
   {
-    id: "variant-action-first",
-    title: "Action-First Command Center",
+    id: "action-first",
+    path: "/dashboard/lab/action-first",
+    title: "Action Board",
     shortLabel: "Action",
-    description: "Immediate next-step dashboard with fast resume actions.",
+    description: "Immediate execution mode with next-best-action and quick fallback paths.",
+    accentClass: "from-blue-500/30 to-cyan-500/20",
   },
   {
-    id: "variant-consistency",
-    title: "Consistency Coach",
-    shortLabel: "Streak",
-    description: "Habit-focused dashboard centered around momentum and streak health.",
+    id: "consistency",
+    path: "/dashboard/lab/consistency",
+    title: "Coach Panel",
+    shortLabel: "Coach",
+    description: "Diagnosis-driven mode focused on streak protection and daily playbook clarity.",
+    accentClass: "from-green-500/30 to-emerald-500/20",
   },
   {
-    id: "variant-skill-mastery",
-    title: "Skill Mastery Board",
-    shortLabel: "Mastery",
-    description: "Track skill lanes and where to focus to improve weakest areas.",
+    id: "mastery",
+    path: "/dashboard/lab/mastery",
+    title: "Planner Grid",
+    shortLabel: "Planner",
+    description: "Tune per-activity load to fit available time and motivation without over-planning.",
+    accentClass: "from-amber-500/30 to-orange-500/20",
   },
   {
-    id: "variant-plan-vs-actual",
-    title: "Plan vs Actual",
-    shortLabel: "Plan",
-    description: "Compares planned daily targets against actual completed work.",
+    id: "plan-vs-actual",
+    path: "/dashboard/lab/plan-vs-actual",
+    title: "Analytics-First",
+    shortLabel: "Insights",
+    description: "Read trend signals and activity mix before deciding where to act next.",
+    accentClass: "from-violet-500/30 to-fuchsia-500/20",
   },
   {
-    id: "variant-timeline",
-    title: "Timeline + Controls",
+    id: "timeline",
+    path: "/dashboard/lab/timeline",
+    title: "Mission Timeline",
     shortLabel: "Timeline",
-    description: "Chronological learning view paired with quick progress controls.",
+    description: "Story-style daily timeline with manual controls for targeted corrections.",
+    accentClass: "from-rose-500/30 to-pink-500/20",
   },
 ];
 
-const variantIds = new Set<string>(DASHBOARD_VARIANTS.map((variant) => variant.id));
+const idSet = new Set<DashboardVariantId>(DASHBOARD_VARIANTS.map((variant) => variant.id));
 
 export function isDashboardVariantId(value: string): value is DashboardVariantId {
-  return variantIds.has(value);
+  return idSet.has(value as DashboardVariantId);
 }
 
-export function getDashboardVariantById(id: DashboardVariantId): DashboardVariantMeta {
+export function getVariantById(id: DashboardVariantId): DashboardVariantMeta {
   return DASHBOARD_VARIANTS.find((variant) => variant.id === id) ?? DASHBOARD_VARIANTS[0];
+}
+
+export function getVariantByPath(pathname: string): DashboardVariantMeta | null {
+  return DASHBOARD_VARIANTS.find((variant) => pathname === variant.path) ?? null;
 }
