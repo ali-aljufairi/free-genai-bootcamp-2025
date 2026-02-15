@@ -9,19 +9,13 @@ import { GroupSelector } from "./shared/group-selector"
 import { SRSThresholdSelector } from "./shared/srs-threshold-selector"
 import { TimerSelector } from "./shared/timer-selector"
 import { KanjiDisplayOptions } from "./shared/kanji-display-options"
+import type { KanjiPracticeMode } from "@/lib/flashcard-practice-modes"
 
 interface FlashcardPreferences {
     level: number
     selectedGroup: number | null
     count: number
-    showCharacter: boolean
-    showOnyomi: boolean
-    showKunyomi: boolean
-    showKanjiEnglish: boolean
-    askForCharacter: boolean
-    askForOnyomi: boolean
-    askForKunyomi: boolean
-    askForKanjiEnglish: boolean
+    practiceMode: KanjiPracticeMode
     requiredCorrectCount: number
     timerDuration: number
 }
@@ -38,8 +32,7 @@ interface KanjiFlashcardConfigProps {
     onLevelChange: (level: number) => void
     onGroupChange: (groupId: number | null) => void
     onCountChange: (count: number) => void
-    onShowOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'showCharacter' | 'showOnyomi' | 'showKunyomi' | 'showKanjiEnglish'>>) => void
-    onAskOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'askForCharacter' | 'askForOnyomi' | 'askForKunyomi' | 'askForKanjiEnglish'>>) => void
+    onPracticeModeChange: (mode: KanjiPracticeMode) => void
     onThresholdChange: (count: number) => void
     onTimerChange: (duration: number) => void
     onStart: () => void
@@ -53,8 +46,7 @@ export function KanjiFlashcardConfig({
     onLevelChange,
     onGroupChange,
     onCountChange,
-    onShowOptionsChange,
-    onAskOptionsChange,
+    onPracticeModeChange,
     onThresholdChange,
     onTimerChange,
     onStart,
@@ -114,20 +106,8 @@ export function KanjiFlashcardConfig({
                 <Card className="glass-card mb-4">
                     <CardContent className="p-4 space-y-4">
                         <KanjiDisplayOptions
-                            showOptions={{
-                                showCharacter: preferences.showCharacter,
-                                showOnyomi: preferences.showOnyomi,
-                                showKunyomi: preferences.showKunyomi,
-                                showKanjiEnglish: preferences.showKanjiEnglish
-                            }}
-                            askOptions={{
-                                askForCharacter: preferences.askForCharacter,
-                                askForOnyomi: preferences.askForOnyomi,
-                                askForKunyomi: preferences.askForKunyomi,
-                                askForKanjiEnglish: preferences.askForKanjiEnglish
-                            }}
-                            onShowOptionsChange={onShowOptionsChange}
-                            onAskOptionsChange={onAskOptionsChange}
+                            practiceMode={preferences.practiceMode}
+                            onPracticeModeChange={onPracticeModeChange}
                             isMobile={true}
                         />
                     </CardContent>
@@ -207,20 +187,8 @@ export function KanjiFlashcardConfig({
 
                     {/* Display Options */}
                     <KanjiDisplayOptions
-                        showOptions={{
-                            showCharacter: preferences.showCharacter,
-                            showOnyomi: preferences.showOnyomi,
-                            showKunyomi: preferences.showKunyomi,
-                            showKanjiEnglish: preferences.showKanjiEnglish
-                        }}
-                        askOptions={{
-                            askForCharacter: preferences.askForCharacter,
-                            askForOnyomi: preferences.askForOnyomi,
-                            askForKunyomi: preferences.askForKunyomi,
-                            askForKanjiEnglish: preferences.askForKanjiEnglish
-                        }}
-                        onShowOptionsChange={onShowOptionsChange}
-                        onAskOptionsChange={onAskOptionsChange}
+                        practiceMode={preferences.practiceMode}
+                        onPracticeModeChange={onPracticeModeChange}
                         isMobile={false}
                     />
 
@@ -240,4 +208,3 @@ export function KanjiFlashcardConfig({
         </div>
     )
 }
-

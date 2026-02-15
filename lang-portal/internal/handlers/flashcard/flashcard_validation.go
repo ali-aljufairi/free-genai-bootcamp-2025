@@ -32,12 +32,18 @@ func (h *FlashcardHandler) validateFlashcardConfig(config *FlashcardConfig) erro
 		if config.WordOptions == nil {
 			return errors.New("word_options is required for word flashcards")
 		}
+		if err := normalizeWordPracticeOptions(config.WordOptions); err != nil {
+			return err
+		}
 		if err := h.validateWordOptions(config.WordOptions); err != nil {
 			return err
 		}
 	} else if config.FlashcardType == FlashcardTypeKanji {
 		if config.KanjiOptions == nil {
 			return errors.New("kanji_options is required for kanji flashcards")
+		}
+		if err := normalizeKanjiPracticeOptions(config.KanjiOptions); err != nil {
+			return err
 		}
 		if err := h.validateKanjiOptions(config.KanjiOptions); err != nil {
 			return err

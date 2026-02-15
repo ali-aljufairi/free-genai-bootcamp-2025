@@ -1,6 +1,12 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { PartOfSpeech } from '@/types/pos-enum'
+import {
+  DEFAULT_WORD_PRACTICE_MODE,
+  WordPracticeMode,
+  detectWordPracticeModeFromOptions,
+  resolveWordPracticeMode,
+} from '@/lib/flashcard-practice-modes'
 
 export interface WordFlashcardPreferences {
   // Content Selection
@@ -8,6 +14,9 @@ export interface WordFlashcardPreferences {
   selectedCourse: number | null
   selectedUnit: number | null
   count: number
+
+  // Practice Mode
+  practiceMode: WordPracticeMode
   
   // Part of Speech Filtering
   selectedPartsOfSpeech: PartOfSpeech[]
@@ -38,6 +47,7 @@ interface WordFlashcardStore extends WordFlashcardPreferences {
   setCourse: (courseId: number | null) => void
   setUnit: (unitId: number | null) => void
   setCount: (count: number) => void
+  setPracticeMode: (practiceMode: WordPracticeMode) => void
   setPartsOfSpeech: (parts: PartOfSpeech[]) => void
   setUseSRS: (useSRS: boolean) => void
   setRequiredCorrectCount: (count: number) => void
@@ -53,23 +63,27 @@ interface WordFlashcardStore extends WordFlashcardPreferences {
   resetToDefaults: () => void
 }
 
+const defaultModeOptions = resolveWordPracticeMode(DEFAULT_WORD_PRACTICE_MODE)
+
 const defaultPreferences: WordFlashcardPreferences = {
   level: 5,
   selectedCourse: null,
   selectedUnit: null,
   count: 10,
+
+  practiceMode: DEFAULT_WORD_PRACTICE_MODE,
   
   selectedPartsOfSpeech: [],
   
-  showKana: true,
-  showKanji: false,
-  showRomaji: false,
-  showEnglish: false,
-  
-  askForKana: false,
-  askForKanji: false,
-  askForRomaji: false,
-  askForEnglish: true,
+  showKana: defaultModeOptions.showKana,
+  showKanji: defaultModeOptions.showKanji,
+  showRomaji: defaultModeOptions.showRomaji,
+  showEnglish: defaultModeOptions.showEnglish,
+
+  askForKana: defaultModeOptions.askForKana,
+  askForKanji: defaultModeOptions.askForKanji,
+  askForRomaji: defaultModeOptions.askForRomaji,
+  askForEnglish: defaultModeOptions.askForEnglish,
   
   useSRS: false,
   requiredCorrectCount: 3,
@@ -86,6 +100,11 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
       setCourse: (selectedCourse) => set({ selectedCourse, selectedUnit: null }),
       setUnit: (selectedUnit) => set({ selectedUnit }),
       setCount: (count) => set({ count }),
+      setPracticeMode: (practiceMode) =>
+        set({
+          practiceMode,
+          ...resolveWordPracticeMode(practiceMode),
+        }),
       setPartsOfSpeech: (selectedPartsOfSpeech) => set({ selectedPartsOfSpeech }),
       setUseSRS: (useSRS) => set({ useSRS }),
       setRequiredCorrectCount: (requiredCorrectCount) => set({ requiredCorrectCount }),
@@ -94,6 +113,10 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
       setShowOptions: (options) => {
         set((state) => {
           const newState = { ...state, ...options }
+          const detected = detectWordPracticeModeFromOptions(newState)
+          if (detected) {
+            newState.practiceMode = detected
+          }
           return newState
         })
         get().validateAndFixOptions()
@@ -102,6 +125,10 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
       setAskOptions: (options) => {
         set((state) => {
           const newState = { ...state, ...options }
+          const detected = detectWordPracticeModeFromOptions(newState)
+          if (detected) {
+            newState.practiceMode = detected
+          }
           return newState
         })
         get().validateAndFixOptions()
@@ -146,7 +173,12 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
               newState.showRomaji = true
             }
           }
-          
+
+          const detected = detectWordPracticeModeFromOptions(newState)
+          if (detected) {
+            newState.practiceMode = detected
+          }
+
           return newState
         })
       },
@@ -155,8 +187,36 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
     }),
     {
       name: 'word-flashcard-preferences',
-      version: 1,
+      version: 2,
+      migrate: (persistedState, version) => {
+        const previous = persistedState as Partial<WordFlashcardPreferences> | undefined
+        const mergedState: WordFlashcardPreferences = {
+          ...defaultPreferences,
+          ...(previous ?? {}),
+        }
+
+        if (version < 2) {
+          const detected = detectWordPracticeModeFromOptions(mergedState)
+          const practiceMode = detected ?? DEFAULT_WORD_PRACTICE_MODE
+          return {
+            ...mergedState,
+            practiceMode,
+            ...resolveWordPracticeMode(practiceMode),
+          }
+        }
+
+        if (!mergedState.practiceMode) {
+          const detected = detectWordPracticeModeFromOptions(mergedState)
+          const practiceMode = detected ?? DEFAULT_WORD_PRACTICE_MODE
+          return {
+            ...mergedState,
+            practiceMode,
+            ...resolveWordPracticeMode(practiceMode),
+          }
+        }
+
+        return mergedState
+      },
     }
   )
 )
-

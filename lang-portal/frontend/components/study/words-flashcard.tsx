@@ -54,11 +54,12 @@ export function WordsFlashcard() {
     const globalJlptLevel = useUserSettingsStore((s) => s.currentJlptLevel)
     const {
         level, selectedCourse, selectedUnit, count, selectedPartsOfSpeech,
+        practiceMode,
         showKana, showKanji, showRomaji, showEnglish,
         askForKana, askForKanji, askForRomaji, askForEnglish,
         requiredCorrectCount, timerDuration,
-        setLevel, setCourse, setUnit, setCount, setPartsOfSpeech, setRequiredCorrectCount, setTimerDuration,
-        setShowOptions, setAskOptions, validateAndFixOptions
+        setLevel, setCourse, setUnit, setCount, setPartsOfSpeech, setPracticeMode,
+        setRequiredCorrectCount, setTimerDuration, validateAndFixOptions
     } = store
 
     const effectiveLevel = level === 5 && globalJlptLevel ? globalJlptLevel : level
@@ -239,6 +240,7 @@ export function WordsFlashcard() {
                     has_kanji: undefined
                 },
                 word_options: {
+                    practice_mode: practiceMode,
                     show_kana: showKana,
                     show_kanji: showKanji,
                     show_romaji: showRomaji,
@@ -299,6 +301,7 @@ export function WordsFlashcard() {
                 has_kanji: undefined
             },
             word_options: {
+                practice_mode: practiceMode,
                 show_kana: showKana,
                 show_kanji: showKanji,
                 show_romaji: showRomaji,
@@ -493,14 +496,7 @@ export function WordsFlashcard() {
                     selectedUnit,
                     count,
                     selectedPartsOfSpeech,
-                    showKana,
-                    showKanji,
-                    showRomaji,
-                    showEnglish,
-                    askForKana,
-                    askForKanji,
-                    askForRomaji,
-                    askForEnglish,
+                    practiceMode,
                     requiredCorrectCount,
                     timerDuration
                 }}
@@ -511,8 +507,7 @@ export function WordsFlashcard() {
                 onUnitChange={setUnit}
                 onCountChange={setCount}
                 onPartsOfSpeechChange={setPartsOfSpeech}
-                onShowOptionsChange={setShowOptions}
-                onAskOptionsChange={setAskOptions}
+                onPracticeModeChange={setPracticeMode}
                 onThresholdChange={setRequiredCorrectCount}
                 onTimerChange={setTimerDuration}
                 onStart={startSession}

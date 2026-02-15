@@ -1,11 +1,20 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import {
+  DEFAULT_KANJI_PRACTICE_MODE,
+  KanjiPracticeMode,
+  detectKanjiPracticeModeFromOptions,
+  resolveKanjiPracticeMode,
+} from '@/lib/flashcard-practice-modes'
 
 export interface KanjiFlashcardPreferences {
   // Content Selection
   level: number
   selectedGroup: number | null
   count: number
+
+  // Practice Mode
+  practiceMode: KanjiPracticeMode
   
   // Display Options (Kanji)
   showCharacter: boolean
@@ -31,6 +40,7 @@ interface KanjiFlashcardStore extends KanjiFlashcardPreferences {
   setLevel: (level: number) => void
   setGroup: (groupId: number | null) => void
   setCount: (count: number) => void
+  setPracticeMode: (practiceMode: KanjiPracticeMode) => void
   setRequiredCorrectCount: (count: number) => void
   setTimerDuration: (duration: number) => void
   
@@ -44,21 +54,25 @@ interface KanjiFlashcardStore extends KanjiFlashcardPreferences {
   resetToDefaults: () => void
 }
 
+const defaultModeOptions = resolveKanjiPracticeMode(DEFAULT_KANJI_PRACTICE_MODE)
+
 const defaultPreferences: KanjiFlashcardPreferences = {
   level: 5,
   selectedGroup: null,
   count: 10,
+
+  practiceMode: DEFAULT_KANJI_PRACTICE_MODE,
   
   // Kanji defaults
-  showCharacter: true,
-  showOnyomi: false,
-  showKunyomi: false,
-  showKanjiEnglish: false,
-  
-  askForCharacter: false,
-  askForOnyomi: false,
-  askForKunyomi: false,
-  askForKanjiEnglish: true,
+  showCharacter: defaultModeOptions.showCharacter,
+  showOnyomi: defaultModeOptions.showOnyomi,
+  showKunyomi: defaultModeOptions.showKunyomi,
+  showKanjiEnglish: defaultModeOptions.showKanjiEnglish,
+
+  askForCharacter: defaultModeOptions.askForCharacter,
+  askForOnyomi: defaultModeOptions.askForOnyomi,
+  askForKunyomi: defaultModeOptions.askForKunyomi,
+  askForKanjiEnglish: defaultModeOptions.askForKanjiEnglish,
   
   requiredCorrectCount: 3,
   
@@ -73,12 +87,21 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
       setLevel: (level) => set({ level }),
       setGroup: (selectedGroup) => set({ selectedGroup }),
       setCount: (count) => set({ count }),
+      setPracticeMode: (practiceMode) =>
+        set({
+          practiceMode,
+          ...resolveKanjiPracticeMode(practiceMode),
+        }),
       setRequiredCorrectCount: (requiredCorrectCount) => set({ requiredCorrectCount }),
       setTimerDuration: (timerDuration) => set({ timerDuration }),
       
       setKanjiShowOptions: (options) => {
         set((state) => {
           const newState = { ...state, ...options }
+          const detected = detectKanjiPracticeModeFromOptions(newState)
+          if (detected) {
+            newState.practiceMode = detected
+          }
           return newState
         })
         get().validateAndFixKanjiOptions()
@@ -87,6 +110,10 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
       setKanjiAskOptions: (options) => {
         set((state) => {
           const newState = { ...state, ...options }
+          const detected = detectKanjiPracticeModeFromOptions(newState)
+          if (detected) {
+            newState.practiceMode = detected
+          }
           return newState
         })
         get().validateAndFixKanjiOptions()
@@ -133,7 +160,12 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
               newState.showKunyomi = true
             }
           }
-          
+
+          const detected = detectKanjiPracticeModeFromOptions(newState)
+          if (detected) {
+            newState.practiceMode = detected
+          }
+
           return newState
         })
       },
@@ -142,8 +174,36 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
     }),
     {
       name: 'kanji-flashcard-preferences',
-      version: 1,
+      version: 2,
+      migrate: (persistedState, version) => {
+        const previous = persistedState as Partial<KanjiFlashcardPreferences> | undefined
+        const mergedState: KanjiFlashcardPreferences = {
+          ...defaultPreferences,
+          ...(previous ?? {}),
+        }
+
+        if (version < 2) {
+          const detected = detectKanjiPracticeModeFromOptions(mergedState)
+          const practiceMode = detected ?? DEFAULT_KANJI_PRACTICE_MODE
+          return {
+            ...mergedState,
+            practiceMode,
+            ...resolveKanjiPracticeMode(practiceMode),
+          }
+        }
+
+        if (!mergedState.practiceMode) {
+          const detected = detectKanjiPracticeModeFromOptions(mergedState)
+          const practiceMode = detected ?? DEFAULT_KANJI_PRACTICE_MODE
+          return {
+            ...mergedState,
+            practiceMode,
+            ...resolveKanjiPracticeMode(practiceMode),
+          }
+        }
+
+        return mergedState
+      },
     }
   )
 )
-

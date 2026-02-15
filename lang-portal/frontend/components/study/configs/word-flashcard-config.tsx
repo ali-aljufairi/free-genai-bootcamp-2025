@@ -13,6 +13,7 @@ import { DisplayOptions } from "./shared/display-options"
 import { PartOfSpeechSelector } from "@/components/ui/part-of-speech-selector"
 import { PartOfSpeech, PARTS_OF_SPEECH } from "@/types/pos-enum"
 import type { Course, Unit } from "@/types/api"
+import type { WordPracticeMode } from "@/lib/flashcard-practice-modes"
 
 interface FlashcardPreferences {
     level: number
@@ -20,14 +21,7 @@ interface FlashcardPreferences {
     selectedUnit: number | null
     count: number
     selectedPartsOfSpeech: PartOfSpeech[]
-    showKana: boolean
-    showKanji: boolean
-    showRomaji: boolean
-    showEnglish: boolean
-    askForKana: boolean
-    askForKanji: boolean
-    askForRomaji: boolean
-    askForEnglish: boolean
+    practiceMode: WordPracticeMode
     requiredCorrectCount: number
     timerDuration: number
 }
@@ -41,8 +35,7 @@ interface WordFlashcardConfigProps {
     onUnitChange: (unitId: number | null) => void
     onCountChange: (count: number) => void
     onPartsOfSpeechChange: (parts: PartOfSpeech[]) => void
-    onShowOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'showKana' | 'showKanji' | 'showRomaji' | 'showEnglish'>>) => void
-    onAskOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'askForKana' | 'askForKanji' | 'askForRomaji' | 'askForEnglish'>>) => void
+    onPracticeModeChange: (mode: WordPracticeMode) => void
     onThresholdChange: (count: number) => void
     onTimerChange: (duration: number) => void
     onStart: () => void
@@ -59,8 +52,7 @@ export function WordFlashcardConfig({
     onUnitChange,
     onCountChange,
     onPartsOfSpeechChange,
-    onShowOptionsChange,
-    onAskOptionsChange,
+    onPracticeModeChange,
     onThresholdChange,
     onTimerChange,
     onStart,
@@ -123,20 +115,8 @@ export function WordFlashcardConfig({
                 <Card className="glass-card mb-4">
                     <CardContent className="p-4 space-y-4">
                         <DisplayOptions
-                            showOptions={{
-                                showKana: preferences.showKana,
-                                showKanji: preferences.showKanji,
-                                showRomaji: preferences.showRomaji,
-                                showEnglish: preferences.showEnglish
-                            }}
-                            askOptions={{
-                                askForKana: preferences.askForKana,
-                                askForKanji: preferences.askForKanji,
-                                askForRomaji: preferences.askForRomaji,
-                                askForEnglish: preferences.askForEnglish
-                            }}
-                            onShowOptionsChange={onShowOptionsChange}
-                            onAskOptionsChange={onAskOptionsChange}
+                            practiceMode={preferences.practiceMode}
+                            onPracticeModeChange={onPracticeModeChange}
                             isMobile={true}
                         />
                     </CardContent>
@@ -267,20 +247,8 @@ export function WordFlashcardConfig({
 
                     {/* Display Options */}
                     <DisplayOptions
-                        showOptions={{
-                            showKana: preferences.showKana,
-                            showKanji: preferences.showKanji,
-                            showRomaji: preferences.showRomaji,
-                            showEnglish: preferences.showEnglish
-                        }}
-                        askOptions={{
-                            askForKana: preferences.askForKana,
-                            askForKanji: preferences.askForKanji,
-                            askForRomaji: preferences.askForRomaji,
-                            askForEnglish: preferences.askForEnglish
-                        }}
-                        onShowOptionsChange={onShowOptionsChange}
-                        onAskOptionsChange={onAskOptionsChange}
+                        practiceMode={preferences.practiceMode}
+                        onPracticeModeChange={onPracticeModeChange}
                         isMobile={false}
                     />
 

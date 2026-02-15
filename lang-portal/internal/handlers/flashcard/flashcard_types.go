@@ -10,6 +10,28 @@ const (
 	FlashcardTypeKanji FlashcardType = "kanji"
 )
 
+// WordPracticeMode represents a predefined word practice pattern.
+type WordPracticeMode string
+
+const (
+	WordPracticeModeJapaneseToEnglish WordPracticeMode = "word_japanese_to_english"
+	WordPracticeModeEnglishToJapanese WordPracticeMode = "word_english_to_japanese"
+	WordPracticeModeKanjiToKana       WordPracticeMode = "word_kanji_to_kana"
+	WordPracticeModeKanaToKanji       WordPracticeMode = "word_kana_to_kanji"
+	WordPracticeModeMixedRecall       WordPracticeMode = "word_mixed_recall"
+)
+
+// KanjiPracticeMode represents a predefined kanji practice pattern.
+type KanjiPracticeMode string
+
+const (
+	KanjiPracticeModeCharacterToMeaning KanjiPracticeMode = "kanji_character_to_meaning"
+	KanjiPracticeModeMeaningToCharacter KanjiPracticeMode = "kanji_meaning_to_character"
+	KanjiPracticeModeCharacterToOnyomi  KanjiPracticeMode = "kanji_character_to_onyomi"
+	KanjiPracticeModeCharacterToKunyomi KanjiPracticeMode = "kanji_character_to_kunyomi"
+	KanjiPracticeModeMixedReadings      KanjiPracticeMode = "kanji_mixed_readings"
+)
+
 // ContentSource represents the source of flashcard content
 type ContentSource string
 
@@ -22,6 +44,8 @@ const (
 
 // WordPracticeOptions represents what the user wants to practice for words
 type WordPracticeOptions struct {
+	PracticeMode WordPracticeMode `json:"practice_mode"` // Optional: predefined mode that maps to ask/show fields
+
 	ShowKana    bool `json:"show_kana"`    // Show hiragana/katakana reading
 	ShowKanji   bool `json:"show_kanji"`   // Show kanji writing
 	ShowRomaji  bool `json:"show_romaji"`  // Show romanized reading
@@ -36,6 +60,8 @@ type WordPracticeOptions struct {
 
 // KanjiPracticeOptions represents what the user wants to practice for kanji
 type KanjiPracticeOptions struct {
+	PracticeMode KanjiPracticeMode `json:"practice_mode"` // Optional: predefined mode that maps to ask/show fields
+
 	ShowCharacter bool `json:"show_character"` // Show kanji character
 	ShowOnyomi    bool `json:"show_onyomi"`    // Show onyomi reading
 	ShowKunyomi   bool `json:"show_kunyomi"`   // Show kunyomi reading

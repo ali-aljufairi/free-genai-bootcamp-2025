@@ -52,11 +52,12 @@ export function KanjiFlashcard() {
     const globalJlptLevel = useUserSettingsStore((s) => s.currentJlptLevel)
     const {
         level, selectedGroup, count,
+        practiceMode,
         showCharacter, showOnyomi, showKunyomi, showKanjiEnglish,
         askForCharacter, askForOnyomi, askForKunyomi, askForKanjiEnglish,
         requiredCorrectCount, timerDuration,
-        setLevel, setGroup, setCount, setRequiredCorrectCount, setTimerDuration,
-        setKanjiShowOptions, setKanjiAskOptions, validateAndFixKanjiOptions
+        setLevel, setGroup, setCount, setPracticeMode,
+        setRequiredCorrectCount, setTimerDuration, validateAndFixKanjiOptions
     } = store
 
     const effectiveLevel = level === 5 && globalJlptLevel ? globalJlptLevel : level
@@ -216,6 +217,7 @@ export function KanjiFlashcard() {
                     has_kanji: undefined
                 },
                 kanji_options: {
+                    practice_mode: practiceMode,
                     show_character: showCharacter,
                     show_onyomi: showOnyomi,
                     show_kunyomi: showKunyomi,
@@ -272,6 +274,7 @@ export function KanjiFlashcard() {
                 has_kanji: undefined
             },
             kanji_options: {
+                practice_mode: practiceMode,
                 show_character: showCharacter,
                 show_onyomi: showOnyomi,
                 show_kunyomi: showKunyomi,
@@ -454,14 +457,7 @@ export function KanjiFlashcard() {
                     level,
                     selectedGroup,
                     count,
-                    showCharacter,
-                    showOnyomi,
-                    showKunyomi,
-                    showKanjiEnglish,
-                    askForCharacter,
-                    askForOnyomi,
-                    askForKunyomi,
-                    askForKanjiEnglish,
+                    practiceMode,
                     requiredCorrectCount,
                     timerDuration
                 }}
@@ -469,8 +465,7 @@ export function KanjiFlashcard() {
                 onLevelChange={setLevel}
                 onGroupChange={setGroup}
                 onCountChange={setCount}
-                onShowOptionsChange={setKanjiShowOptions}
-                onAskOptionsChange={setKanjiAskOptions}
+                onPracticeModeChange={setPracticeMode}
                 onThresholdChange={setRequiredCorrectCount}
                 onTimerChange={setTimerDuration}
                 onStart={startSession}

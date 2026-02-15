@@ -100,8 +100,22 @@ export interface WordsResponse {
 // v2 Flashcards
 export type FlashcardType = 'word' | 'kanji'
 export type ContentSource = 'unit' | 'group' | 'jlpt' | 'srs'
+export type WordPracticeMode =
+  | 'word_japanese_to_english'
+  | 'word_english_to_japanese'
+  | 'word_kanji_to_kana'
+  | 'word_kana_to_kanji'
+  | 'word_mixed_recall'
+export type KanjiPracticeMode =
+  | 'kanji_character_to_meaning'
+  | 'kanji_meaning_to_character'
+  | 'kanji_character_to_onyomi'
+  | 'kanji_character_to_kunyomi'
+  | 'kanji_mixed_readings'
 
 export interface WordPracticeOptions {
+  practice_mode?: WordPracticeMode
+
   show_kana: boolean
   show_kanji: boolean
   show_romaji: boolean
@@ -116,6 +130,8 @@ export interface WordPracticeOptions {
 }
 
 export interface KanjiPracticeOptions {
+  practice_mode?: KanjiPracticeMode
+
   show_character: boolean
   show_onyomi: boolean
   show_kunyomi: boolean
