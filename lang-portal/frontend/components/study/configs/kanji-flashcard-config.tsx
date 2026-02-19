@@ -9,13 +9,21 @@ import { GroupSelector } from "./shared/group-selector"
 import { SRSThresholdSelector } from "./shared/srs-threshold-selector"
 import { TimerSelector } from "./shared/timer-selector"
 import { KanjiDisplayOptions } from "./shared/kanji-display-options"
-import type { KanjiPracticeMode } from "@/lib/flashcard-practice-modes"
+import type { KanjiPracticeMode, KanjiPracticePresetMode } from "@/lib/flashcard-practice-modes"
 
 interface FlashcardPreferences {
     level: number
     selectedGroup: number | null
     count: number
     practiceMode: KanjiPracticeMode
+    showCharacter: boolean
+    showOnyomi: boolean
+    showKunyomi: boolean
+    showKanjiEnglish: boolean
+    askForCharacter: boolean
+    askForOnyomi: boolean
+    askForKunyomi: boolean
+    askForKanjiEnglish: boolean
     requiredCorrectCount: number
     timerDuration: number
 }
@@ -32,7 +40,9 @@ interface KanjiFlashcardConfigProps {
     onLevelChange: (level: number) => void
     onGroupChange: (groupId: number | null) => void
     onCountChange: (count: number) => void
-    onPracticeModeChange: (mode: KanjiPracticeMode) => void
+    onPracticeModeChange: (mode: KanjiPracticePresetMode) => void
+    onShowOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'showCharacter' | 'showOnyomi' | 'showKunyomi' | 'showKanjiEnglish'>>) => void
+    onAskOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'askForCharacter' | 'askForOnyomi' | 'askForKunyomi' | 'askForKanjiEnglish'>>) => void
     onThresholdChange: (count: number) => void
     onTimerChange: (duration: number) => void
     onStart: () => void
@@ -47,6 +57,8 @@ export function KanjiFlashcardConfig({
     onGroupChange,
     onCountChange,
     onPracticeModeChange,
+    onShowOptionsChange,
+    onAskOptionsChange,
     onThresholdChange,
     onTimerChange,
     onStart,
@@ -108,6 +120,20 @@ export function KanjiFlashcardConfig({
                         <KanjiDisplayOptions
                             practiceMode={preferences.practiceMode}
                             onPracticeModeChange={onPracticeModeChange}
+                            showOptions={{
+                                showCharacter: preferences.showCharacter,
+                                showOnyomi: preferences.showOnyomi,
+                                showKunyomi: preferences.showKunyomi,
+                                showKanjiEnglish: preferences.showKanjiEnglish,
+                            }}
+                            askOptions={{
+                                askForCharacter: preferences.askForCharacter,
+                                askForOnyomi: preferences.askForOnyomi,
+                                askForKunyomi: preferences.askForKunyomi,
+                                askForKanjiEnglish: preferences.askForKanjiEnglish,
+                            }}
+                            onShowOptionsChange={onShowOptionsChange}
+                            onAskOptionsChange={onAskOptionsChange}
                             isMobile={true}
                         />
                     </CardContent>
@@ -189,6 +215,20 @@ export function KanjiFlashcardConfig({
                     <KanjiDisplayOptions
                         practiceMode={preferences.practiceMode}
                         onPracticeModeChange={onPracticeModeChange}
+                        showOptions={{
+                            showCharacter: preferences.showCharacter,
+                            showOnyomi: preferences.showOnyomi,
+                            showKunyomi: preferences.showKunyomi,
+                            showKanjiEnglish: preferences.showKanjiEnglish,
+                        }}
+                        askOptions={{
+                            askForCharacter: preferences.askForCharacter,
+                            askForOnyomi: preferences.askForOnyomi,
+                            askForKunyomi: preferences.askForKunyomi,
+                            askForKanjiEnglish: preferences.askForKanjiEnglish,
+                        }}
+                        onShowOptionsChange={onShowOptionsChange}
+                        onAskOptionsChange={onAskOptionsChange}
                         isMobile={false}
                     />
 

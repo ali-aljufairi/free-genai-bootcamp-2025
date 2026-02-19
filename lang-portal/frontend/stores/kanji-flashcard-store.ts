@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import {
   DEFAULT_KANJI_PRACTICE_MODE,
   KanjiPracticeMode,
+  KanjiPracticePresetMode,
   detectKanjiPracticeModeFromOptions,
   resolveKanjiPracticeMode,
 } from '@/lib/flashcard-practice-modes'
@@ -40,7 +41,7 @@ interface KanjiFlashcardStore extends KanjiFlashcardPreferences {
   setLevel: (level: number) => void
   setGroup: (groupId: number | null) => void
   setCount: (count: number) => void
-  setPracticeMode: (practiceMode: KanjiPracticeMode) => void
+  setPracticeMode: (practiceMode: KanjiPracticePresetMode) => void
   setRequiredCorrectCount: (count: number) => void
   setTimerDuration: (duration: number) => void
   
@@ -101,6 +102,8 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
           const detected = detectKanjiPracticeModeFromOptions(newState)
           if (detected) {
             newState.practiceMode = detected
+          } else {
+            newState.practiceMode = 'custom'
           }
           return newState
         })
@@ -113,6 +116,8 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
           const detected = detectKanjiPracticeModeFromOptions(newState)
           if (detected) {
             newState.practiceMode = detected
+          } else {
+            newState.practiceMode = 'custom'
           }
           return newState
         })
@@ -164,6 +169,8 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
           const detected = detectKanjiPracticeModeFromOptions(newState)
           if (detected) {
             newState.practiceMode = detected
+          } else {
+            newState.practiceMode = 'custom'
           }
 
           return newState
@@ -184,21 +191,25 @@ export const useKanjiFlashcardStore = create<KanjiFlashcardStore>()(
 
         if (version < 2) {
           const detected = detectKanjiPracticeModeFromOptions(mergedState)
-          const practiceMode = detected ?? DEFAULT_KANJI_PRACTICE_MODE
+          if (!detected) {
+            return { ...mergedState, practiceMode: 'custom' }
+          }
           return {
             ...mergedState,
-            practiceMode,
-            ...resolveKanjiPracticeMode(practiceMode),
+            practiceMode: detected,
+            ...resolveKanjiPracticeMode(detected),
           }
         }
 
-        if (!mergedState.practiceMode) {
+        if (!mergedState.practiceMode || mergedState.practiceMode === 'custom') {
           const detected = detectKanjiPracticeModeFromOptions(mergedState)
-          const practiceMode = detected ?? DEFAULT_KANJI_PRACTICE_MODE
+          if (!detected) {
+            return { ...mergedState, practiceMode: 'custom' }
+          }
           return {
             ...mergedState,
-            practiceMode,
-            ...resolveKanjiPracticeMode(practiceMode),
+            practiceMode: detected,
+            ...resolveKanjiPracticeMode(detected),
           }
         }
 

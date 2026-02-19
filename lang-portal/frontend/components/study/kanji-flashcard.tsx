@@ -57,7 +57,7 @@ export function KanjiFlashcard() {
         askForCharacter, askForOnyomi, askForKunyomi, askForKanjiEnglish,
         requiredCorrectCount, timerDuration,
         setLevel, setGroup, setCount, setPracticeMode,
-        setRequiredCorrectCount, setTimerDuration, validateAndFixKanjiOptions
+        setKanjiShowOptions, setKanjiAskOptions, setRequiredCorrectCount, setTimerDuration, validateAndFixKanjiOptions
     } = store
 
     const effectiveLevel = level === 5 && globalJlptLevel ? globalJlptLevel : level
@@ -217,7 +217,7 @@ export function KanjiFlashcard() {
                     has_kanji: undefined
                 },
                 kanji_options: {
-                    practice_mode: practiceMode,
+                    ...(practiceMode !== 'custom' ? { practice_mode: practiceMode } : {}),
                     show_character: showCharacter,
                     show_onyomi: showOnyomi,
                     show_kunyomi: showKunyomi,
@@ -274,7 +274,7 @@ export function KanjiFlashcard() {
                 has_kanji: undefined
             },
             kanji_options: {
-                practice_mode: practiceMode,
+                ...(practiceMode !== 'custom' ? { practice_mode: practiceMode } : {}),
                 show_character: showCharacter,
                 show_onyomi: showOnyomi,
                 show_kunyomi: showKunyomi,
@@ -458,6 +458,14 @@ export function KanjiFlashcard() {
                     selectedGroup,
                     count,
                     practiceMode,
+                    showCharacter,
+                    showOnyomi,
+                    showKunyomi,
+                    showKanjiEnglish,
+                    askForCharacter,
+                    askForOnyomi,
+                    askForKunyomi,
+                    askForKanjiEnglish,
                     requiredCorrectCount,
                     timerDuration
                 }}
@@ -466,6 +474,8 @@ export function KanjiFlashcard() {
                 onGroupChange={setGroup}
                 onCountChange={setCount}
                 onPracticeModeChange={setPracticeMode}
+                onShowOptionsChange={setKanjiShowOptions}
+                onAskOptionsChange={setKanjiAskOptions}
                 onThresholdChange={setRequiredCorrectCount}
                 onTimerChange={setTimerDuration}
                 onStart={startSession}

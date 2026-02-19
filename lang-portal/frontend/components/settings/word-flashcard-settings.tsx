@@ -22,6 +22,14 @@ export function WordFlashcardSettings() {
     count,
     selectedPartsOfSpeech,
     practiceMode,
+    showKana,
+    showKanji,
+    showRomaji,
+    showEnglish,
+    askForKana,
+    askForKanji,
+    askForRomaji,
+    askForEnglish,
     requiredCorrectCount,
     timerDuration,
     setLevel,
@@ -30,6 +38,8 @@ export function WordFlashcardSettings() {
     setCount,
     setPartsOfSpeech,
     setPracticeMode,
+    setShowOptions,
+    setAskOptions,
     setRequiredCorrectCount,
     setTimerDuration,
   } = useWordFlashcardStore()
@@ -126,12 +136,26 @@ export function WordFlashcardSettings() {
           <Settings className="w-6 h-6 text-primary" />
           <div>
             <h3 className="text-lg font-medium">Card Display & Quiz Options</h3>
-            <p className="text-sm text-muted-foreground">Choose one of five word practice modes</p>
+            <p className="text-sm text-muted-foreground">Move each field between Show, Hidden, and Answer</p>
           </div>
         </div>
         <DisplayOptions
           practiceMode={practiceMode}
           onPracticeModeChange={setPracticeMode}
+          showOptions={{
+            showKana,
+            showKanji,
+            showRomaji,
+            showEnglish,
+          }}
+          askOptions={{
+            askForKana,
+            askForKanji,
+            askForRomaji,
+            askForEnglish,
+          }}
+          onShowOptionsChange={setShowOptions}
+          onAskOptionsChange={setAskOptions}
           isMobile={false}
         />
       </div>

@@ -13,7 +13,7 @@ import { DisplayOptions } from "./shared/display-options"
 import { PartOfSpeechSelector } from "@/components/ui/part-of-speech-selector"
 import { PartOfSpeech, PARTS_OF_SPEECH } from "@/types/pos-enum"
 import type { Course, Unit } from "@/types/api"
-import type { WordPracticeMode } from "@/lib/flashcard-practice-modes"
+import type { WordPracticeMode, WordPracticePresetMode } from "@/lib/flashcard-practice-modes"
 
 interface FlashcardPreferences {
     level: number
@@ -22,6 +22,14 @@ interface FlashcardPreferences {
     count: number
     selectedPartsOfSpeech: PartOfSpeech[]
     practiceMode: WordPracticeMode
+    showKana: boolean
+    showKanji: boolean
+    showRomaji: boolean
+    showEnglish: boolean
+    askForKana: boolean
+    askForKanji: boolean
+    askForRomaji: boolean
+    askForEnglish: boolean
     requiredCorrectCount: number
     timerDuration: number
 }
@@ -35,7 +43,9 @@ interface WordFlashcardConfigProps {
     onUnitChange: (unitId: number | null) => void
     onCountChange: (count: number) => void
     onPartsOfSpeechChange: (parts: PartOfSpeech[]) => void
-    onPracticeModeChange: (mode: WordPracticeMode) => void
+    onPracticeModeChange: (mode: WordPracticePresetMode) => void
+    onShowOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'showKana' | 'showKanji' | 'showRomaji' | 'showEnglish'>>) => void
+    onAskOptionsChange: (options: Partial<Pick<FlashcardPreferences, 'askForKana' | 'askForKanji' | 'askForRomaji' | 'askForEnglish'>>) => void
     onThresholdChange: (count: number) => void
     onTimerChange: (duration: number) => void
     onStart: () => void
@@ -53,6 +63,8 @@ export function WordFlashcardConfig({
     onCountChange,
     onPartsOfSpeechChange,
     onPracticeModeChange,
+    onShowOptionsChange,
+    onAskOptionsChange,
     onThresholdChange,
     onTimerChange,
     onStart,
@@ -117,6 +129,20 @@ export function WordFlashcardConfig({
                         <DisplayOptions
                             practiceMode={preferences.practiceMode}
                             onPracticeModeChange={onPracticeModeChange}
+                            showOptions={{
+                                showKana: preferences.showKana,
+                                showKanji: preferences.showKanji,
+                                showRomaji: preferences.showRomaji,
+                                showEnglish: preferences.showEnglish
+                            }}
+                            askOptions={{
+                                askForKana: preferences.askForKana,
+                                askForKanji: preferences.askForKanji,
+                                askForRomaji: preferences.askForRomaji,
+                                askForEnglish: preferences.askForEnglish
+                            }}
+                            onShowOptionsChange={onShowOptionsChange}
+                            onAskOptionsChange={onAskOptionsChange}
                             isMobile={true}
                         />
                     </CardContent>
@@ -249,6 +275,20 @@ export function WordFlashcardConfig({
                     <DisplayOptions
                         practiceMode={preferences.practiceMode}
                         onPracticeModeChange={onPracticeModeChange}
+                        showOptions={{
+                            showKana: preferences.showKana,
+                            showKanji: preferences.showKanji,
+                            showRomaji: preferences.showRomaji,
+                            showEnglish: preferences.showEnglish
+                        }}
+                        askOptions={{
+                            askForKana: preferences.askForKana,
+                            askForKanji: preferences.askForKanji,
+                            askForRomaji: preferences.askForRomaji,
+                            askForEnglish: preferences.askForEnglish
+                        }}
+                        onShowOptionsChange={onShowOptionsChange}
+                        onAskOptionsChange={onAskOptionsChange}
                         isMobile={false}
                     />
 

@@ -1,16 +1,18 @@
-export type WordPracticeMode =
+export type WordPracticePresetMode =
   | "word_japanese_to_english"
   | "word_english_to_japanese"
   | "word_kanji_to_kana"
   | "word_kana_to_kanji"
   | "word_mixed_recall"
+export type WordPracticeMode = WordPracticePresetMode | "custom"
 
-export type KanjiPracticeMode =
+export type KanjiPracticePresetMode =
   | "kanji_character_to_meaning"
   | "kanji_meaning_to_character"
   | "kanji_character_to_onyomi"
   | "kanji_character_to_kunyomi"
   | "kanji_mixed_readings"
+export type KanjiPracticeMode = KanjiPracticePresetMode | "custom"
 
 export interface WordPracticeOptionState {
   showKana: boolean
@@ -35,7 +37,7 @@ export interface KanjiPracticeOptionState {
 }
 
 export interface WordPracticeModePreset {
-  id: WordPracticeMode
+  id: WordPracticePresetMode
   label: string
   description: string
   cardShows: string
@@ -44,7 +46,7 @@ export interface WordPracticeModePreset {
 }
 
 export interface KanjiPracticeModePreset {
-  id: KanjiPracticeMode
+  id: KanjiPracticePresetMode
   label: string
   description: string
   cardShows: string
@@ -52,8 +54,8 @@ export interface KanjiPracticeModePreset {
   options: KanjiPracticeOptionState
 }
 
-export const DEFAULT_WORD_PRACTICE_MODE: WordPracticeMode = "word_japanese_to_english"
-export const DEFAULT_KANJI_PRACTICE_MODE: KanjiPracticeMode = "kanji_character_to_meaning"
+export const DEFAULT_WORD_PRACTICE_MODE: WordPracticePresetMode = "word_japanese_to_english"
+export const DEFAULT_KANJI_PRACTICE_MODE: KanjiPracticePresetMode = "kanji_character_to_meaning"
 
 export const WORD_PRACTICE_MODE_PRESETS: WordPracticeModePreset[] = [
   {
@@ -231,19 +233,19 @@ export const KANJI_PRACTICE_MODE_PRESETS: KanjiPracticeModePreset[] = [
   },
 ]
 
-export function resolveWordPracticeMode(mode: WordPracticeMode): WordPracticeOptionState {
+export function resolveWordPracticeMode(mode: WordPracticePresetMode): WordPracticeOptionState {
   return WORD_PRACTICE_MODE_PRESETS.find((preset) => preset.id === mode)?.options ??
     WORD_PRACTICE_MODE_PRESETS[0].options
 }
 
-export function resolveKanjiPracticeMode(mode: KanjiPracticeMode): KanjiPracticeOptionState {
+export function resolveKanjiPracticeMode(mode: KanjiPracticePresetMode): KanjiPracticeOptionState {
   return KANJI_PRACTICE_MODE_PRESETS.find((preset) => preset.id === mode)?.options ??
     KANJI_PRACTICE_MODE_PRESETS[0].options
 }
 
 export function detectWordPracticeModeFromOptions(
   options: WordPracticeOptionState
-): WordPracticeMode | null {
+): WordPracticePresetMode | null {
   const preset = WORD_PRACTICE_MODE_PRESETS.find((candidate) =>
     candidate.options.showKana === options.showKana &&
     candidate.options.showKanji === options.showKanji &&
@@ -259,7 +261,7 @@ export function detectWordPracticeModeFromOptions(
 
 export function detectKanjiPracticeModeFromOptions(
   options: KanjiPracticeOptionState
-): KanjiPracticeMode | null {
+): KanjiPracticePresetMode | null {
   const preset = KANJI_PRACTICE_MODE_PRESETS.find((candidate) =>
     candidate.options.showCharacter === options.showCharacter &&
     candidate.options.showOnyomi === options.showOnyomi &&

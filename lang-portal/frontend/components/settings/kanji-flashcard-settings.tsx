@@ -17,12 +17,22 @@ export function KanjiFlashcardSettings() {
     selectedGroup,
     count,
     practiceMode,
+    showCharacter,
+    showOnyomi,
+    showKunyomi,
+    showKanjiEnglish,
+    askForCharacter,
+    askForOnyomi,
+    askForKunyomi,
+    askForKanjiEnglish,
     requiredCorrectCount,
     timerDuration,
     setLevel,
     setGroup,
     setCount,
     setPracticeMode,
+    setKanjiShowOptions,
+    setKanjiAskOptions,
     setRequiredCorrectCount,
     setTimerDuration,
   } = useKanjiFlashcardStore()
@@ -82,12 +92,26 @@ export function KanjiFlashcardSettings() {
           <Settings className="w-6 h-6 text-primary" />
           <div>
             <h3 className="text-lg font-medium">Card Display & Quiz Options</h3>
-            <p className="text-sm text-muted-foreground">Choose one of five kanji practice modes</p>
+            <p className="text-sm text-muted-foreground">Move each field between Show, Hidden, and Answer</p>
           </div>
         </div>
         <KanjiDisplayOptions
           practiceMode={practiceMode}
           onPracticeModeChange={setPracticeMode}
+          showOptions={{
+            showCharacter,
+            showOnyomi,
+            showKunyomi,
+            showKanjiEnglish,
+          }}
+          askOptions={{
+            askForCharacter,
+            askForOnyomi,
+            askForKunyomi,
+            askForKanjiEnglish,
+          }}
+          onShowOptionsChange={setKanjiShowOptions}
+          onAskOptionsChange={setKanjiAskOptions}
           isMobile={false}
         />
       </div>

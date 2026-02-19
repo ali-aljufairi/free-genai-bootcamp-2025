@@ -59,7 +59,7 @@ export function WordsFlashcard() {
         askForKana, askForKanji, askForRomaji, askForEnglish,
         requiredCorrectCount, timerDuration,
         setLevel, setCourse, setUnit, setCount, setPartsOfSpeech, setPracticeMode,
-        setRequiredCorrectCount, setTimerDuration, validateAndFixOptions
+        setShowOptions, setAskOptions, setRequiredCorrectCount, setTimerDuration, validateAndFixOptions
     } = store
 
     const effectiveLevel = level === 5 && globalJlptLevel ? globalJlptLevel : level
@@ -240,7 +240,7 @@ export function WordsFlashcard() {
                     has_kanji: undefined
                 },
                 word_options: {
-                    practice_mode: practiceMode,
+                    ...(practiceMode !== 'custom' ? { practice_mode: practiceMode } : {}),
                     show_kana: showKana,
                     show_kanji: showKanji,
                     show_romaji: showRomaji,
@@ -301,7 +301,7 @@ export function WordsFlashcard() {
                 has_kanji: undefined
             },
             word_options: {
-                practice_mode: practiceMode,
+                ...(practiceMode !== 'custom' ? { practice_mode: practiceMode } : {}),
                 show_kana: showKana,
                 show_kanji: showKanji,
                 show_romaji: showRomaji,
@@ -497,6 +497,14 @@ export function WordsFlashcard() {
                     count,
                     selectedPartsOfSpeech,
                     practiceMode,
+                    showKana,
+                    showKanji,
+                    showRomaji,
+                    showEnglish,
+                    askForKana,
+                    askForKanji,
+                    askForRomaji,
+                    askForEnglish,
                     requiredCorrectCount,
                     timerDuration
                 }}
@@ -508,6 +516,8 @@ export function WordsFlashcard() {
                 onCountChange={setCount}
                 onPartsOfSpeechChange={setPartsOfSpeech}
                 onPracticeModeChange={setPracticeMode}
+                onShowOptionsChange={setShowOptions}
+                onAskOptionsChange={setAskOptions}
                 onThresholdChange={setRequiredCorrectCount}
                 onTimerChange={setTimerDuration}
                 onStart={startSession}

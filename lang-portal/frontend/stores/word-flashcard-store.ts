@@ -4,6 +4,7 @@ import { PartOfSpeech } from '@/types/pos-enum'
 import {
   DEFAULT_WORD_PRACTICE_MODE,
   WordPracticeMode,
+  WordPracticePresetMode,
   detectWordPracticeModeFromOptions,
   resolveWordPracticeMode,
 } from '@/lib/flashcard-practice-modes'
@@ -47,7 +48,7 @@ interface WordFlashcardStore extends WordFlashcardPreferences {
   setCourse: (courseId: number | null) => void
   setUnit: (unitId: number | null) => void
   setCount: (count: number) => void
-  setPracticeMode: (practiceMode: WordPracticeMode) => void
+  setPracticeMode: (practiceMode: WordPracticePresetMode) => void
   setPartsOfSpeech: (parts: PartOfSpeech[]) => void
   setUseSRS: (useSRS: boolean) => void
   setRequiredCorrectCount: (count: number) => void
@@ -116,6 +117,8 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
           const detected = detectWordPracticeModeFromOptions(newState)
           if (detected) {
             newState.practiceMode = detected
+          } else {
+            newState.practiceMode = 'custom'
           }
           return newState
         })
@@ -128,6 +131,8 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
           const detected = detectWordPracticeModeFromOptions(newState)
           if (detected) {
             newState.practiceMode = detected
+          } else {
+            newState.practiceMode = 'custom'
           }
           return newState
         })
@@ -177,6 +182,8 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
           const detected = detectWordPracticeModeFromOptions(newState)
           if (detected) {
             newState.practiceMode = detected
+          } else {
+            newState.practiceMode = 'custom'
           }
 
           return newState
@@ -197,21 +204,25 @@ export const useWordFlashcardStore = create<WordFlashcardStore>()(
 
         if (version < 2) {
           const detected = detectWordPracticeModeFromOptions(mergedState)
-          const practiceMode = detected ?? DEFAULT_WORD_PRACTICE_MODE
+          if (!detected) {
+            return { ...mergedState, practiceMode: 'custom' }
+          }
           return {
             ...mergedState,
-            practiceMode,
-            ...resolveWordPracticeMode(practiceMode),
+            practiceMode: detected,
+            ...resolveWordPracticeMode(detected),
           }
         }
 
-        if (!mergedState.practiceMode) {
+        if (!mergedState.practiceMode || mergedState.practiceMode === 'custom') {
           const detected = detectWordPracticeModeFromOptions(mergedState)
-          const practiceMode = detected ?? DEFAULT_WORD_PRACTICE_MODE
+          if (!detected) {
+            return { ...mergedState, practiceMode: 'custom' }
+          }
           return {
             ...mergedState,
-            practiceMode,
-            ...resolveWordPracticeMode(practiceMode),
+            practiceMode: detected,
+            ...resolveWordPracticeMode(detected),
           }
         }
 
