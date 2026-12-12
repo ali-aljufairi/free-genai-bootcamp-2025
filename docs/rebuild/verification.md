@@ -19,7 +19,7 @@ pnpm exec tsc --noEmit --incremental false
 pnpm test:browser
 ```
 
-The local run passed strict TypeScript, Oxfmt, Oxlint, the Watt production build, 72 Node tests and 164 Chromium test entries. Chromium reported 13 public checks, 150 signed-in scenarios and one signed-in parent test. The Go build, vet, PostgreSQL checks and race checks on seven packages passed. Ruff lint and formatting checks passed across both Python services, along with 8 planner and 39 handwriting and authentication tests. The four Compose configurations passed syntax and configuration checks with empty environment files and synthetic settings. These checks run independently of publication and rollout.
+The local run passed strict TypeScript, Oxfmt, Oxlint, the Watt production build, 72 Node tests and 166 Chromium test entries. Chromium reported 13 public checks, 152 signed-in scenarios and one signed-in parent test. The Go build, vet, PostgreSQL checks and race checks on seven packages passed. Ruff lint and formatting checks passed across both Python services, along with 8 planner and 39 handwriting and authentication tests. The four Compose configurations passed syntax and configuration checks with empty environment files and synthetic settings. These checks run independently of publication and rollout.
 
 The static checker covers the original 29 page patterns, 18 Next handlers and 30 HTTP method exports. It also checks the ten study activities, seven tutor modes, legacy study links and selected payloads. It cannot prove live behavior.
 
@@ -70,6 +70,16 @@ A signed-in Free learner can redeem one code at [Pricing](https://sorami.aljufai
 From `lang-portal`, `go run ./cmd/trial-codes -count 25 -out /absolute/private/path/codes.csv` writes a new private invitation file. This offline command only generates codes. Keep the CSV outside the repository. Use a private stream to insert the SHA-256 digest of each uppercase, hyphen-free code into `trial_codes.code_hash` as 32 bytes in one transaction. Confirm the batch count and that every grant is unused before sharing individual invitations. Never log the codes, pass them in links or upload the CSV to the server.
 
 The disposable PostgreSQL tests cover concurrent claims, same-account retries, expiration at month boundaries, eligibility and account isolation. The browser tests simulate Clerk and the API. They cover the sign-in return path, form errors, successful access, switching accounts, an expired trial and a paid account.
+
+### Local learner walkthrough
+
+A separate integration run used a temporary Clerk development account, the Next.js site, the Go API and a disposable PostgreSQL 17 database with the Japanese curriculum. The learner started on Free with Grammar locked, followed the pricing sign-in link on a 390px screen, and redeemed one invitation. Billing and the API still showed Pro after a reload. The database contained one claim with exactly two calendar months of access and no recurring subscription.
+
+The learner worked through onboarding, corrected a missed question and verified four practice scores on the dashboard after reloading. Follow-up checks covered all five Word Builder levels, a course exercise, reviewing cards, the calendar, a changed daily goal, learned grammar, command search, Mochi navigation and a saved outfit.
+
+A second check saved a word and a kanji to three personal groups. After a reload each group was marked Saved. Removing one group left the other memberships intact. Removing the favorite enabled the star again. The [API regression test](../../lang-portal/internal/server/saved_words_test.go) uses two learners to check ownership. The [query test](../../lang-portal/internal/repositories/library_search_test.go) checks that each nonempty results page needs only one query for memberships.
+
+The [authentication tests](../../lang-portal/frontend/tests/auth.spec.ts) ran against Clerk development. Both sign-in and sign-up displayed the Google and GitHub marks at 320px, 390px and 1366px in light and dark mode. The live public walkthrough covered the earlier deployed site. Production redemption, third-party OAuth consent, paid AI calls and checkout were outside the local walkthrough.
 
 ## Release sequence
 

@@ -129,6 +129,32 @@ func TestLibraryGroupMembership(t *testing.T) {
 	}
 }
 
+func TestLibraryMembershipQueryPerPage(t *testing.T) {
+	db := libraryFixture(t)
+	app := libraryApp(db, 7)
+	queries := 0
+	err := db.Callback().Query().Before("gorm:query").Register("count_memberships", func(tx *gorm.DB) {
+		if tx.Statement.Table == "word_groups" || tx.Statement.Table == "kanji_groups" {
+			queries++
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/words/search", "/kanji"} {
+		queries = 0
+		checkLibraryPage(t, app, path, 4, []int{1, 2, 3, 4}, nil)
+		if queries != 1 {
+			t.Errorf("%s made %d membership queries for four items, want one", path, queries)
+		}
+		queries = 0
+		checkLibraryPage(t, app, path+"?offset=4", 4, nil, nil)
+		if queries != 0 {
+			t.Errorf("%s made %d membership queries for an empty page", path, queries)
+		}
+	}
+}
+
 func TestWordProgressAndPartsOfSpeech(t *testing.T) {
 	db := libraryFixture(t)
 	app := libraryApp(db, 7)
