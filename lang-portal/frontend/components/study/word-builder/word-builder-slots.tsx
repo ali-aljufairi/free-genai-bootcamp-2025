@@ -1,7 +1,6 @@
 "use client"
 
 import { motion, AnimatePresence } from "framer-motion"
-import { Card, CardContent } from "@/components/ui/card"
 import { X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { Kanji } from "@/types/api"
@@ -48,8 +47,8 @@ export function WordBuilderSlots({ slots, onValidate }: WordBuilderSlotsProps) {
                                 data-swapy-item={`kanji-slot-${kanji.id}-${index}`}
                                 className="h-full w-full"
                             >
-                                <Card className="glass-card h-full w-full flex items-center justify-center p-3 bg-green-500/10 border-green-500/50 [&:hover]:transform-none [&:hover]:scale-100">
-                                    <CardContent className="p-0 w-full h-full flex flex-col items-center justify-center relative">
+                                <div className="rounded-xs border bg-card text-card-foreground h-full w-full flex items-center justify-center p-3 border-foreground/40">
+                                    <div className="p-0 w-full h-full flex flex-col items-center justify-center relative">
                                         <motion.div
                                             key={kanji.id}
                                             initial={{ scale: 0.8, opacity: 0 }}
@@ -86,16 +85,16 @@ export function WordBuilderSlots({ slots, onValidate }: WordBuilderSlotsProps) {
                                                 <X className="h-4 w-4" />
                                             </Button>
                                         </motion.div>
-                                    </CardContent>
-                                </Card>
+                                    </div>
+                                </div>
                             </div>
                         ) : (
                             <div
                                 data-swapy-item={`placeholder-slot-${index}`}
                                 className="h-full w-full"
                             >
-                                <Card className="glass-card h-full w-full flex items-center justify-center p-3 border-dashed border-2 border-muted-foreground/30 [&:hover]:transform-none [&:hover]:scale-100">
-                                    <CardContent className="p-0 w-full h-full flex flex-col items-center justify-center">
+                                <div className="rounded-xs border bg-card text-card-foreground h-full w-full flex items-center justify-center p-3 border-dashed border-2 border-muted-foreground/30">
+                                    <div className="p-0 w-full h-full flex flex-col items-center justify-center">
                                         <motion.div
                                             key="empty"
                                             initial={{ opacity: 0 }}
@@ -105,8 +104,8 @@ export function WordBuilderSlots({ slots, onValidate }: WordBuilderSlotsProps) {
                                         >
                                             Slot {index + 1}
                                         </motion.div>
-                                    </CardContent>
-                                </Card>
+                                    </div>
+                                </div>
                             </div>
                         )}
                     </div>

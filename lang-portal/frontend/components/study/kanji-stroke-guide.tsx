@@ -179,7 +179,7 @@ export function KanjiStrokeGuide({ svgData, strokeCount, onStrokeComplete, showG
 
     if (!svgData) {
         return (
-            <div className="w-full h-[300px] border-2 border-dashed border-border rounded-lg flex items-center justify-center bg-muted">
+            <div className="w-full h-[300px] border-2 border-dashed border-border rounded-xs flex items-center justify-center bg-muted">
                 <p className="text-muted-foreground">No stroke guide available</p>
             </div>
         )
@@ -188,7 +188,7 @@ export function KanjiStrokeGuide({ svgData, strokeCount, onStrokeComplete, showG
     if (strokeSvgs.length === 0) {
         // SVG exists but couldn't parse paths - try to display raw SVG
         return (
-            <div className="w-full h-[300px] border-2 border-blue-200 dark:border-blue-800 rounded-lg overflow-hidden flex items-center justify-center p-4 bg-white dark:bg-gray-900">
+            <div className="w-full h-[300px] border-2 border-border dark:border-border rounded-xs overflow-hidden flex items-center justify-center p-4 bg-white dark:bg-muted/40">
                 <div
                     dangerouslySetInnerHTML={{ __html: svgData }}
                     className="w-full h-full flex items-center justify-center [&_svg]:max-w-full [&_svg]:max-h-full [&_svg]:object-contain"

@@ -7,6 +7,7 @@ import { X, Settings, Menu } from "lucide-react"
 import { FlashcardProgress } from "./flashcard-progress"
 import { FlashcardQuestionCard } from "./flashcard-question-card"
 import { FlashcardOptionList } from "./flashcard-option-list"
+import { StudyPanel } from "./study-panel"
 import type { Flashcard, FlashcardContent } from "@/types/api"
 
 interface FlashcardSessionProps {
@@ -20,7 +21,9 @@ interface FlashcardSessionProps {
   onOptionSelect: (index: number) => void
   onExit: () => void
   onShowSettings?: () => void
-  
+  /** Label shown before the progress count, e.g. "Word" or "Question" */
+  progressLabel?: string
+
   // Custom rendering based on type
   renderQuestion: (card: Flashcard) => React.ReactNode
   renderOption: (option: FlashcardContent) => React.ReactNode
@@ -39,6 +42,7 @@ export function FlashcardSession({
   onOptionSelect,
   onExit,
   onShowSettings,
+  progressLabel,
   renderQuestion,
   renderOption,
   isMobile
@@ -50,7 +54,7 @@ export function FlashcardSession({
     return (
       <div className="fixed inset-0 z-50 bg-background flex flex-col">
         {/* Top Controls */}
-        <div className="flex items-center justify-between px-4 py-2 border-b bg-background/95 backdrop-blur-sm">
+        <div className="flex items-center justify-between border-b border-border bg-background px-4 py-2">
           <Button
             variant="ghost"
             size="sm"
@@ -90,9 +94,10 @@ export function FlashcardSession({
           timerDuration={timerDuration}
           onShowSettings={onShowSettings || (() => {})}
           isMobile={true}
+          label={progressLabel}
         />
 
-        {/* Question Card */}
+        {/* Question + explanation */}
         <FlashcardQuestionCard
           card={currentCard}
           selectedOption={selectedOption}
@@ -104,7 +109,7 @@ export function FlashcardSession({
           isMobile={true}
         />
 
-        {/* Answer Options */}
+        {/* Answer options */}
         <FlashcardOptionList
           card={currentCard}
           selectedOption={selectedOption}
@@ -116,10 +121,9 @@ export function FlashcardSession({
     )
   }
 
-  // Desktop layout
+  // Desktop layout: one panel holding progress, prompt, explanation and options
   return (
-    <div className="space-y-6">
-      {/* Progress Bar with Settings Button */}
+    <StudyPanel className="flex min-h-[70vh] flex-col">
       <FlashcardProgress
         currentIndex={currentIndex}
         totalCards={cards.length}
@@ -128,9 +132,9 @@ export function FlashcardSession({
         timerDuration={timerDuration}
         onShowSettings={onShowSettings || (() => {})}
         isMobile={false}
+        label={progressLabel}
       />
 
-      {/* Question Card with Options inside */}
       <FlashcardQuestionCard
         card={currentCard}
         selectedOption={selectedOption}
@@ -141,6 +145,6 @@ export function FlashcardSession({
         onOptionSelect={onOptionSelect}
         isMobile={false}
       />
-    </div>
+    </StudyPanel>
   )
 }

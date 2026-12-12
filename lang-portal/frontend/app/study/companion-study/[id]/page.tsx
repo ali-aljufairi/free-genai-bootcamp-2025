@@ -5,7 +5,7 @@ import Link from "next/link"
 import { CompanionStudy } from "@/components/study/companion-study"
 import { useRouter } from "next/navigation"
 import { navigateWithTransition } from "@/lib/view-transitions"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Crown, ArrowLeft } from "lucide-react"
 import { useSubscription } from "@/components/subscription/subscription-gate"
@@ -84,11 +84,7 @@ export default function CompanionStudySessionPage({
         })
     }, [router])
 
-    const handleBack = useCallback(async () => {
-        await navigateWithTransition(router, "/study", {
-            transitionName: 'page',
-        })
-    }, [router])
+    const handleBack = handleComplete
 
     // Check if user has reached their limit (Basic plan only)
     const hasReachedLimit = isBasic && usageData && usageData.remaining <= 0
@@ -97,27 +93,19 @@ export default function CompanionStudySessionPage({
         if (!usageData || isPro) return null
 
         const { session_count, limit, remaining } = usageData
-        const statusText = remaining <= 0
-            ? "Limit reached"
-            : `${remaining} left`
 
         return (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full border border-border/70 bg-background/50 px-2 py-1 font-semibold text-foreground">
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="font-medium tabular-nums text-foreground">
                     {session_count}/{limit}
                 </span>
-                <span className={remaining <= 0 ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>
-                    {statusText}
+                <span className={remaining <= 0 ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}>
+                    {remaining <= 0 ? "Limit reached" : `${remaining} left`}
                 </span>
                 {remaining > 0 && remaining <= 3 && (
-                    <Button
-                        asChild
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-xs text-blue-600 dark:text-blue-400"
-                    >
-                        <Link href="/pricing">Upgrade</Link>
-                    </Button>
+                    <Link href="/pricing" className="text-primary underline-offset-4 hover:underline">
+                        Upgrade
+                    </Link>
                 )}
             </div>
         )
@@ -126,11 +114,8 @@ export default function CompanionStudySessionPage({
     // Show loading state
     if (checkingAccess) {
         return (
-            <div className="flex items-center justify-center min-h-[400px]">
-                <div className="animate-pulse flex flex-col items-center gap-4">
-                    <div className="h-12 w-12 rounded-full bg-muted" />
-                    <div className="h-4 w-32 bg-muted rounded" />
-                </div>
+            <div className="flex min-h-[400px] items-center justify-center">
+                <div className="h-4 w-32 animate-pulse rounded-sm bg-muted" />
             </div>
         )
     }
@@ -138,67 +123,58 @@ export default function CompanionStudySessionPage({
     // Show subscription required if no access
     if (!hasAccess) {
         return (
-            <Card className="glass-card max-w-lg mx-auto mt-8 border-amber-200/80 dark:border-amber-800/70 bg-amber-50/30 dark:bg-amber-950/10">
-                <CardHeader className="text-center">
-                    <div className="mx-auto mb-4 p-3 rounded-full bg-amber-100 dark:bg-amber-900/30 w-fit">
-                        <Crown className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+            <div className="mx-auto mt-8 w-full max-w-lg">
+                <Card className="overflow-hidden">
+                    <div className="border-b px-5 py-4 sm:px-6">
+                        <h2 className="text-base font-semibold tracking-tight">Subscription required</h2>
                     </div>
-                    <CardTitle>Subscription Required</CardTitle>
-                    <CardDescription>
-                        Companion Study is available on Basic and Pro plans. Subscribe now to unlock this feature.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="flex justify-center">
-                        <Button
-                            onClick={() => router.push('/pricing')}
-                            className="bg-primary text-primary-foreground hover:brightness-95"
-                        >
-                            <Crown className="mr-2 h-4 w-4" />
-                            View Plans & Subscribe
+                    <div className="px-5 py-4 sm:px-6">
+                        <p className="text-sm text-muted-foreground">
+                            Companion Study is available on Basic and Pro plans. Subscribe now to unlock this feature.
+                        </p>
+                    </div>
+                    <div className="flex justify-end border-t px-5 py-4 sm:px-6">
+                        <Button onClick={() => router.push('/pricing')}>
+                            <Crown className="h-4 w-4" />
+                            View plans & subscribe
                         </Button>
                     </div>
-                </CardContent>
-            </Card>
+                </Card>
+            </div>
         )
     }
 
     return (
         <div className="space-y-5">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 border-b pb-3">
                 <Button
                     variant="ghost"
-                    size="sm"
+                    size="icon"
                     onClick={handleBack}
-                    className="h-9 w-9 p-0"
+                    aria-label="Back to study"
+                    className="h-8 w-8"
                 >
-                    <ArrowLeft className="h-5 w-5" />
+                    <ArrowLeft className="h-4 w-4" />
                 </Button>
-                <div className="flex flex-col gap-3 flex-1">
-                    <h1 className="text-3xl font-bold tracking-tight">Companion Study Session</h1>
-                    <p className="text-sm text-muted-foreground">
-                        Companion Study is available on Basic and Pro plans. Basic includes a monthly session limit; Pro provides unlimited access.
-                    </p>
-                </div>
+                <h1 className="text-lg font-semibold tracking-tight">Companion Study Session</h1>
             </div>
 
             {hasReachedLimit ? (
-                <Card className="glass-card border-amber-200/80 dark:border-amber-800/70">
-                    <CardHeader>
-                        <CardTitle>Upgrade Required</CardTitle>
-                        <CardDescription>
-                            You've reached your monthly limit. Upgrade to Pro for unlimited companion study sessions.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Button
-                            onClick={() => router.push('/pricing')}
-                            className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white"
-                        >
-                            <Crown className="mr-2 h-4 w-4" />
+                <Card className="overflow-hidden">
+                    <div className="border-b px-5 py-4 sm:px-6">
+                        <h2 className="text-base font-semibold tracking-tight">Upgrade required</h2>
+                    </div>
+                    <div className="px-5 py-4 sm:px-6">
+                        <p className="text-sm text-muted-foreground">
+                            You&apos;ve reached your monthly limit. Upgrade to Pro for unlimited companion study sessions.
+                        </p>
+                    </div>
+                    <div className="flex justify-end border-t px-5 py-4 sm:px-6">
+                        <Button onClick={() => router.push('/pricing')}>
+                            <Crown className="h-4 w-4" />
                             Upgrade to Pro
                         </Button>
-                    </CardContent>
+                    </div>
                 </Card>
             ) : (
                 <CompanionStudy sessionId={id} onComplete={handleComplete} usageInline={usageInline} />

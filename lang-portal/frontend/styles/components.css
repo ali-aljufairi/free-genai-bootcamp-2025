@@ -1,163 +1,52 @@
 /* Component-specific styles */
 
-/* Flashcard option glass cards with border glow */
-.glass-card-option {
-  backdrop-filter: blur(8px);
-  background-color: rgba(255, 255, 255, 0.1);
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 0 20px rgba(59, 130, 246, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  transition: all 300ms ease;
-  position: relative;
-}
-
-.dark .glass-card-option {
-  background-color: rgba(30, 41, 59, 0.3);
-  border: 2px solid rgba(59, 130, 246, 0.3);
-  box-shadow:
-    0 0 0 1px rgba(59, 130, 246, 0.1),
-    0 0 20px rgba(59, 130, 246, 0.15),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.glass-card-option:hover {
-  border-color: rgba(59, 130, 246, 0.5);
-  box-shadow:
-    0 0 0 1px rgba(59, 130, 246, 0.2),
-    0 0 30px rgba(59, 130, 246, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  transform: scale(1.01);
-}
-
-.dark .glass-card-option:hover {
-  border-color: rgba(59, 130, 246, 0.6);
-  box-shadow:
-    0 0 0 1px rgba(59, 130, 246, 0.3),
-    0 0 30px rgba(59, 130, 246, 0.25),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
+/*
+ * Container surface. One per screen (AGENTS.md): the page is a single bordered
+ * container and its sections are divided by hairlines inside it.
+ * The name is kept for existing usages; the look is flat (no blur, glow or hover lift).
+ */
 .glass-card {
-  backdrop-filter: blur(8px);
-  background-color: rgba(255, 255, 255, 0.7);
-  border-color: rgba(219, 234, 254, 0.8);
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  transition: all 500ms;
   position: relative;
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
   overflow: hidden;
 }
 
-.dark .glass-card {
-  background-color: rgba(30, 41, 59, 0.6);
-  border-color: rgba(30, 58, 138, 0.7);
-}
-
-.glass-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to right, rgba(191, 219, 254, 0), rgba(191, 219, 254, 0), rgba(191, 219, 254, 0));
-  opacity: 0;
-  transition: opacity 700ms ease-in-out;
-  z-index: 0;
-}
-
-.dark .glass-card::before {
-  background: linear-gradient(to right, rgba(59, 130, 246, 0), rgba(59, 130, 246, 0), rgba(59, 130, 246, 0));
-}
-
-.glass-card:hover {
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-  transform: scale(1.01);
-  background-color: rgba(255, 255, 255, 0.8);
-}
-
-.dark .glass-card:hover {
-  background-color: rgba(30, 41, 59, 0.7);
-}
-
-.glass-card:hover::before {
-  opacity: 1;
-  background: linear-gradient(to right, rgba(191, 219, 254, 0), rgba(191, 219, 254, 0.2), rgba(191, 219, 254, 0));
-  animation: shimmer 2s infinite;
-}
-
-.dark .glass-card:hover::before {
-  background: linear-gradient(to right, rgba(59, 130, 246, 0), rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0));
-}
-
-.glass-card>* {
+/* Selectable option tile (flashcards, quiz answers): a hairline that turns blue on hover */
+.glass-card-option {
   position: relative;
-  z-index: 10;
+  background-color: transparent;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 
-.kanji-texture {
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27200%27%20height%3D%27200%27%20viewBox%3D%270%200%20200%20200%27%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-3%2020%2030%29%27%3E%E7%A9%BA%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%282%2060%2030%29%27%3E%E8%A6%8B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-2%20100%2030%29%27%3E%E5%AD%A6%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%283%20140%2030%29%27%3E%E7%BF%92%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-1%20180%2030%29%27%3E%E7%9F%A5%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%282%2020%2070%29%27%3E%E9%80%B2%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-2%2060%2070%29%27%3E%E8%A8%80%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%281%20100%2070%29%27%3E%E5%8A%9B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-3%20140%2070%29%27%3E%E6%88%90%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%282%20180%2070%29%27%3E%E8%A6%9A%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-2%2020%20110%29%27%3E%E9%80%9F%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%283%2060%20110%29%27%3E%E7%A9%BA%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-1%20100%20110%29%27%3E%E8%A6%8B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%282%20140%20110%29%27%3E%E5%AD%A6%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-2%20180%20110%29%27%3E%E7%BF%92%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%281%2020%20150%29%27%3E%E7%9F%A5%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-3%2060%20150%29%27%3E%E9%80%B2%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%282%20100%20150%29%27%3E%E8%A8%80%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-1%20140%20150%29%27%3E%E5%8A%9B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%283%20180%20150%29%27%3E%E6%88%90%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%27190%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%28-2%2020%20190%29%27%3E%E8%A6%9A%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%27190%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%239C92AC%27%20fill-opacity%3D%270.06%27%20transform%3D%27rotate%282%2060%20190%29%27%3E%E9%80%9F%3C%2Ftext%3E%0A%3C%2Fsvg%3E");
-  background-size: 200px 200px;
+.glass-card-option:hover {
+  border-color: var(--primary);
+  background-color: var(--accent);
 }
 
-.dark .kanji-texture {
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27200%27%20height%3D%27200%27%20viewBox%3D%270%200%20200%20200%27%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-3%2020%2030%29%27%3E%E7%A9%BA%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%282%2060%2030%29%27%3E%E8%A6%8B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-2%20100%2030%29%27%3E%E5%AD%A6%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%283%20140%2030%29%27%3E%E7%BF%92%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%2730%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-1%20180%2030%29%27%3E%E7%9F%A5%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%282%2020%2070%29%27%3E%E9%80%B2%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-2%2060%2070%29%27%3E%E8%A8%80%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%281%20100%2070%29%27%3E%E5%8A%9B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-3%20140%2070%29%27%3E%E6%88%90%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%2770%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%282%20180%2070%29%27%3E%E8%A6%9A%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-2%2020%20110%29%27%3E%E9%80%9F%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%283%2060%20110%29%27%3E%E7%A9%BA%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-1%20100%20110%29%27%3E%E8%A6%8B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%282%20140%20110%29%27%3E%E5%AD%A6%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%27110%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-2%20180%20110%29%27%3E%E7%BF%92%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%281%2020%20150%29%27%3E%E7%9F%A5%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-3%2060%20150%29%27%3E%E9%80%B2%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27100%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%282%20100%20150%29%27%3E%E8%A8%80%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27140%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-1%20140%20150%29%27%3E%E5%8A%9B%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%27180%27%20y%3D%27150%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%283%20180%20150%29%27%3E%E6%88%90%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2720%27%20y%3D%27190%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%28-2%2020%20190%29%27%3E%E8%A6%9A%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2760%27%20y%3D%27190%27%20font-family%3D%27serif%27%20font-size%3D%2718%27%20fill%3D%27%23B8C4FF%27%20fill-opacity%3D%270.08%27%20transform%3D%27rotate%282%2060%20190%29%27%3E%E9%80%9F%3C%2Ftext%3E%0A%3C%2Fsvg%3E");
+/* Decorative backgrounds are retired. Kept as no-ops so existing class names don't break. */
+.kanji-texture,
+.dark .kanji-texture,
+.atmospheric-bg,
+.atmospheric-bg::before,
+.dark .atmospheric-bg::before,
+.bg-grid-pattern,
+.dark .bg-grid-pattern {
+  background-image: none;
 }
 
 .atmospheric-bg {
   position: relative;
 }
 
-.atmospheric-bg::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-image: radial-gradient(circle at 20% 30%, rgba(184, 196, 255, 0.15) 0%, transparent 50%),
-    radial-gradient(circle at 80% 60%, rgba(173, 216, 230, 0.12) 0%, transparent 40%),
-    radial-gradient(circle at 50% 50%, rgba(220, 230, 255, 0.08) 0%, transparent 70%);
-  pointer-events: none;
-  z-index: -1;
-}
-
-.dark .atmospheric-bg::before {
-  background-image: radial-gradient(circle at 20% 30%, rgba(59, 130, 246, 0.12) 0%, transparent 50%),
-    radial-gradient(circle at 80% 60%, rgba(30, 64, 175, 0.09) 0%, transparent 40%),
-    radial-gradient(circle at 50% 50%, rgba(79, 70, 229, 0.06) 0%, transparent 70%);
-}
-
-.bg-grid-pattern {
-  background-size: 40px 40px;
-  background-image: linear-gradient(to right, rgba(0, 0, 0, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.05) 1px, transparent 1px);
-}
-
-.dark .bg-grid-pattern {
-  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-}
-
-/* Theme toggle animation */
+/* Theme toggle: plain hover tint, no ripple */
 .theme-toggle {
   position: relative;
-  overflow: hidden;
-}
-
-.theme-toggle::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-color: rgb(96 165 250 / 0.2);
-  border-radius: 9999px;
-  scale: 0;
-  transition-property: transform;
-  transition-duration: 500ms;
-}
-
-.dark .theme-toggle::after {
-  background-color: rgb(37 99 235 / 0.2);
-}
-
-.theme-toggle:active::after {
-  scale: 2.5;
 }

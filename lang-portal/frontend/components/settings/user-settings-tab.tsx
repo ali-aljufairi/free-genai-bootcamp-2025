@@ -154,10 +154,10 @@ export function UserSettingsTab() {
         <div className="space-y-6">
             {/* Study Preferences Section */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Settings className="w-6 h-6 text-primary" />
+                <div className="flex items-center gap-3 pb-3 border-b border-border">
+                    <Settings className="w-4 h-4 text-muted-foreground" />
                     <div>
-                        <h3 className="text-lg font-medium">Study Preferences</h3>
+                        <h3 className="text-base font-semibold">Study Preferences</h3>
                         <p className="text-sm text-muted-foreground">Customize your learning experience</p>
                     </div>
                 </div>
@@ -231,10 +231,10 @@ export function UserSettingsTab() {
 
             {/* Localization Section */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Globe className="w-6 h-6 text-primary" />
+                <div className="flex items-center gap-3 pb-3 border-b border-border">
+                    <Globe className="w-4 h-4 text-muted-foreground" />
                     <div>
-                        <h3 className="text-lg font-medium">Localization</h3>
+                        <h3 className="text-base font-semibold">Localization</h3>
                         <p className="text-sm text-muted-foreground">Language and regional settings</p>
                     </div>
                 </div>

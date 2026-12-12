@@ -2,7 +2,6 @@
 
 import { useAuth, useUser } from "@clerk/nextjs"
 import { useRouter } from "next/navigation"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Crown, Lock } from "lucide-react"
 
@@ -82,25 +81,20 @@ export function SubscriptionGate({
   // User not signed in
   if (isLoaded && !user) {
     return (
-      <Card className="glass-card max-w-lg mx-auto mt-8 border-blue-100/80 dark:border-blue-900/70">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-4 p-3 rounded-full bg-blue-100 dark:bg-blue-900/30 w-fit">
-            <Lock className="h-8 w-8 text-blue-600 dark:text-blue-400" />
+      <section className="mx-auto mt-8 max-w-lg rounded-sm border border-border bg-card text-card-foreground">
+        <div className="flex items-start gap-4 px-6 py-6">
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold">Sign In Required</h2>
+            <p className="text-sm text-muted-foreground">Please sign in to access {feature}</p>
           </div>
-          <CardTitle>Sign In Required</CardTitle>
-          <CardDescription>
-            Please sign in to access {feature}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex justify-center">
-          <Button
-            onClick={() => router.push('/sign-in')}
-            className="bg-primary text-primary-foreground hover:brightness-95"
-          >
+        </div>
+        <div className="flex justify-end border-t border-border px-6 py-4">
+          <Button onClick={() => router.push('/sign-in')}>
             Sign In
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     )
   }
 
@@ -111,31 +105,23 @@ export function SubscriptionGate({
     }
 
     return (
-      <Card className="glass-card max-w-lg mx-auto mt-8 border-amber-200/80 dark:border-amber-800/70 bg-amber-50/30 dark:bg-amber-950/10">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-4 p-3 rounded-full bg-amber-100 dark:bg-amber-900/30 w-fit">
-            <Crown className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+      <section className="mx-auto mt-8 max-w-lg rounded-sm border border-border bg-card text-card-foreground">
+        <div className="flex items-start gap-4 px-6 py-6">
+          <Crown className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold">Subscription Required</h2>
+            <p className="text-sm text-muted-foreground">
+              You need an active subscription to access {feature}. Subscribe now to unlock all learning features.
+            </p>
           </div>
-          <CardTitle>Subscription Required</CardTitle>
-          <CardDescription>
-            You need an active subscription to access {feature}. Subscribe now to unlock all learning features.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex justify-center">
-            <Button
-              onClick={() => router.push('/pricing')}
-              className="bg-primary text-primary-foreground hover:brightness-95"
-            >
-              <Crown className="mr-2 h-4 w-4" />
-              View Plans & Subscribe
-            </Button>
-          </div>
-          <p className="text-xs text-center text-muted-foreground">
-            Plans start at $10/month. Cancel anytime.
-          </p>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-border px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">Plans start at $10/month. Cancel anytime.</p>
+          <Button onClick={() => router.push('/pricing')} className="shrink-0">
+            View Plans & Subscribe
+          </Button>
+        </div>
+      </section>
     )
   }
 

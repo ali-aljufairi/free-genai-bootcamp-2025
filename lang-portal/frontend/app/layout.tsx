@@ -1,7 +1,7 @@
 import type React from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Inter } from "next/font/google";
+import { IBM_Plex_Mono, Shippori_Mincho_B1, Zen_Kaku_Gothic_New } from "next/font/google";
 import "@/styles/globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import ClientLayout from "./ClientLayout";
@@ -9,12 +9,31 @@ import { clerkAppearance } from "@/lib/clerk-appearance";
 
 const CLERK_JS_VERSION = process.env.NEXT_PUBLIC_CLERK_JS_VERSION || "5.124.0";
 
-const inter = Inter({
+// Display: a Japanese Mincho serif for headings and kanji.
+const display = Shippori_Mincho_B1({
+  weight: ["500", "700", "800"],
   subsets: ["latin"],
+  display: "swap",
+  variable: "--font-shippori",
   preload: true,
-  display: 'swap',
-  adjustFontFallback: true,
-  fallback: ['system-ui', 'arial']
+});
+
+// Body: a Japanese gothic that also sets Latin text cleanly.
+const sans = Zen_Kaku_Gothic_New({
+  weight: ["400", "500", "700"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-zen",
+  preload: true,
+});
+
+// Labels and numerals.
+const mono = IBM_Plex_Mono({
+  weight: ["400", "500"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-plex",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -113,20 +132,11 @@ export default async function RootLayout({
       clerkJSVersion={CLERK_JS_VERSION}
       nonce={cspNonce}
     >
-      <html
-        lang="en"
-        suppressHydrationWarning
-        className="dark"
-        data-theme="dark"
-        data-color-scheme="dark"
-      >
+      <html lang="en" suppressHydrationWarning>
         <body
-          className={`${inter.className} bg-linear-to-br from-slate-900/90 via-blue-950/80 to-blue-950/90 dark:from-slate-900/90 dark:via-blue-950/80 dark:to-blue-950/90 kanji-texture atmospheric-bg`}
+          className={`${display.variable} ${sans.variable} ${mono.variable} font-sans bg-background text-foreground antialiased`}
           suppressHydrationWarning
           data-csp-nonce={cspNonce}
-          data-theme="dark"
-          data-color-scheme="dark"
-          style={{ colorScheme: "dark" }}
         >
           <ClientLayout nonce={cspNonce}>{children}</ClientLayout>
         </body>

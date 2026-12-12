@@ -3,9 +3,8 @@
 import { useState, useEffect } from "react"
 import { useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { User, Brain, Languages, CheckCircle, Puzzle, Settings, ChevronRight } from "lucide-react"
+import { User, Brain, Languages, CheckCircle, Puzzle, Settings, ChevronRight, ArrowLeft } from "lucide-react"
 import { AccountTab } from "@/components/settings/account-tab"
 import { UserSettingsTab } from "@/components/settings/user-settings-tab"
 import { WordFlashcardSettings } from "@/components/settings/word-flashcard-settings"
@@ -14,12 +13,12 @@ import { GrammarQuizSettings } from "@/components/settings/grammar-quiz-settings
 import { WordBuilderSettings } from "@/components/settings/word-builder-settings"
 import { useSubscription } from "@/components/subscription/subscription-gate"
 
-type SettingsSection = 
-  | "account" 
-  | "user-settings" 
-  | "words" 
-  | "kanji" 
-  | "grammar" 
+type SettingsSection =
+  | "account"
+  | "user-settings"
+  | "words"
+  | "kanji"
+  | "grammar"
   | "word-builder"
   | null
 
@@ -78,79 +77,66 @@ export function MobileSettingsPage() {
   }, [isLoaded, hasActiveSubscription, router, startTransition])
 
   if (activeSection) {
+    const activeTitle = settingsSections.find(s => s.id === activeSection)?.title
+
     return (
       <div className="space-y-4">
-        {/* Header with back button */}
-        <div className="flex items-center gap-3 px-4 pt-4">
+        <div className="flex items-center gap-2">
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
             onClick={() => setActiveSection(null)}
-            className="h-9 w-9 p-0"
+            aria-label="Back to settings"
           >
-            <ChevronRight className="h-5 w-5 rotate-180" />
+            <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h2 className="text-xl font-semibold">
-            {settingsSections.find(s => s.id === activeSection)?.title}
-          </h2>
+          <h2 className="text-xl font-semibold">{activeTitle}</h2>
         </div>
 
-        {/* Content */}
-        <div className="px-4 pb-safe pb-4">
-          <Card className="glass-card border-border/50 shadow-lg">
-            <CardContent className="p-4">
-              {activeSection === "account" && <AccountTab />}
-              {activeSection === "user-settings" && <UserSettingsTab />}
-              {activeSection === "words" && <WordFlashcardSettings />}
-              {activeSection === "kanji" && <KanjiFlashcardSettings />}
-              {activeSection === "grammar" && <GrammarQuizSettings />}
-              {activeSection === "word-builder" && <WordBuilderSettings />}
-            </CardContent>
-          </Card>
-        </div>
+        <section className="rounded-sm border border-border bg-card text-card-foreground p-4">
+          {activeSection === "account" && <AccountTab />}
+          {activeSection === "user-settings" && <UserSettingsTab />}
+          {activeSection === "words" && <WordFlashcardSettings />}
+          {activeSection === "kanji" && <KanjiFlashcardSettings />}
+          {activeSection === "grammar" && <GrammarQuizSettings />}
+          {activeSection === "word-builder" && <WordBuilderSettings />}
+        </section>
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="px-4 pt-4">
-        <h1 className="text-2xl font-bold text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+      <header>
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Manage your account and application preferences
         </p>
-      </div>
+      </header>
 
-      {/* Settings Sections List */}
-      <div className="px-4 space-y-3 pb-safe pb-4">
-        {settingsSections.map((section) => {
-          const Icon = section.icon
-          return (
-            <Card
-              key={section.id}
-              className="glass-card border-border/50 shadow-sm hover:shadow-md transition-shadow cursor-pointer active:scale-[0.98]"
-              onClick={() => setActiveSection(section.id)}
-            >
-              <CardContent className="p-4">
-                <div className="flex items-center gap-3">
-                  <div className="shrink-0 w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <Icon className="w-5 h-5 text-primary" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-medium text-foreground">{section.title}</h3>
-                    <p className="text-sm text-muted-foreground mt-0.5 line-clamp-1">
-                      {section.description}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-muted-foreground shrink-0" />
-                </div>
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
+      <section className="rounded-sm border border-border bg-card text-card-foreground">
+        <ul>
+          {settingsSections.map((section) => {
+            const Icon = section.icon
+            return (
+              <li key={section.id} className="border-b border-border last:border-b-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveSection(section.id)}
+                  className="group flex w-full items-center gap-3 px-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground transition-colors group-hover:text-primary">{section.title}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{section.description}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
     </div>
   )
 }
-

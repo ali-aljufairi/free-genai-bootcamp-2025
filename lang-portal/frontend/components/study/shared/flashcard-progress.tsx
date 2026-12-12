@@ -26,30 +26,27 @@ export function FlashcardProgress({
 }: FlashcardProgressProps) {
     const progressText = `${label} ${currentIndex + 1} of ${totalCards}`
     const progressPercentage = ((currentIndex + 1) / totalCards) * 100
-    const timerProgress = timerDuration && timeRemaining !== undefined
-        ? ((timerDuration - timeRemaining) / timerDuration) * 100
-        : 0
 
     if (isMobile) {
         return (
-            <div className="px-4 py-2 bg-background/50 backdrop-blur-sm">
-                <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">
+            <div className="border-b border-border px-4 py-3">
+                <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                         {progressText}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-3">
                         {timerDuration && timeRemaining !== undefined && (
-                            <div className="flex items-center gap-1">
-                                <Clock className="h-3 w-3 text-muted-foreground" />
-                                <span className="text-xs text-muted-foreground">{timeRemaining}s</span>
+                            <div className="flex items-center gap-1 text-muted-foreground">
+                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                <span className="text-xs tabular-nums">{timeRemaining}s</span>
                             </div>
                         )}
-                        <span className="text-xs font-bold text-primary">{score} / {totalCards}</span>
+                        <span className="text-xs font-medium tabular-nums text-foreground">{score} / {totalCards}</span>
                     </div>
                 </div>
-                <div className="w-full bg-muted rounded-full h-1.5">
+                <div className="h-0.5 w-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={totalCards} aria-valuenow={currentIndex + 1}>
                     <div
-                        className="bg-primary h-1.5 rounded-full transition-all duration-300"
+                        className="h-full bg-primary transition-[width] duration-300"
                         style={{ width: `${progressPercentage}%` }}
                     />
                 </div>
@@ -57,33 +54,33 @@ export function FlashcardProgress({
         )
     }
 
-    // Desktop layout
+    // Desktop: one header row with a hairline progress line along its bottom edge.
     return (
-        <div className="space-y-3">
-            <div className="flex justify-between text-lg text-muted-foreground items-center">
-                <span>{progressText}</span>
-                <div className="flex items-center gap-4">
+        <div className="border-b border-border">
+            <div className="flex h-12 items-center justify-between gap-4 px-4 md:px-6">
+                <span className="text-sm text-muted-foreground tabular-nums">{progressText}</span>
+                <div className="flex items-center gap-4 text-sm text-muted-foreground">
                     {timerDuration && timeRemaining !== undefined && (
-                        <div className="flex items-center gap-1">
-                            <Clock className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-sm">{timeRemaining}s</span>
+                        <div className="flex items-center gap-1 tabular-nums">
+                            <Clock className="h-4 w-4" aria-hidden="true" />
+                            <span>{timeRemaining}s</span>
                         </div>
                     )}
-                    <span>Score: {score}/{totalCards}</span>
+                    <span className="tabular-nums">Score: {score}/{totalCards}</span>
                     <Button
                         variant="ghost"
                         size="sm"
                         onClick={onShowSettings}
-                        className="h-8 px-3 gap-2"
+                        className="h-8 gap-2 rounded-xs px-2"
                     >
-                        <Settings className="h-4 w-4" />
+                        <Settings className="h-4 w-4" aria-hidden="true" />
                         Settings
                     </Button>
                 </div>
             </div>
-            <div className="w-full bg-muted rounded-full h-3">
+            <div className="h-0.5 w-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={totalCards} aria-valuenow={currentIndex + 1}>
                 <div
-                    className="bg-primary h-3 rounded-full transition-all duration-300"
+                    className="h-full bg-primary transition-[width] duration-300"
                     style={{ width: `${progressPercentage}%` }}
                 />
             </div>

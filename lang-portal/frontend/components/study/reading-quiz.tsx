@@ -18,14 +18,11 @@ import { useUserSettingsStore } from "@/stores/user-settings-store"
 import { useStudySessionRestartGuard } from "@/hooks/use-study-session-restart-guard"
 import { ReadingQuizConfig as ReadingQuizConfigComponent } from "./configs/reading-quiz-config"
 import { FlashcardResults } from "./shared/flashcard-results"
-import { MobileReadingQuiz } from "./mobile/mobile-reading-quiz"
 import { FlashcardSkeleton } from "./shared/flashcard-skeleton"
 import { ConfigSkeleton } from "./configs/config-skeleton"
-import { FlashcardQuestionCard } from "./shared/flashcard-question-card"
-import { FlashcardOptionList } from "./shared/flashcard-option-list"
-import { SessionRestartDialog } from "./shared/session-restart-dialog"
+import { FlashcardSession as FlashcardSessionComponent } from "./shared/flashcard-session"
 import { Button } from "@/components/ui/button"
-import { Settings, Clock } from "lucide-react"
+import { SessionRestartDialog } from "./shared/session-restart-dialog"
 
 const defaultReadingPreferences = {
     level: 5,
@@ -390,10 +387,10 @@ export function ReadingQuiz() {
         return (
             <div className="flex flex-col items-center gap-4 w-full">
                 {question.passage && (
-                    <div className={`w-full ${isMobile ? 'max-w-full max-h-[250px]' : 'max-w-4xl max-h-[400px]'} mb-4 p-4 bg-muted/30 rounded-lg border border-muted overflow-y-auto`}>
+                    <div className={`w-full ${isMobile ? 'max-h-[260px]' : 'max-h-[360px]'} overflow-y-auto border-y border-border py-4 text-left`}>
                         {/* Render passage as HTML so <div>, <br>, etc. display properly */}
                         <div
-                            className="text-sm leading-relaxed font-japanese"
+                            lang="ja" className="mx-auto max-w-[40em] text-base leading-[1.9] tracking-wide md:text-lg"
                             dangerouslySetInnerHTML={{ __html: question.passage }}
                         />
                     </div>
@@ -438,7 +435,7 @@ export function ReadingQuiz() {
                 onStudyAgain={startSession}
                 onNewConfiguration={resetSession}
                 isLoading={startSessionMutation.isPending || isSubmitting}
-                isMobile={isMobile}
+                isMobile={Boolean(isMobile)}
                 isSubmitting={isSubmitting}
             />
         )
@@ -470,7 +467,7 @@ export function ReadingQuiz() {
                     onTimerChange={setTimerDuration}
                     onStart={handleConfigStart}
                     isLoading={startSessionMutation.isPending}
-                    isMobile={isMobile}
+                    isMobile={Boolean(isMobile)}
                 />
 
                 <SessionRestartDialog
@@ -542,27 +539,6 @@ export function ReadingQuiz() {
         )
     }
 
-    // Use separate mobile component for better maintainability
-    if (isMobile) {
-        return (
-            <MobileReadingQuiz
-                question={currentQuestion}
-                currentIndex={currentIndex}
-                totalQuestions={questions.length}
-                selectedOption={selectedOption}
-                isCorrect={isCorrect}
-                score={score}
-                timeRemaining={timeRemaining}
-                timerDuration={timerDuration}
-                onOptionSelect={handleOptionSelect}
-                onExit={() => setShowConfig(true)}
-                onShowSettings={() => setShowConfig(true)}
-                renderQuestion={renderReadingQuestion}
-                renderOption={renderReadingOption}
-            />
-        )
-    }
-
     const flashcardFormats = questions.map(q => {
         const answers = q.answers && Array.isArray(q.answers) && q.answers.length > 0
             ? q.answers
@@ -582,55 +558,27 @@ export function ReadingQuiz() {
     })
 
     return (
-        <div className="space-y-6">
-            <div className="space-y-3">
-                <div className="flex justify-between text-lg text-muted-foreground items-center">
-                    <span>Question {currentIndex + 1} of {questions.length}</span>
-                    <div className="flex items-center gap-4">
-                        {timerDuration && timeRemaining !== undefined && (
-                            <div className="flex items-center gap-1">
-                                <Clock className="h-4 w-4 text-muted-foreground" />
-                                <span className="text-sm">{timeRemaining}s</span>
-                            </div>
-                        )}
-                        <span>Score: {score}/{questions.length}</span>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setShowConfig(true)}
-                            className="h-8 px-3 gap-2"
-                        >
-                            <Settings className="h-4 w-4" />
-                            Settings
-                        </Button>
-                    </div>
-                </div>
-                <div className="w-full bg-muted rounded-full h-3">
-                    <div
-                        className="bg-primary h-3 rounded-full transition-all duration-300"
-                        style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
-                    />
-                </div>
-            </div>
-
-            {flashcardFormats[currentIndex] && (
-                <FlashcardQuestionCard
-                    card={flashcardFormats[currentIndex]}
-                    selectedOption={selectedOption}
-                    isCorrect={isCorrect}
-                    explanation={currentQuestion?.explanation}
-                    renderQuestion={(card) => {
-                        const q = questions.find(q => q.id === card.id) || currentQuestion
-                        return renderReadingQuestion(q)
-                    }}
-                    renderOption={(option) => {
-                        const optionText = typeof option === 'string' ? option : (option as any).answer || ''
-                        return renderReadingOption(optionText)
-                    }}
-                    onOptionSelect={handleOptionSelect}
-                    isMobile={false}
-                />
-            )}
-        </div>
+        <FlashcardSessionComponent
+            cards={flashcardFormats}
+            currentIndex={currentIndex}
+            selectedOption={selectedOption}
+            isCorrect={isCorrect}
+            score={score}
+            timeRemaining={timeRemaining}
+            timerDuration={timerDuration}
+            onOptionSelect={handleOptionSelect}
+            onExit={() => setShowConfig(true)}
+            onShowSettings={() => setShowConfig(true)}
+            progressLabel="Question"
+            renderQuestion={(card) => {
+                const q = questions.find(q => q.id === card.id) || currentQuestion
+                return renderReadingQuestion(q)
+            }}
+            renderOption={(option) => {
+                const optionText = typeof option === 'string' ? option : (option as any).answer || ''
+                return renderReadingOption(optionText)
+            }}
+            isMobile={Boolean(isMobile)}
+        />
     )
 }

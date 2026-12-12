@@ -174,7 +174,7 @@ export function DrawingStudy() {
 
     return (
         <div className="space-y-6 p-4">
-            <Card className="glass-card overflow-hidden rounded-xl border border-blue-100/80 dark:border-blue-900/70 shadow-xl p-6">
+            <Card className="overflow-hidden rounded-xs border border-border dark:border-border p-6 shadow-none rounded-xs">
                 <Tabs value={studyMode} onValueChange={(value) => setStudyMode(value as 'word' | 'sentence' | 'kanji')} className="mb-6">
                     <TabsList className="grid w-full grid-cols-3">
                         <TabsTrigger value="kanji">Kanji Practice</TabsTrigger>
@@ -230,8 +230,8 @@ export function DrawingStudy() {
                             <div className="space-y-1">
                                 <p className="text-base text-muted-foreground">{sentence.romaji}</p>
                                 <p className="text-base text-foreground">{sentence.english}</p>
-                                <div className="mt-2 inline-block px-3 py-1 rounded-full bg-blue-100/50 dark:bg-blue-900/30 border border-blue-200/50 dark:border-blue-800/50">
-                                    <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Focus: {sentence.word}</span>
+                                <div className="mt-2 inline-block rounded-xs border border-border px-3 py-1">
+                                    <span className="text-sm font-medium text-primary">Focus: {sentence.word}</span>
                                 </div>
                             </div>
                         </>
@@ -249,12 +249,12 @@ export function DrawingStudy() {
                                     {(kanji.onyomi || kanji.kunyomi) && (
                                         <div className="flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">
                                             {kanji.onyomi && (
-                                                <span className="px-2 py-1 rounded bg-blue-50 dark:bg-blue-950/30">
+                                                <span className="px-2 py-1 rounded bg-muted/40 dark:bg-muted/40">
                                                     音読み: <span className="font-medium">{kanji.onyomi}</span>
                                                 </span>
                                             )}
                                             {kanji.kunyomi && (
-                                                <span className="px-2 py-1 rounded bg-indigo-50 dark:bg-indigo-950/30">
+                                                <span className="px-2 py-1 rounded bg-muted/40 dark:bg-muted/40">
                                                     訓読み: <span className="font-medium">{kanji.kunyomi}</span>
                                                 </span>
                                             )}
@@ -295,7 +295,7 @@ export function DrawingStudy() {
                             <p className="text-sm text-muted-foreground">Use your mouse or touch to draw</p>
                         </div>
                         <div
-                            className="w-full h-[400px] border-2 border-dashed border-blue-300 dark:border-blue-700 rounded-lg overflow-hidden bg-gradient-to-br from-blue-50/50 to-indigo-50/50 dark:from-gray-900 dark:to-gray-950 relative shadow-inner touch-none"
+                            className="w-full h-[400px] border-2 border-dashed border-border dark:border-border rounded-xs overflow-hidden bg-primary dark: dark: relative touch-none"
                             onPointerDown={handlePointerDown}
                             onPointerUp={handlePointerUp}
                             onPointerLeave={handlePointerUp}
@@ -364,7 +364,7 @@ export function DrawingStudy() {
                         </div>
                         <Button
                             onClick={handleSubmit}
-                            className="bg-blue-600 hover:bg-blue-700 text-white"
+                            className="bg-primary hover:bg-primary/90 text-white"
                             size="sm"
                         >
                             <Send className="h-4 w-4 mr-2" />
@@ -373,7 +373,7 @@ export function DrawingStudy() {
                     </div>
 
                     {feedback && (
-                        <Alert className="mt-4 border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30">
+                        <Alert className="mt-4 border-border dark:border-border bg-muted/40 dark:bg-muted/40">
                             <AlertDescription className="whitespace-pre-wrap">{feedback}</AlertDescription>
                         </Alert>
                     )}

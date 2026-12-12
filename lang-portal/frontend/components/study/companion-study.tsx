@@ -44,9 +44,9 @@ export function CompanionStudy({ sessionId, onComplete, usageInline }: Companion
     if (!VAPI_PUBLIC_KEY) {
         return (
             <div className="flex flex-col h-[calc(100vh-8rem)]">
-                <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+                <Card className="flex-1 flex flex-col h-full overflow-hidden border-0 bg-card shadow-none rounded-xs">
                     <CardHeader>
-                        <CardTitle className="text-red-500">Configuration Error</CardTitle>
+                        <CardTitle className="text-red-700 dark:text-red-400">Configuration Error</CardTitle>
                         <CardDescription>
                             Missing Vapi configuration. Please check your environment variables.
                         </CardDescription>
@@ -60,10 +60,10 @@ export function CompanionStudy({ sessionId, onComplete, usageInline }: Companion
 
     return (
         <div className="flex flex-col h-[calc(100vh-8rem)]">
-            <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+            <Card className="flex-1 flex flex-col h-full overflow-hidden border-0 bg-card shadow-none rounded-xs">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <Mic className="h-5 w-5 text-blue-500" />
+                        <Mic className="h-5 w-5 text-primary" />
                         Voice Companion
                     </CardTitle>
                     <CardDescription>

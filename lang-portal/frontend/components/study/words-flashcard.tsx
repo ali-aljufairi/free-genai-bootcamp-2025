@@ -21,7 +21,6 @@ import { useStudySessionRestartGuard } from "@/hooks/use-study-session-restart-g
 import { WordFlashcardConfig } from "./configs/word-flashcard-config"
 import { FlashcardSession as FlashcardSessionComponent } from "./shared/flashcard-session"
 import { FlashcardResults } from "./shared/flashcard-results"
-import { MobileWordsFlashcard } from "./mobile/mobile-words-flashcard"
 import { FlashcardSkeleton } from "./shared/flashcard-skeleton"
 import { ConfigSkeleton } from "./configs/config-skeleton"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
@@ -618,34 +617,7 @@ export function WordsFlashcard() {
         return <div className="flex items-center justify-center min-h-[calc(100vh-8rem)]">No words available</div>
     }
 
-    // Use separate mobile component for better maintainability
-    if (isMobile) {
-        return (
-            <MobileWordsFlashcard
-                cards={cards}
-                currentIndex={currentIndex}
-                selectedOption={selectedOption}
-                isCorrect={isCorrect}
-                score={score}
-                timeRemaining={timeRemaining}
-                timerDuration={timerDuration}
-                showKana={showKana}
-                showKanji={showKanji}
-                showRomaji={showRomaji}
-                askForKana={askForKana}
-                askForKanji={askForKanji}
-                askForRomaji={askForRomaji}
-                askForEnglish={askForEnglish}
-                onOptionSelect={handleOptionSelect}
-                onExit={() => setShowConfig(true)}
-                onShowSettings={() => setShowConfig(true)}
-                renderQuestion={renderWordQuestion}
-                renderOption={renderWordOption}
-            />
-        )
-    }
-
-    // Desktop layout
+    // Single session layout for mobile and desktop
     return (
         <FlashcardSessionComponent
             cards={cards}
@@ -660,7 +632,7 @@ export function WordsFlashcard() {
             onShowSettings={() => setShowConfig(true)}
             renderQuestion={renderWordQuestion}
             renderOption={renderWordOption}
-            isMobile={false}
+            isMobile={Boolean(isMobile)}
         />
     )
 }

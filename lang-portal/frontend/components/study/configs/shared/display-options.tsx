@@ -44,7 +44,7 @@ export function DisplayOptions({
         {/* What to Ask */}
         <div className="space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b">
-            <HelpCircle className="w-5 h-5 text-red-500" />
+            <HelpCircle className="w-5 h-5 text-muted-foreground" />
             <div className="flex-1 flex items-center gap-1">
               <h3 className="font-semibold">What to Ask</h3>
               <TooltipProvider>
@@ -68,28 +68,28 @@ export function DisplayOptions({
           </p>
 
           <div className="space-y-3">
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Ask for English</Label>
               <Switch
                 checked={askOptions.askForEnglish}
                 onCheckedChange={(value) => onAskOptionsChange({ askForEnglish: value })}
               />
             </div>
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Ask for Kana</Label>
               <Switch
                 checked={askOptions.askForKana}
                 onCheckedChange={(value) => onAskOptionsChange({ askForKana: value })}
               />
             </div>
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Ask for Kanji</Label>
               <Switch
                 checked={askOptions.askForKanji}
                 onCheckedChange={(value) => onAskOptionsChange({ askForKanji: value })}
               />
             </div>
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Ask for Romaji</Label>
               <Switch
                 checked={askOptions.askForRomaji}
@@ -135,7 +135,7 @@ export function DisplayOptions({
         {/* What to Show */}
         <div className="space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b">
-            <Eye className="w-5 h-5 text-blue-500" />
+            <Eye className="w-5 h-5 text-primary" />
             <div className="flex-1 flex items-center gap-1">
               <h3 className="font-semibold">What to Show</h3>
               <TooltipProvider>
@@ -155,28 +155,28 @@ export function DisplayOptions({
           </div>
 
           <div className="space-y-3">
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Show Kana</Label>
               <Switch
                 checked={showOptions.showKana}
                 onCheckedChange={(value) => onShowOptionsChange({ showKana: value })}
               />
             </div>
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Show Kanji</Label>
               <Switch
                 checked={showOptions.showKanji}
                 onCheckedChange={(value) => onShowOptionsChange({ showKanji: value })}
               />
             </div>
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Show Romaji</Label>
               <Switch
                 checked={showOptions.showRomaji}
                 onCheckedChange={(value) => onShowOptionsChange({ showRomaji: value })}
               />
             </div>
-            <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+            <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
               <Label className="text-sm">Show English</Label>
               <Switch
                 checked={showOptions.showEnglish}
@@ -195,7 +195,7 @@ export function DisplayOptions({
       {/* Card Display Options */}
       <div className="space-y-4">
         <div className="flex items-center gap-3 pb-2">
-          <Eye className="w-6 h-6 text-blue-500" />
+          <Eye className="w-6 h-6 text-primary" />
           <div className="flex items-center gap-1">
             <h3 className="text-lg font-medium">Card Display Options</h3>
             <TooltipProvider>
@@ -247,7 +247,7 @@ export function DisplayOptions({
       {/* Quiz Settings */}
       <div className="space-y-4">
         <div className="flex items-center gap-3 pb-2">
-          <HelpCircle className="w-6 h-6 text-red-500" />
+          <HelpCircle className="w-6 h-6 text-muted-foreground" />
           <div className="flex items-center gap-1">
             <h3 className="text-lg font-medium">Quiz Settings</h3>
             <TooltipProvider>

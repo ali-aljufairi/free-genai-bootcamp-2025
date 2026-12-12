@@ -2,34 +2,20 @@
 
 import { useState } from "react";
 import { GrammarPointDetail, useMarkGrammarAsLearned } from "@/hooks/api/useGrammar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { GrammarExampleList } from "./GrammarExampleList";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Info, AlertTriangle, Sparkles, CheckCircle2, Loader2, Award } from "lucide-react";
+import { GrammarExampleList } from "./GrammarExampleList";
+import { GrammarSection } from "./GrammarSection";
+import { Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 
 interface GrammarDetailProps {
   grammarPoint: GrammarPointDetail;
 }
 
-// Color mapping for JLPT levels
-const levelColors: Record<string, string> = {
-  N5: "bg-blue-500/10 text-blue-600 border-blue-500/20 dark:bg-blue-500/20 dark:text-blue-400",
-  N4: "bg-green-500/10 text-green-600 border-green-500/20 dark:bg-green-500/20 dark:text-green-400",
-  N3: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20 dark:bg-yellow-500/20 dark:text-yellow-400",
-  N2: "bg-orange-500/10 text-orange-600 border-orange-500/20 dark:bg-orange-500/20 dark:text-orange-400",
-  N1: "bg-red-500/10 text-red-600 border-red-500/20 dark:bg-red-500/20 dark:text-red-400",
-};
-
 export function GrammarDetail({ grammarPoint }: GrammarDetailProps) {
   const [isMarking, setIsMarking] = useState(false);
   const [isMarked, setIsMarked] = useState(grammarPoint.is_learned || false);
   const { markAsLearned } = useMarkGrammarAsLearned();
-  const levelColor = levelColors[grammarPoint.level] || levelColors.N5;
 
   const handleMarkAsLearned = async () => {
     setIsMarking(true);
@@ -47,126 +33,95 @@ export function GrammarDetail({ grammarPoint }: GrammarDetailProps) {
       setIsMarking(false);
     }
   };
+
+  const { details } = grammarPoint;
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl font-bold">{grammarPoint.key}</h1>
+    <>
+      {/* Header: pattern, reading, level and action */}
+      <header className="border-b border-border px-5 py-6 sm:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">
+              JLPT {grammarPoint.level}
+            </p>
+            <h1 lang="ja" className="mt-1.5 text-3xl font-semibold leading-tight tracking-tight [font-feature-settings:'palt'] [line-break:strict]">
+              {grammarPoint.key}
+            </h1>
             {grammarPoint.base_form !== grammarPoint.key && (
-              <span className="text-xl text-muted-foreground">
-                ({grammarPoint.base_form})
-              </span>
+              <p lang="ja" className="mt-1 text-base text-muted-foreground [font-feature-settings:'palt']">
+                {grammarPoint.base_form}
+              </p>
             )}
-            <Badge 
-              variant="outline" 
-              className={cn(
-                "inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium border rounded-full shrink-0",
-                levelColor
-              )}
-            >
-              <Award className="h-3 w-3" />
-              {grammarPoint.level}
-            </Badge>
           </div>
           <Button
             onClick={handleMarkAsLearned}
             disabled={isMarking || isMarked}
             variant={isMarked ? "outline" : "default"}
-            className="flex items-center gap-2"
+            className="rounded-sm"
           >
             {isMarking ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Marking...
+                <Loader2 className="animate-spin" />
+                Marking…
               </>
             ) : isMarked ? (
               <>
-                <CheckCircle2 className="h-4 w-4" />
-                Marked as Learned
+                <CheckCircle2 />
+                Marked as learned
               </>
             ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Mark as Learned
-              </>
+              "Mark as learned"
             )}
           </Button>
         </div>
 
         {grammarPoint.structure && (
-          <div className="text-lg text-muted-foreground">
-            <span className="font-medium">Structure: </span>
-            {grammarPoint.structure}
+          <div className="mt-6">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Structure</p>
+            <p lang="ja" className="mt-1.5 text-lg leading-relaxed [font-feature-settings:'palt'] [line-break:strict]">
+              {grammarPoint.structure}
+            </p>
           </div>
         )}
-      </div>
+      </header>
 
-      <Separator />
-
-      {/* Details */}
-      {grammarPoint.details && (
-        <div className="space-y-4">
-          {grammarPoint.details.meaning && (
-            <Card className="glass-card">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Info className="h-5 w-5" />
-                  Meaning
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-base">{grammarPoint.details.meaning}</p>
-              </CardContent>
-            </Card>
-          )}
-
-          {grammarPoint.details.notes && (
-            <Card className="glass-card">
-              <CardHeader>
-                <CardTitle className="text-lg">Notes</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-base whitespace-pre-wrap">
-                  {grammarPoint.details.notes}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
-          {grammarPoint.details.caution && grammarPoint.details.caution.length > 0 && (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Caution</AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc list-inside space-y-1 mt-2">
-                  {grammarPoint.details.caution.map((caution, index) => (
-                    <li key={index}>{caution}</li>
-                  ))}
-                </ul>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {grammarPoint.details.fun_fact && (
-            <Alert>
-              <Sparkles className="h-4 w-4" />
-              <AlertTitle>Fun Fact</AlertTitle>
-              <AlertDescription>{grammarPoint.details.fun_fact}</AlertDescription>
-            </Alert>
-          )}
-        </div>
+      {details?.meaning && (
+        <GrammarSection title="Meaning">
+          <p className="text-base leading-relaxed">{details.meaning}</p>
+        </GrammarSection>
       )}
 
-      {/* Examples */}
+      {details?.notes && (
+        <GrammarSection title="Notes">
+          <p className="whitespace-pre-wrap text-base leading-relaxed">{details.notes}</p>
+        </GrammarSection>
+      )}
+
+      {details?.caution && details.caution.length > 0 && (
+        <GrammarSection title="Caution">
+          <ul className="space-y-2 border-l-2 border-destructive pl-4 text-base leading-relaxed">
+            {details.caution.map((caution, index) => (
+              <li key={index}>{caution}</li>
+            ))}
+          </ul>
+        </GrammarSection>
+      )}
+
+      {details?.fun_fact && (
+        <GrammarSection title="Fun fact">
+          <p className="text-base leading-relaxed text-muted-foreground">{details.fun_fact}</p>
+        </GrammarSection>
+      )}
+
       {grammarPoint.examples && grammarPoint.examples.length > 0 && (
-        <GrammarExampleList
-          examples={grammarPoint.examples}
-          readings={grammarPoint.readings}
-        />
+        <GrammarSection title="Examples">
+          <GrammarExampleList
+            examples={grammarPoint.examples}
+            readings={grammarPoint.readings}
+          />
+        </GrammarSection>
       )}
-    </div>
+    </>
   );
 }
-

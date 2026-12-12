@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Volume2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 interface AudioPlayerProps {
     audioPath?: string | null;
@@ -157,19 +158,16 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
         <Button
             variant="ghost"
             size="icon"
-            className={`h-9 w-9 ${className || ""}`}
+            className={cn("h-9 w-9", className)}
             onClick={handlePlay}
             disabled={isLoading}
             aria-label={isPlaying ? "Stop audio" : "Play audio"}
         >
             {isLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin text-green-600 dark:text-green-400" />
+                <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-                <Volume2 className="h-5 w-5 text-green-600 dark:text-green-400" />
+                <Volume2 className="h-4 w-4" />
             )}
         </Button>
     );
 }
-
-// Explicit export for module resolution
-export { AudioPlayer };

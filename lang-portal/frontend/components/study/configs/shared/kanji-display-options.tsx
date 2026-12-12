@@ -44,7 +44,7 @@ export function KanjiDisplayOptions({
                 {/* What to Ask */}
                 <div className="space-y-4">
                     <div className="flex items-center gap-2 pb-2 border-b">
-                        <HelpCircle className="w-5 h-5 text-red-500" />
+                        <HelpCircle className="w-5 h-5 text-muted-foreground" />
                         <div className="flex-1 flex items-center gap-1">
                             <h3 className="font-semibold">What to Ask</h3>
                             <TooltipProvider>
@@ -64,28 +64,28 @@ export function KanjiDisplayOptions({
                     </div>
 
                     <div className="space-y-3">
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Ask for English</Label>
                             <Switch
                                 checked={askOptions.askForKanjiEnglish}
                                 onCheckedChange={(value) => onAskOptionsChange({ askForKanjiEnglish: value })}
                             />
                         </div>
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Ask for Character</Label>
                             <Switch
                                 checked={askOptions.askForCharacter}
                                 onCheckedChange={(value) => onAskOptionsChange({ askForCharacter: value })}
                             />
                         </div>
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Ask for On-yomi</Label>
                             <Switch
                                 checked={askOptions.askForOnyomi}
                                 onCheckedChange={(value) => onAskOptionsChange({ askForOnyomi: value })}
                             />
                         </div>
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Ask for Kun-yomi</Label>
                             <Switch
                                 checked={askOptions.askForKunyomi}
@@ -131,7 +131,7 @@ export function KanjiDisplayOptions({
                 {/* What to Show */}
                 <div className="space-y-4">
                     <div className="flex items-center gap-2 pb-2 border-b">
-                        <Eye className="w-5 h-5 text-blue-500" />
+                        <Eye className="w-5 h-5 text-primary" />
                         <div className="flex-1 flex items-center gap-1">
                             <h3 className="font-semibold">What to Show</h3>
                             <TooltipProvider>
@@ -151,28 +151,28 @@ export function KanjiDisplayOptions({
                     </div>
 
                     <div className="space-y-3">
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Show Character</Label>
                             <Switch
                                 checked={showOptions.showCharacter}
                                 onCheckedChange={(value) => onShowOptionsChange({ showCharacter: value })}
                             />
                         </div>
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Show On-yomi</Label>
                             <Switch
                                 checked={showOptions.showOnyomi}
                                 onCheckedChange={(value) => onShowOptionsChange({ showOnyomi: value })}
                             />
                         </div>
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Show Kun-yomi</Label>
                             <Switch
                                 checked={showOptions.showKunyomi}
                                 onCheckedChange={(value) => onShowOptionsChange({ showKunyomi: value })}
                             />
                         </div>
-                        <div className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                        <div className="flex items-center justify-between py-2 px-3 rounded-xs hover:bg-accent/50 transition-colors">
                             <Label className="text-sm">Show English</Label>
                             <Switch
                                 checked={showOptions.showKanjiEnglish}
@@ -191,7 +191,7 @@ export function KanjiDisplayOptions({
             {/* Card Display Options */}
             <div className="space-y-4">
                 <div className="flex items-center gap-3 pb-2">
-                    <Eye className="w-6 h-6 text-blue-500" />
+                    <Eye className="w-6 h-6 text-primary" />
                     <div className="flex items-center gap-1">
                         <h3 className="text-lg font-medium">Card Display Options</h3>
                         <TooltipProvider>
@@ -243,7 +243,7 @@ export function KanjiDisplayOptions({
             {/* Quiz Settings */}
             <div className="space-y-4">
                 <div className="flex items-center gap-3 pb-2">
-                    <HelpCircle className="w-6 h-6 text-red-500" />
+                    <HelpCircle className="w-6 h-6 text-muted-foreground" />
                     <div className="flex items-center gap-1">
                         <h3 className="text-lg font-medium">Quiz Settings</h3>
                         <TooltipProvider>

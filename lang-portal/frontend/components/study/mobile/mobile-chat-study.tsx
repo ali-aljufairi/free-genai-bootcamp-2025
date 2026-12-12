@@ -179,7 +179,7 @@ export function MobileChatStudy({ sessionId, onComplete }: MobileChatStudyProps)
     if (isComplete) {
         return (
             <div className="fixed inset-0 z-50 bg-background flex flex-col">
-                <div className="flex items-center justify-between px-4 py-2 border-b bg-background/95 backdrop-blur-sm">
+                <div className="flex items-center justify-between px-4 py-2 border-b bg-card">
                     <Button
                         variant="ghost"
                         size="sm"
@@ -207,7 +207,7 @@ export function MobileChatStudy({ sessionId, onComplete }: MobileChatStudyProps)
     return (
         <div className="fixed inset-0 z-50 bg-background flex flex-col">
             {/* Top Bar */}
-            <div className="flex items-center justify-between px-4 py-2 border-b bg-background/95 backdrop-blur-sm">
+            <div className="flex items-center justify-between px-4 py-2 border-b bg-card">
                 <h2 className="text-lg font-semibold">Chat Practice</h2>
                 <Button
                     variant="ghost"
@@ -225,7 +225,7 @@ export function MobileChatStudy({ sessionId, onComplete }: MobileChatStudyProps)
             </div>
 
             {/* Input Area */}
-            <div className="border-t p-4 bg-background/95 backdrop-blur-sm">
+            <div className="border-t p-4 bg-card">
                 <ChatInput
                     input={input}
                     handleInputChange={handleInputChange}

@@ -5,26 +5,23 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Plus, Loader2, X } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Plus, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { useVocabularyBrowser } from "@/hooks/api/useVocabularyBrowser";
-import type { UnifiedItem } from "@/hooks/api/useVocabularyBrowser";
+import type { ContentType, UnifiedItem } from "@/hooks/api/useVocabularyBrowser";
 import { useVocabularyBrowserState } from "@/hooks/useVocabularyBrowserState";
 import { useAddToGroup, useAddToFavorites } from "@/hooks/api/useVocabularyActions";
 import { useGroups, useCreateGroup, useUserProfile } from "@/hooks/api/useGroup";
 import { VocabularyFilterSidebar } from "./vocabulary-filter-sidebar";
 import { VocabularyGrid } from "./vocabulary-grid";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+
+const CONTENT_TABS: { value: ContentType; label: string }[] = [
+  { value: "words", label: "Words" },
+  { value: "kanji", label: "Kanji" },
+  { value: "both", label: "Both" },
+];
 
 const getItemKey = (entry: UnifiedItem) => `${entry.kind}-${entry.item?.id ?? "unknown"}`;
 
@@ -288,9 +285,23 @@ export function VocabularyBrowser() {
     return () => observer.disconnect();
   }, [hasMore, loadNextPage, visibleItems.length]);
 
-  const headerContent = (
-    <div className="flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
-      <div className="flex items-center gap-2 w-full sm:w-auto flex-1">
+  const resolvedTotalCount = Math.max(visibleItems.length, total ?? 0);
+
+  return (
+    <section className="glass-card overflow-hidden rounded-md border border-border">
+      {/* Toolbar: search, filters, group creation */}
+      <div className="flex items-center gap-2 border-b border-border p-3">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Search vocabulary"
+            placeholder="Search vocabulary..."
+            className="h-9 pl-8"
+            value={filters.search || ""}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
         <VocabularyFilterSidebar
           contentType={filters.contentType}
           hasKanji={filters.hasKanji}
@@ -316,48 +327,18 @@ export function VocabularyBrowser() {
           onSortByChange={setSortBy}
           onGroupChange={setGroup}
         />
-        <div className="relative w-full sm:max-w-md flex items-center">
-          <Input
-            type="search"
-            placeholder="Search vocabulary..."
-            className="w-full pr-10"
-            value={filters.search || ""}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {hasActiveFilters && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-1 h-7 w-7"
-                    onClick={handleClearAllFilters}
-                    aria-label="Clear filters"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Clear filters</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
-        </div>
-      </div>
-      <div className="flex gap-2 shrink-0">
-        <DropdownMenu open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm">
-              <Plus className="mr-2 h-4 w-4" />
-              Create Group
+        <Popover open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="h-9 shrink-0" aria-label="New group">
+              <Plus className="h-4 w-4 sm:mr-2" />
+              <span className="hidden sm:inline">New group</span>
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-80 p-4" align="end">
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="gname" className="text-sm font-medium">Name</Label>
+          </PopoverTrigger>
+          <PopoverContent className="w-80 p-4" align="end">
+            <div className="space-y-3">
+              <h2 className="text-sm font-medium">New group</h2>
+              <div className="space-y-1.5">
+                <Label htmlFor="gname" className="text-xs text-muted-foreground">Name</Label>
                 <Input
                   id="gname"
                   value={newGroupName}
@@ -370,8 +351,8 @@ export function VocabularyBrowser() {
                   }}
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="gdesc" className="text-sm font-medium">Description</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="gdesc" className="text-xs text-muted-foreground">Description</Label>
                 <Input
                   id="gdesc"
                   value={newGroupDesc}
@@ -385,72 +366,82 @@ export function VocabularyBrowser() {
                 />
               </div>
               <Button
+                size="sm"
                 className="w-full"
                 onClick={handleCreateGroup}
                 disabled={!newGroupName.trim() || creatingGroup}
               >
-                {creatingGroup ? "Creating..." : "Create Group"}
+                {creatingGroup ? "Creating..." : "Create group"}
               </Button>
             </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </PopoverContent>
+        </Popover>
       </div>
-    </div>
-  );
 
-  const resolvedTotalCount = Math.max(visibleItems.length, total ?? 0);
-  const loadStatus = visibleItems.length === 0 ? null : (
-    <div className="flex flex-col items-center gap-2 py-6 text-center">
-      <p className="text-sm text-muted-foreground">
-        Showing {visibleItems.length} of {resolvedTotalCount || visibleItems.length} entries
-      </p>
-      {hasMore ? (
+      {/* Content type tabs: text with an underline, no fills */}
+      <div className="flex items-center gap-5 border-b border-border px-4">
+        <div role="tablist" aria-label="Content type" className="flex gap-5">
+          {CONTENT_TABS.map((tab) => {
+            const active = filters.contentType === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setContentType(tab.value)}
+                className={cn(
+                  "-mb-px h-10 border-b-2 text-sm transition-colors",
+                  active
+                    ? "border-foreground font-medium text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={handleClearAllFilters}
+            className="ml-auto text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      <VocabularyGrid
+        items={visibleItems}
+        isLoading={isLoading}
+        groups={transformedGroups}
+        onAddToGroup={handleAddToGroup}
+        onAddToFavorites={handleAddToFavorites}
+        searchTerm={filters.search}
+        favoriteGroupId={favoriteGroupId}
+        currentFilterGroupId={filters.group}
+      />
+
+      {visibleItems.length > 0 && (
         <>
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <Loader2 className={`h-4 w-4 ${isLoading ? "animate-spin" : "opacity-0"}`} />
-            <span>{isLoading ? "Loading more vocabulary..." : "Scroll to load more"}</span>
+          {hasMore && <div ref={loadMoreRef} className="h-px" aria-hidden="true" />}
+          <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+            <span>
+              Showing {visibleItems.length} of {resolvedTotalCount || visibleItems.length}
+            </span>
+            {hasMore ? (
+              <span className="flex items-center gap-2">
+                {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {isLoading ? "Loading more..." : "Scroll to load more"}
+              </span>
+            ) : (
+              <span>End of list</span>
+            )}
           </div>
-          <div ref={loadMoreRef} className="h-10 w-full" aria-hidden="true" />
         </>
-      ) : (
-        <span className="text-sm text-muted-foreground">You&apos;ve reached the end of the list.</span>
       )}
-    </div>
-  );
-
-  return (
-    <div className="space-y-6">
-      {/* Header - rendered once to avoid duplicate DropdownMenu instances */}
-      {headerContent}
-
-      {/* Desktop: Main content layout */}
-      <div className="hidden md:block space-y-6">
-        <VocabularyGrid
-          items={visibleItems}
-          isLoading={isLoading}
-          groups={transformedGroups}
-          onAddToGroup={handleAddToGroup}
-          onAddToFavorites={handleAddToFavorites}
-          searchTerm={filters.search}
-          favoriteGroupId={favoriteGroupId}
-          currentFilterGroupId={filters.group}
-        />
-      </div>
-
-      {/* Mobile: Standard layout */}
-      <div className="md:hidden space-y-6">
-        <VocabularyGrid
-          items={visibleItems}
-          isLoading={isLoading}
-          groups={transformedGroups}
-          onAddToGroup={handleAddToGroup}
-          onAddToFavorites={handleAddToFavorites}
-          searchTerm={filters.search}
-          favoriteGroupId={favoriteGroupId}
-          currentFilterGroupId={filters.group}
-        />
-      </div>
-      {loadStatus}
-    </div>
+    </section>
   );
 }

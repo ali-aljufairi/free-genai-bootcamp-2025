@@ -3,6 +3,7 @@
 import Sidebar from "@/components/layout/sidebar"
 import Navbar from "@/components/layout/navbar"
 import Footer from "@/components/layout/footer"
+import MobileHeader from "@/components/layout/mobile-header"
 import { usePathname } from "next/navigation"
 import { ErrorBoundary } from "@/components/common/error-boundary"
 import type React from "react"
@@ -38,8 +39,9 @@ export default function ClientLayout({ children, nonce }: { children: React.Reac
   let content: React.ReactNode
 
   if (isMarketingPage) {
+    // Marketing pages scroll as a document; the navbar is sticky above them.
     content = (
-      <div className="flex flex-col min-h-screen">
+      <div className="flex min-h-screen flex-col">
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
@@ -47,16 +49,19 @@ export default function ClientLayout({ children, nonce }: { children: React.Reac
     )
   } else if (isAuthPage) {
     content = (
-      <main className="min-h-screen flex items-center justify-center p-4 md:p-8">
+      <main className="flex min-h-screen items-center justify-center p-4 md:p-8">
         {children}
       </main>
     )
   } else {
+    // App shell: the page never scrolls. The sidebar and the top bar stay put and
+    // only <main> scrolls, so the scrollbar always starts below the header.
     content = (
-      <div className="flex min-h-screen">
+      <div className="flex h-dvh overflow-hidden">
         <Sidebar />
-        <div className="flex-1 flex flex-col">
-          <main className="flex-1 p-4 md:p-6 lg:p-8 pb-20 md:pb-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <MobileHeader />
+          <main className="min-h-0 flex-1 overflow-y-auto p-4 pb-20 md:p-6 md:pb-6 lg:p-8">
             <ErrorBoundary>
               {children}
             </ErrorBoundary>
@@ -70,10 +75,10 @@ export default function ClientLayout({ children, nonce }: { children: React.Reac
     <QueryClientProvider client={queryClient}>
       <ThemeProvider
         attribute="class"
-        forcedTheme="dark"
-        enableSystem={false}
         defaultTheme="dark"
+        enableSystem
         disableTransitionOnChange
+        nonce={nonce}
       >
         <PostHogUserIdentity />
         {content}

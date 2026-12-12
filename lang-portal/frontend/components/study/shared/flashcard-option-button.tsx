@@ -2,6 +2,8 @@
 
 import { Button } from "@/components/ui/button"
 import { motion } from "framer-motion"
+import { Check, X } from "lucide-react"
+import { cn } from "@/lib/utils"
 import type { FlashcardContent } from "@/types/api"
 
 interface FlashcardOptionButtonProps {
@@ -14,6 +16,20 @@ interface FlashcardOptionButtonProps {
   renderOption: (option: FlashcardContent) => React.ReactNode
   onSelect: (index: number) => void
   isMobile?: boolean
+  /** Extra classes for the grid cell wrapper (desktop) */
+  cellClassName?: string
+}
+
+// Answer feedback is shown with text colour and a single edge line, never a filled background.
+function getFeedbackClasses(selectedOption: number | null, isCorrectAnswer: boolean, isSelectedWrong: boolean) {
+  if (selectedOption === null) return null
+  if (isCorrectAnswer) {
+    return "text-green-700 dark:text-green-400 font-medium before:bg-green-600 dark:before:bg-green-400 disabled:opacity-100"
+  }
+  if (isSelectedWrong) {
+    return "text-red-700 dark:text-red-400 font-medium before:bg-red-600 dark:before:bg-red-400 disabled:opacity-100"
+  }
+  return "text-muted-foreground opacity-50"
 }
 
 export function FlashcardOptionButton({
@@ -25,59 +41,71 @@ export function FlashcardOptionButton({
   selectedOption,
   renderOption,
   onSelect,
-  isMobile = false
+  isMobile = false,
+  cellClassName,
 }: FlashcardOptionButtonProps) {
-  const getButtonClasses = () => {
-    if (selectedOption !== null) {
-      if (isCorrectAnswer) {
-        return "!bg-green-500/90 hover:!bg-green-500/95 !text-white !border-green-400/50 shadow-lg shadow-green-500/30 backdrop-blur-sm"
-      }
-      if (isSelectedWrong) {
-        return "!bg-red-500/90 hover:!bg-red-500/95 !text-white !border-red-400/50 shadow-lg shadow-red-500/30 backdrop-blur-sm"
-      }
-      return "opacity-40 bg-muted/10 border-muted/30 backdrop-blur-sm"
-    }
-    return "glass-card-option hover:scale-[1.01] active:scale-[0.99]"
-  }
+  const feedback = getFeedbackClasses(selectedOption, isCorrectAnswer, isSelectedWrong)
+  const answered = selectedOption !== null
+  const showCorrectIcon = answered && isCorrectAnswer
+  const showWrongIcon = answered && isSelectedWrong
+
+  const feedbackIcon = showCorrectIcon ? (
+    <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+  ) : showWrongIcon ? (
+    <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+  ) : null
 
   if (isMobile) {
     return (
       <motion.div
         key={index}
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, delay: index * 0.05 }}
+        transition={{ duration: 0.2, delay: index * 0.03 }}
       >
         <Button
-          className={`w-full min-h-[65px] max-h-[120px] text-base font-medium transition-all duration-200 overflow-hidden ${getButtonClasses()}`}
+          type="button"
           variant="outline"
           onClick={() => onSelect(index)}
-          disabled={selectedOption !== null}
+          disabled={answered}
+          className={cn(
+            "relative h-auto min-h-[56px] w-full justify-start overflow-hidden rounded-xs border-border bg-card px-4 py-3 text-left text-base font-normal text-foreground whitespace-normal hover:bg-muted/50 disabled:opacity-100",
+            "before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:content-['']",
+            feedback,
+          )}
         >
-          <span className="px-3 text-center break-words hyphens-auto w-full whitespace-normal">
-            {renderOption(option)}
+          <span className="flex w-full items-center gap-2 break-words hyphens-auto">
+            <span className="min-w-0 flex-1">{renderOption(option)}</span>
+            {feedbackIcon}
           </span>
         </Button>
       </motion.div>
     )
   }
 
-  // Desktop layout
+  // Desktop: cells sit inside the question panel and share hairline dividers.
   return (
     <motion.div
       key={index}
-      initial={{ opacity: 0, x: index % 2 === 0 ? -20 : 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.3, delay: index * 0.1 }}
+      className={cellClassName}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2, delay: index * 0.05 }}
     >
       <Button
-        className={`w-full p-8 h-auto min-h-[100px] max-h-[200px] text-2xl justify-center transition-all duration-200 overflow-hidden ${getButtonClasses()}`}
-        variant="outline"
+        type="button"
+        variant="ghost"
         onClick={() => onSelect(index)}
-        disabled={selectedOption !== null}
+        disabled={answered}
+        className={cn(
+          "relative h-auto min-h-[104px] w-full justify-center overflow-hidden rounded-none px-8 py-8 text-2xl font-normal text-foreground whitespace-normal hover:bg-muted/50 disabled:opacity-100",
+          "before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:content-['']",
+          feedback,
+        )}
       >
-        <span className="text-center break-words hyphens-auto leading-tight w-full px-2 whitespace-normal">
-          {renderOption(option)}
+        <span className="flex w-full items-center justify-center gap-3 break-words text-center leading-snug hyphens-auto">
+          <span>{renderOption(option)}</span>
+          {feedbackIcon}
         </span>
       </Button>
     </motion.div>

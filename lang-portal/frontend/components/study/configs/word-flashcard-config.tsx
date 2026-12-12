@@ -1,6 +1,6 @@
 "use client"
 
-import { Card, CardContent } from "@/components/ui/card"
+import { StudyPanel, StudySection } from "../shared/study-panel"
 import { Button } from "@/components/ui/button"
 import { Settings, Play, HelpCircle } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
@@ -71,8 +71,8 @@ export function WordFlashcardConfig({
         return (
             <div className="pb-20">
                 {/* Quick Settings Card */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                <StudyPanel>
+                    <StudySection className="space-y-4">
                         <div className="flex items-center gap-2 pb-2 border-b">
                             <Settings className="w-5 h-5 text-primary" />
                             <h3 className="font-semibold">Quick Start</h3>
@@ -95,12 +95,10 @@ export function WordFlashcardConfig({
                                 isMobile={true}
                             />
                         </div>
-                    </CardContent>
-                </Card>
+                    </StudySection>
 
-                {/* Course & Unit */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                    {/* Course & Unit */}
+                    <StudySection className="space-y-4">
                         <div className="flex items-center gap-2 pb-2 border-b">
                             <Settings className="w-5 h-5 text-primary" />
                             <h3 className="font-semibold">Course Selection</h3>
@@ -116,12 +114,10 @@ export function WordFlashcardConfig({
                             onUnitChange={onUnitChange}
                             isMobile={true}
                         />
-                    </CardContent>
-                </Card>
+                    </StudySection>
 
-                {/* Display Options */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                    {/* Display Options */}
+                    <StudySection className="space-y-4">
                         <DisplayOptions
                             showOptions={{
                                 showKana: preferences.showKana,
@@ -139,12 +135,10 @@ export function WordFlashcardConfig({
                             onAskOptionsChange={onAskOptionsChange}
                             isMobile={true}
                         />
-                    </CardContent>
-                </Card>
+                    </StudySection>
 
-                {/* Part of Speech Filter and Timer */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                    {/* Part of Speech Filter and Timer */}
+                    <StudySection className="space-y-4">
                         <div className="space-y-4">
                             <div className="space-y-2">
                                 <div className="flex items-center gap-1">
@@ -173,11 +167,12 @@ export function WordFlashcardConfig({
                                 isMobile={true}
                             />
                         </div>
-                    </CardContent>
-                </Card>
+                    </StudySection>
+
+                </StudyPanel>
 
                 {/* Start Button */}
-                <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur-sm border-t">
+                <div className="fixed bottom-0 left-0 right-0 p-4 border-t border-border bg-background">
                     <Button
                         onClick={onStart}
                         className="w-full h-14 text-lg font-medium"
@@ -194,8 +189,8 @@ export function WordFlashcardConfig({
     // Desktop layout
     return (
         <div className="h-full min-h-screen flex flex-col">
-            <Card className="glass-card flex-1 m-4">
-                <CardContent className="p-8 space-y-8 h-full flex flex-col">
+            <StudyPanel className="flex-1 m-4">
+                <div className="p-8 space-y-8 h-full flex flex-col">
                     {/* Study Settings */}
                     <div className="space-y-6">
                         <div className="flex items-center gap-3 pb-2 border-b border-border/50">
@@ -295,8 +290,8 @@ export function WordFlashcardConfig({
                             {isLoading ? "Loading..." : "Start Word Study"}
                         </Button>
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+                </StudyPanel>
         </div>
     )
 }

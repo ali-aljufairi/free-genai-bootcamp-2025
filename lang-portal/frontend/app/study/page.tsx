@@ -1,15 +1,8 @@
 "use client"
 
-import type { Metadata } from "next"
 import { StudySessionHub } from "@/components/study-session/study-session-hub"
 import { usePreserveScrollPosition } from "@/hooks/use-preserve-state"
 import { useTourContinuation } from "@/hooks/use-tour-continuation"
-
-// Note: Metadata export needs to be moved to layout.tsx for client components
-// export const metadata: Metadata = {
-//   title: "Study | Sorami (空見)",
-//   description: "Start a study session",
-// }
 
 export default function StudyPage() {
   // Preserve scroll position when navigating away and back
@@ -18,14 +11,15 @@ export default function StudyPage() {
   useTourContinuation()
 
   return (
-    <div ref={containerRef as any} className="space-y-6">
-      <div id="study-hub-header" className="hidden md:flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight">Study Session Hub</h1>
-        <p className="text-muted-foreground">Choose an activity and start learning.</p>
-      </div>
+    <div ref={containerRef as any} className="mx-auto w-full max-w-3xl">
+      <section className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm">
+        <header id="study-hub-header" className="hidden flex-col gap-1 border-b px-5 py-4 sm:px-6 md:flex">
+          <h1 className="text-lg font-semibold tracking-tight">Study Session Hub</h1>
+          <p className="text-sm text-muted-foreground">Choose an activity and start learning.</p>
+        </header>
 
-      <StudySessionHub />
+        <StudySessionHub />
+      </section>
     </div>
   )
 }
-

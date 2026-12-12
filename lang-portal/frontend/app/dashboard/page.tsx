@@ -1,18 +1,36 @@
 "use client"
 
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { ProgressCircle } from "@/components/dashboard/progress-circle"
-import { ActivityFeed } from "@/components/dashboard/activity-feed"
-import { StreakCalendar } from "@/components/dashboard/streak-calendar"
-import { StatsCards } from "@/components/dashboard/stats-cards"
-import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton"
-
-import { BookOpen, Clock, TrendingUp } from "lucide-react"
+import type { ReactNode } from "react"
 import { useAuth } from "@clerk/nextjs"
-import { useStudyProgress, useQuickStats } from "@/hooks/api/useDashboard"
+import { Button } from "@/components/ui/button"
+import { ActivityFeed } from "@/components/dashboard/activity-feed"
+import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton"
+import { StreakCalendar } from "@/components/dashboard/streak-calendar"
+import { useQuickStats, useStudyProgress } from "@/hooks/api/useDashboard"
 import { useUserProfile } from "@/hooks/api/useGroup"
+
+const JLPT_LABELS: Record<number, string> = { 5: "N5", 4: "N4", 3: "N3", 2: "N2", 1: "N1" }
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0">
+      <header className="border-b px-6 py-3">
+        <h2 className="text-sm font-medium">{title}</h2>
+      </header>
+      {children}
+    </section>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="px-6 py-4">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
+    </div>
+  )
+}
 
 export default function Dashboard() {
   const { isLoaded, isSignedIn } = useAuth();
@@ -30,17 +48,17 @@ export default function Dashboard() {
     return null;
   }
 
+  const wordsStudied = studyProgress?.total_words_studied || 0;
+  const wordsAvailable = studyProgress?.total_available_words || 0;
+
   // Calculate progress value from study progress
   const progressValue =
-    studyProgress?.total_available_words && studyProgress.total_available_words > 0
-      ? Math.min(
-          Math.round(((studyProgress.total_words_studied || 0) / studyProgress.total_available_words) * 100),
-          100
-        )
-      : 0;
+    wordsAvailable > 0 ? Math.min(Math.round((wordsStudied / wordsAvailable) * 100), 100) : 0;
 
-  // Get streak days from quick stats
-  const streakDays = quickStats?.study_streak_days || 0;
+  const reviewsDue = quickStats?.items_in_review ?? 0;
+  const sessionsCompleted = quickStats?.total_sessions_completed ?? 0;
+  const streakDays = quickStats?.study_streak_days ?? 0;
+  const jlptLevel = JLPT_LABELS[userProfile?.settings?.current_jlpt_level ?? 5] ?? "N5";
 
   // Get username from user profile
   const username = userProfile?.user?.display_name
@@ -51,64 +69,65 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight">Welcome back, {username}</h1>
-        <p className="text-muted-foreground">Track your progress and continue your language learning journey.</p>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">Welcome back, {username}</h1>
 
-      <StatsCards />
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <Card className="col-span-1 glass-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              Daily Progress
-            </CardTitle>
-            <CardDescription>Your learning activity today</CardDescription>
-          </CardHeader>
-          <CardContent className="flex justify-center py-4">
-            <ProgressCircle value={progressValue} size={180} />
-          </CardContent>
-          <CardFooter>
-            <Button variant="outline" className="w-full" asChild>
-              <Link href="/study">Continue Learning</Link>
+      <div className="divide-y rounded-lg border bg-card text-card-foreground">
+        <Section title="Study next">
+          <div className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-sm text-muted-foreground">Reviews due now</p>
+              <p className="mt-1 text-4xl font-semibold tabular-nums">{reviewsDue}</p>
+            </div>
+            <Button asChild className="sm:w-auto">
+              <Link href="/study">Continue learning</Link>
             </Button>
-          </CardFooter>
-        </Card>
-        <Card className="col-span-1 glass-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
-              <Clock className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              Recent Activity
-            </CardTitle>
-            <CardDescription>Your latest learning sessions</CardDescription>
-          </CardHeader>
-          <CardContent className="h-[260px] overflow-auto py-0">
-            <ActivityFeed />
-          </CardContent>
-          <CardFooter>
-            <Button variant="outline" className="w-full" asChild>
-              <Link href="/study">View All Activity</Link>
-            </Button>
-          </CardFooter>
-        </Card>
-        <Card className="col-span-1 md:col-span-2 lg:col-span-1 glass-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-medium flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              Learning Streak
-            </CardTitle>
-            <CardDescription>Stay consistent with your learning</CardDescription>
-          </CardHeader>
-          <CardContent className="py-3">
-            <StreakCalendar />
-          </CardContent>
-          <CardFooter className="pt-2">
-            <p className="text-sm text-muted-foreground w-full text-center">
-              Current streak: <span className="font-medium text-blue-600 dark:text-blue-400">{streakDays} days</span>
-            </p>
-          </CardFooter>
-        </Card>
+          </div>
+        </Section>
+
+        <Section title="Progress">
+          <div className="px-6 py-5">
+            <div className="flex items-baseline justify-between gap-4 text-sm">
+              <span className="text-muted-foreground">Words studied</span>
+              {wordsAvailable > 0 && (
+                <span className="tabular-nums">
+                  {wordsStudied} of {wordsAvailable}
+                </span>
+              )}
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Words studied"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressValue}
+              className="mt-3 h-1.5 w-full overflow-hidden rounded-sm bg-muted"
+            >
+              <div
+                className="h-full rounded-sm bg-primary transition-[width] duration-500 ease-out"
+                style={{ width: `${progressValue}%` }}
+              />
+            </div>
+          </div>
+          <dl className="grid grid-cols-3 divide-x border-t">
+            <Stat label="Sessions completed" value={quickStats ? sessionsCompleted : "—"} />
+            <Stat label="Day streak" value={quickStats ? streakDays : "—"} />
+            <Stat label="JLPT level" value={jlptLevel} />
+          </dl>
+        </Section>
+
+        <div className="grid md:grid-cols-2 md:divide-x">
+          <Section title="Last 4 weeks">
+            <div className="px-6 py-5">
+              <StreakCalendar />
+            </div>
+          </Section>
+
+          <Section title="Recent activity">
+            <div className="max-h-80 overflow-y-auto">
+              <ActivityFeed />
+            </div>
+          </Section>
+        </div>
       </div>
     </div>
   )

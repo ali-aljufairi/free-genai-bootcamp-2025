@@ -19,7 +19,6 @@ import { useStudySessionRestartGuard } from "@/hooks/use-study-session-restart-g
 import { KanjiFlashcardConfig } from "./configs/kanji-flashcard-config"
 import { FlashcardSession as FlashcardSessionComponent } from "./shared/flashcard-session"
 import { FlashcardResults } from "./shared/flashcard-results"
-import { MobileKanjiFlashcard } from "./mobile/mobile-kanji-flashcard"
 import { FlashcardSkeleton } from "./shared/flashcard-skeleton"
 import { ConfigSkeleton } from "./configs/config-skeleton"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
@@ -570,27 +569,7 @@ export function KanjiFlashcard() {
         return <div className="flex items-center justify-center min-h-[calc(100vh-8rem)]">No kanji available</div>
     }
 
-    // Use separate mobile component for better maintainability
-    if (isMobile) {
-        return (
-            <MobileKanjiFlashcard
-                cards={cards}
-                currentIndex={currentIndex}
-                selectedOption={selectedOption}
-                isCorrect={isCorrect}
-                score={score}
-                timeRemaining={timeRemaining}
-                timerDuration={timerDuration}
-                onOptionSelect={handleOptionSelect}
-                onExit={() => setShowConfig(true)}
-                onShowSettings={() => setShowConfig(true)}
-                renderQuestion={renderKanjiQuestion}
-                renderOption={renderKanjiOption}
-            />
-        )
-    }
-
-    // Desktop layout
+    // Single session layout for mobile and desktop
     return (
         <FlashcardSessionComponent
             cards={cards}
@@ -605,7 +584,7 @@ export function KanjiFlashcard() {
             onShowSettings={() => setShowConfig(true)}
             renderQuestion={renderKanjiQuestion}
             renderOption={renderKanjiOption}
-            isMobile={false}
+            isMobile={Boolean(isMobile)}
         />
     )
 }

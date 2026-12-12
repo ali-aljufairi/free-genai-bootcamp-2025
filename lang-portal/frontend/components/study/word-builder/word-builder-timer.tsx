@@ -17,14 +17,14 @@ export function WordBuilderTimer({ timeRemaining, timeLimit, isPlaying }: WordBu
   const displayTime = `${minutes}:${seconds.toString().padStart(2, '0')}`
 
   // Color based on remaining time
-  let color = "text-green-500"
-  let borderColor = "border-green-500"
+  let color = "text-green-700 dark:text-green-400"
+  let borderColor = "border-border"
   if (percentage < 30) {
-    color = "text-red-500"
-    borderColor = "border-red-500"
+    color = "text-red-700 dark:text-red-400"
+    borderColor = "border-border"
   } else if (percentage < 60) {
-    color = "text-yellow-500"
-    borderColor = "border-yellow-500"
+    color = "text-muted-foreground"
+    borderColor = "border-border"
   }
 
   return (
@@ -39,7 +39,7 @@ export function WordBuilderTimer({ timeRemaining, timeLimit, isPlaying }: WordBu
         </div>
         <div className="h-2 bg-muted rounded-full overflow-hidden">
           <motion.div
-            className={`h-full ${percentage < 30 ? 'bg-red-500' : percentage < 60 ? 'bg-yellow-500' : 'bg-green-500'}`}
+            className={`h-full ${percentage < 30 ? 'bg-destructive' : percentage < 60 ? 'bg-muted/40' : 'bg-muted/40'}`}
             initial={{ width: `${percentage}%` }}
             animate={{ width: `${percentage}%` }}
             transition={{ duration: 0.3 }}

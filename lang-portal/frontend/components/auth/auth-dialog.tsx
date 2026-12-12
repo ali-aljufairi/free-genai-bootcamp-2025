@@ -2,7 +2,7 @@
 import { Dialog, DialogContent, DialogClose, DialogTitle } from "@/components/ui/dialog";
 import { SignIn, SignUp } from "@clerk/nextjs";
 import { X } from "lucide-react";
-import { clerkAppearance } from "@/lib/clerk-appearance";
+import { authAppearance } from "@/components/auth/appearance";
 
 type Mode = "sign-in" | "sign-up";
 
@@ -13,19 +13,19 @@ export interface AuthDialogProps {
 }
 
 export function AuthDialog({ mode, open, onOpenChange }: AuthDialogProps) {
-  const appearance = clerkAppearance;
+  const appearance = authAppearance;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="bg-transparent border-0 shadow-none p-4 sm:p-8 rounded-none max-w-none w-full h-full animate-none duration-0 data-[state=open]:!animate-none data-[state=closed]:!animate-none flex items-center justify-center"
-        overlayClassName="bg-black/80 backdrop-blur-lg animate-none duration-0"
+        className="flex h-full w-full max-w-none items-center justify-center rounded-none border-0 bg-background p-4 shadow-none duration-0 animate-none data-[state=open]:!animate-none data-[state=closed]:!animate-none sm:p-8"
+        overlayClassName="bg-background/80 duration-0 animate-none"
         hideClose
       >
         <DialogTitle className="sr-only">
           {mode === "sign-in" ? "Sign in to Sorami" : "Sign up for Sorami"}
         </DialogTitle>
-        <div className="relative mx-auto w-full max-w-full sm:w-fit sm:max-w-lg min-h-[520px]">
+        <div className="relative w-full max-w-sm">
           {mode === "sign-in" ? (
             <SignIn
               appearance={appearance}
@@ -39,8 +39,8 @@ export function AuthDialog({ mode, open, onOpenChange }: AuthDialogProps) {
               fallbackRedirectUrl="/study"
             />
           )}
-          <DialogClose className="absolute top-3 right-3 sm:top-4 sm:right-4 z-50 inline-flex h-9 w-9 items-center justify-center text-blue-200/80 transition-colors duration-200 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">
-            <X className="h-5 w-5" />
+          <DialogClose className="absolute right-2 top-2 z-50 inline-flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <X className="h-4 w-4" />
             <span className="sr-only">Close</span>
           </DialogClose>
         </div>

@@ -23,10 +23,10 @@ export function WordBuilderSettings() {
     <div className="space-y-6">
       {/* Study Settings */}
       <div className="space-y-4">
-        <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-          <Settings className="w-6 h-6 text-primary" />
+        <div className="flex items-center gap-3 pb-3 border-b border-border">
+          <Settings className="w-4 h-4 text-muted-foreground" />
           <div>
-            <h3 className="text-lg font-medium">Study Settings</h3>
+            <h3 className="text-base font-semibold">Study Settings</h3>
             <p className="text-sm text-muted-foreground">Configure your word builder game preferences</p>
           </div>
         </div>
@@ -61,10 +61,10 @@ export function WordBuilderSettings() {
 
       {/* Game Help Options */}
       <div className="space-y-4">
-        <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-          <Settings className="w-6 h-6 text-primary" />
+        <div className="flex items-center gap-3 pb-3 border-b border-border">
+          <Settings className="w-4 h-4 text-muted-foreground" />
           <div>
-            <h3 className="text-lg font-medium">Game Help Options</h3>
+            <h3 className="text-base font-semibold">Game Help Options</h3>
             <p className="text-sm text-muted-foreground">Configure game assistance features</p>
           </div>
         </div>

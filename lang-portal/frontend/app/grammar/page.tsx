@@ -3,15 +3,11 @@
 import { useState, useMemo, useEffect } from "react";
 import { useGrammarList } from "@/hooks/api/useGrammar";
 import { useUserProfile } from "@/hooks/api/useGroup";
-import { GrammarCard } from "@/components/grammar/GrammarCard";
+import { GrammarRow } from "@/components/grammar/GrammarRow";
+import { GrammarTextTab } from "@/components/grammar/GrammarTextTab";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { SubscriptionGate } from "@/components/subscription/subscription-gate";
-import { AlertCircle, Search, X, CheckCircle2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Search, X } from "lucide-react";
 
 const JLPT_LEVELS = ["N5", "N4", "N3", "N2", "N1"] as const;
 type JLPTLevel = typeof JLPT_LEVELS[number];
@@ -34,6 +30,12 @@ function getLevelsForUserLevel(userLevel: number): JLPTLevel[] {
   const numLevels = 6 - userLevel;
   return JLPT_LEVELS.slice(0, numLevels) as JLPTLevel[];
 }
+
+const STATUS_OPTIONS: { label: string; value: boolean | undefined }[] = [
+  { label: "All", value: undefined },
+  { label: "Not learned", value: false },
+  { label: "Learned", value: true },
+];
 
 export default function GrammarPage() {
   const { data, isLoading, error } = useGrammarList();
@@ -131,196 +133,157 @@ export default function GrammarPage() {
     setSearchQuery("");
   };
 
+  const isFiltered =
+    searchQuery.trim() !== "" ||
+    selectedLevels.size < JLPT_LEVELS.length ||
+    learningStatusFilter !== undefined;
+
   return (
     <SubscriptionGate feature="Grammar Browser">
-      <div className="space-y-6">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-bold tracking-tight">Grammar Points</h1>
-          <p className="text-muted-foreground">
-            Browse grammar points. Showing your JLPT level and below by default. Select additional levels to explore more.
-          </p>
-        </div>
+      <section className="glass-card rounded-sm border border-border hover:!transform-none hover:!shadow-none hover:before:!opacity-0">
+        {/* Heading and progress */}
+        <header className="border-b border-border px-5 py-5 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">Grammar Points</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Your JLPT level and below by default. Select more levels to explore further.
+              </p>
+            </div>
+            {!isLoading && data && data.length > 0 && (
+              <div className="w-full sm:w-48">
+                <div className="flex items-baseline justify-between text-sm">
+                  <span className="text-muted-foreground">Learned</span>
+                  <span className="tabular-nums">
+                    {progress.learned} / {progress.total}
+                  </span>
+                </div>
+                <div className="mt-2 h-0.5 w-full bg-border" aria-hidden="true">
+                  <div
+                    className="h-full bg-primary transition-[width] duration-500"
+                    style={{ width: `${progress.percentage}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </header>
 
-        {/* Search and Filters */}
-        <div className="space-y-4">
-          {/* Search Input */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
+        {/* Search and filters */}
+        <div className="border-b border-border px-5 sm:px-6">
+          <div className="relative py-3">
+            <Search
+              className="pointer-events-none absolute left-0 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
               type="text"
-              placeholder="Search by grammar point, base form, or structure..."
+              aria-label="Search grammar points"
+              placeholder="Search by grammar point, base form, or structure"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 pr-10"
+              className="h-9 w-full border-0 border-b border-border bg-transparent pl-7 pr-8 text-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none"
             />
             {searchQuery && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute right-1 top-1/2 transform -translate-y-1/2 h-8 w-8"
+              <button
+                type="button"
                 onClick={clearSearch}
+                aria-label="Clear search"
+                className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-muted-foreground transition-colors hover:text-foreground"
               >
                 <X className="h-4 w-4" />
-              </Button>
+              </button>
             )}
           </div>
 
-          {/* Level Filters */}
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium">Filter by Level</label>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={selectAllLevels}
-                className="h-7 text-xs"
+          <div
+            role="group"
+            aria-label="Filter by JLPT level"
+            className="flex flex-wrap items-center gap-x-5 border-t border-border"
+          >
+            <span className="w-14 text-xs uppercase tracking-wider text-muted-foreground">Level</span>
+            {JLPT_LEVELS.map((level) => (
+              <GrammarTextTab
+                key={level}
+                active={selectedLevels.has(level)}
+                onClick={() => toggleLevel(level)}
               >
-                Select All
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {JLPT_LEVELS.map((level) => {
-                const isSelected = selectedLevels.has(level);
-                const levelColors: Record<JLPTLevel, string> = {
-                  N5: "bg-blue-500/10 text-blue-600 border-blue-500/20 dark:bg-blue-500/20 dark:text-blue-400 hover:bg-blue-500/20",
-                  N4: "bg-green-500/10 text-green-600 border-green-500/20 dark:bg-green-500/20 dark:text-green-400 hover:bg-green-500/20",
-                  N3: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20 dark:bg-yellow-500/20 dark:text-yellow-400 hover:bg-yellow-500/20",
-                  N2: "bg-orange-500/10 text-orange-600 border-orange-500/20 dark:bg-orange-500/20 dark:text-orange-400 hover:bg-orange-500/20",
-                  N1: "bg-red-500/10 text-red-600 border-red-500/20 dark:bg-red-500/20 dark:text-red-400 hover:bg-red-500/20",
-                };
-                return (
-                  <Button
-                    key={level}
-                    variant={isSelected ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => toggleLevel(level)}
-                    className={cn(
-                      "transition-all",
-                      isSelected && levelColors[level]
-                    )}
-                  >
-                    {level}
-                    {isSelected && (
-                      <CheckCircle2 className="ml-1.5 h-3.5 w-3.5" />
-                    )}
-                  </Button>
-                );
-              })}
-            </div>
+                {level}
+              </GrammarTextTab>
+            ))}
+            <button
+              type="button"
+              onClick={selectAllLevels}
+              className="-mb-px ml-auto py-2 text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            >
+              All levels
+            </button>
           </div>
 
-          {/* Learning Status Filter */}
-          <div className="flex flex-col gap-3">
-            <label className="text-sm font-medium">Filter by Learning Status</label>
-            <div className="grid grid-cols-3 gap-1.5">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLearningStatusFilter(undefined)}
-                className={cn(
-                  "h-7 text-xs",
-                  learningStatusFilter === undefined && "bg-accent text-accent-foreground border-2 border-primary/50"
-                )}
+          <div
+            role="group"
+            aria-label="Filter by learning status"
+            className="flex flex-wrap items-center gap-x-5 border-t border-border"
+          >
+            <span className="w-14 text-xs uppercase tracking-wider text-muted-foreground">Status</span>
+            {STATUS_OPTIONS.map((option) => (
+              <GrammarTextTab
+                key={option.label}
+                active={learningStatusFilter === option.value}
+                onClick={() => setLearningStatusFilter(option.value)}
               >
-                All
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLearningStatusFilter(false)}
-                className={cn(
-                  "h-7 text-xs",
-                  learningStatusFilter === false && "bg-accent text-accent-foreground border-2 border-primary/50"
-                )}
-              >
-                Not Learned
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLearningStatusFilter(true)}
-                className={cn(
-                  "h-7 text-xs",
-                  learningStatusFilter === true && "bg-accent text-accent-foreground border-2 border-primary/50"
-                )}
-              >
-                Learned
-              </Button>
-            </div>
+                {option.label}
+              </GrammarTextTab>
+            ))}
           </div>
-
-          {/* Progress Summary */}
-          {!isLoading && data && data.length > 0 && (
-            <div className="flex items-center gap-4 text-sm">
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="font-normal">
-                  Total: {data.length}
-                </Badge>
-                <Badge variant="outline" className="font-normal">
-                  Showing: {filteredData.length}
-                </Badge>
-                {progress.total > 0 && (
-                  <Badge
-                    variant="outline"
-                    className="font-normal bg-green-500/10 text-green-700 border-green-500/20 dark:bg-green-500/20 dark:text-green-400"
-                  >
-                    <CheckCircle2 className="h-3 w-3 mr-1" />
-                    Learned: {progress.learned}/{progress.total} ({progress.percentage}%)
-                  </Badge>
-                )}
-              </div>
-            </div>
-          )}
         </div>
 
+        {/* Result count */}
+        {!isLoading && !error && data && (
+          <div className="border-b border-border px-5 py-2.5 text-xs text-muted-foreground sm:px-6">
+            Showing {filteredData.length} of {data.length} grammar point
+            {data.length !== 1 ? "s" : ""}
+          </div>
+        )}
+
+        {/* List */}
         {isLoading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
             {[...Array(6)].map((_, i) => (
-              <Skeleton key={i} className="h-32" />
+              <div key={i} className="border-b border-border px-5 py-4 last:border-b-0 sm:px-6">
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="mt-2 h-4 w-64 max-w-full" />
+              </div>
             ))}
           </div>
         )}
 
         {error && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              Failed to load grammar points. Please try again later.
-            </AlertDescription>
-          </Alert>
+          <p role="alert" className="px-5 py-6 text-sm text-destructive sm:px-6">
+            Failed to load grammar points. Please try again later.
+          </p>
         )}
 
         {!isLoading && !error && data && (
           <>
             {filteredData.length === 0 ? (
-              <Alert>
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  {searchQuery || selectedLevels.size < JLPT_LEVELS.length || learningStatusFilter !== undefined
-                    ? "No grammar points match your filters. Try adjusting your search, level, or learning status filters."
-                    : "No grammar points found for your current JLPT level."}
-                </AlertDescription>
-              </Alert>
+              <p className="px-5 py-6 text-sm text-muted-foreground sm:px-6">
+                {isFiltered
+                  ? "No grammar points match your filters. Try adjusting your search, level, or status."
+                  : "No grammar points found for your current JLPT level."}
+              </p>
             ) : (
-              <>
-                <div className="text-sm text-muted-foreground">
-                  Showing {filteredData.length} of {data.length} grammar point
-                  {data.length !== 1 ? "s" : ""}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredData.map((grammarPoint) => (
-                    <GrammarCard
-                      key={grammarPoint.id}
-                      grammarPoint={grammarPoint}
-                    />
-                  ))}
-                </div>
-              </>
+              <ul>
+                {filteredData.map((grammarPoint) => (
+                  <li key={grammarPoint.id} className="border-b border-border last:border-b-0">
+                    <GrammarRow grammarPoint={grammarPoint} />
+                  </li>
+                ))}
+              </ul>
             )}
           </>
         )}
-      </div>
+      </section>
     </SubscriptionGate>
   );
 }
-

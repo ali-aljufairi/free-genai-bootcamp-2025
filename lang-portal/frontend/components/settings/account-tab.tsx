@@ -74,34 +74,34 @@ export function AccountTab() {
         <div className="space-y-6">
             {/* Billing Section */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <CreditCard className="w-6 h-6 text-primary" />
+                <div className="flex items-center gap-3 pb-3 border-b border-border">
+                    <CreditCard className="w-4 h-4 text-muted-foreground" />
                     <div>
-                        <h3 className="text-lg font-medium">Billing</h3>
+                        <h3 className="text-base font-semibold">Billing</h3>
                         <p className="text-sm text-muted-foreground">Manage your subscription and payment methods</p>
                     </div>
                 </div>
 
                 <div className="space-y-4">
                     {subscriptionLoading ? (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
+                        <div className="p-4 rounded-sm border border-border">
                             <div className="flex items-center gap-2">
                                 <Loader2 className="w-4 h-4 animate-spin" />
                                 <span className="text-sm text-muted-foreground">Loading subscription...</span>
                             </div>
                         </div>
                     ) : clerkSubscription || hasActiveSubscription ? (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
+                        <div className="p-4 rounded-sm border border-border">
                             <div className="space-y-4">
                                 {/* Status and Plan */}
                                 <div className="flex items-center justify-between">
                                     <h4 className="text-sm font-medium">Subscription Status</h4>
                                     <span
-                                        className={`text-xs px-2 py-1 rounded ${clerkSubscription?.status === "active"
-                                            ? "bg-green-500/10 text-green-600 dark:text-green-400"
+                                        className={`text-xs font-medium ${clerkSubscription?.status === "active"
+                                            ? "text-green-600 dark:text-green-400"
                                             : clerkSubscription?.status === "past_due"
-                                                ? "bg-red-500/10 text-red-600 dark:text-red-400"
-                                                : "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
+                                                ? "text-destructive"
+                                                : "text-amber-600 dark:text-amber-400"
                                             }`}
                                     >
                                         {clerkSubscription?.status ?? "active"}
@@ -150,9 +150,9 @@ export function AccountTab() {
                                 </div>
 
                                 {clerkSubscription?.pastDueAt && (
-                                    <div className="p-3 rounded-md bg-red-500/10 border border-red-500/20">
-                                        <p className="text-xs text-red-600 dark:text-red-400">
-                                            ⚠️ Payment past due since {clerkSubscription.pastDueAt.toLocaleDateString()}.
+                                    <div className="rounded-sm border border-destructive/50 p-3">
+                                        <p className="text-xs text-destructive">
+                                            Payment past due since {clerkSubscription.pastDueAt.toLocaleDateString()}.
                                             Please update your payment method.
                                         </p>
                                     </div>
@@ -164,7 +164,7 @@ export function AccountTab() {
                                         For business information and transaction details in accordance with the Specified Commercial Transactions Act (特定商取引法), please see{" "}
                                         <Link
                                             href="/terms#commercial-transactions-act"
-                                            className="text-blue-600 dark:text-blue-400 hover:underline"
+                                            className="text-foreground underline underline-offset-4 hover:text-primary"
                                         >
                                             Section 12 of our Terms of Service
                                         </Link>
@@ -180,7 +180,7 @@ export function AccountTab() {
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+                                        className="text-destructive hover:text-destructive"
                                         onClick={async () => {
                                             if (!clerkSubscription?.subscriptionItems?.[0]?.id) {
                                                 toast.error("Could not find subscription to cancel")
@@ -235,7 +235,7 @@ export function AccountTab() {
                             </div>
                         </div>
                     ) : (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
+                        <div className="p-4 rounded-sm border border-border">
                             <div className="space-y-2">
                                 <h4 className="text-sm font-medium">No Active Subscription</h4>
                                 <p className="text-xs text-muted-foreground">
@@ -254,10 +254,10 @@ export function AccountTab() {
 
             {/* Connected Accounts Section */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Link2 className="w-6 h-6 text-primary" />
+                <div className="flex items-center gap-3 pb-3 border-b border-border">
+                    <Link2 className="w-4 h-4 text-muted-foreground" />
                     <div>
-                        <h3 className="text-lg font-medium">Connected Accounts</h3>
+                        <h3 className="text-base font-semibold">Connected Accounts</h3>
                         <p className="text-sm text-muted-foreground">Manage your social login connections</p>
                     </div>
                 </div>
@@ -267,7 +267,7 @@ export function AccountTab() {
                         clerkUser.externalAccounts.map((account) => (
                             <div
                                 key={account.id}
-                                className="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-muted/50"
+                                className="flex items-center justify-between p-3 rounded-sm border border-border"
                             >
                                 <div className="flex items-center gap-3">
                                     <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
@@ -307,7 +307,7 @@ export function AccountTab() {
                             </div>
                         ))
                     ) : (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
+                        <div className="p-4 rounded-sm border border-border">
                             <p className="text-sm text-muted-foreground">
                                 No connected accounts. Connect your social accounts for easier sign-in.
                             </p>
@@ -320,10 +320,10 @@ export function AccountTab() {
 
             {/* Profile Section */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <User className="w-6 h-6 text-primary" />
+                <div className="flex items-center gap-3 pb-3 border-b border-border">
+                    <User className="w-4 h-4 text-muted-foreground" />
                     <div>
-                        <h3 className="text-lg font-medium">Profile</h3>
+                        <h3 className="text-base font-semibold">Profile</h3>
                         <p className="text-sm text-muted-foreground">Manage your profile information</p>
                     </div>
                 </div>
@@ -364,7 +364,7 @@ export function AccountTab() {
 
                     <div className="space-y-2">
                         <Label>Email Address</Label>
-                        <div className="flex items-center gap-2 p-3 rounded-lg border border-border/50 bg-muted/50">
+                        <div className="flex items-center gap-2 p-3 rounded-sm border border-border">
                             <Mail className="w-4 h-4 text-muted-foreground" />
                             <span className="text-sm">{primaryEmail}</span>
                             {clerkUser?.primaryEmailAddressId && (
@@ -385,7 +385,7 @@ export function AccountTab() {
                                     .map((email) => (
                                         <div
                                             key={email.id}
-                                            className="flex items-center gap-2 p-3 rounded-lg border border-border/50 bg-muted/50"
+                                            className="flex items-center gap-2 p-3 rounded-sm border border-border"
                                         >
                                             <Mail className="w-4 h-4 text-muted-foreground" />
                                             <span className="text-sm">{email.emailAddress}</span>
@@ -404,16 +404,16 @@ export function AccountTab() {
 
             {/* Security Section */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Shield className="w-6 h-6 text-primary" />
+                <div className="flex items-center gap-3 pb-3 border-b border-border">
+                    <Shield className="w-4 h-4 text-muted-foreground" />
                     <div>
-                        <h3 className="text-lg font-medium">Security</h3>
+                        <h3 className="text-base font-semibold">Security</h3>
                         <p className="text-sm text-muted-foreground">Manage your account security settings</p>
                     </div>
                 </div>
 
                 <div className="space-y-4">
-                    <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
+                    <div className="p-4 rounded-sm border border-border">
                         <div className="space-y-2">
                             <h4 className="text-sm font-medium">Password</h4>
                             <p className="text-xs text-muted-foreground">
@@ -433,7 +433,7 @@ export function AccountTab() {
                     </div>
 
                     {clerkUser?.twoFactorEnabled && (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
+                        <div className="p-4 rounded-sm border border-border">
                             <div className="space-y-2">
                                 <h4 className="text-sm font-medium">Two-Factor Authentication</h4>
                                 <p className="text-xs text-muted-foreground">
@@ -449,15 +449,15 @@ export function AccountTab() {
 
             {/* Logout Section */}
             <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <LogOut className="w-6 h-6 text-primary" />
+                <div className="flex items-center gap-3 pb-3 border-b border-border">
+                    <LogOut className="w-4 h-4 text-muted-foreground" />
                     <div>
-                        <h3 className="text-lg font-medium">Logout</h3>
+                        <h3 className="text-base font-semibold">Logout</h3>
                         <p className="text-sm text-muted-foreground">Sign out of your account</p>
                     </div>
                 </div>
 
-                <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
+                <div className="p-4 rounded-sm border border-border">
                     <div className="space-y-2">
                         <p className="text-xs text-muted-foreground">
                             Sign out of your account. You will need to sign in again to access your account.

@@ -106,7 +106,12 @@ export function GrammarReadingDisplay({ readings, text }: GrammarReadingDisplayP
     }
   }
 
-  return <span className="inline-block ruby-text">{result}</span>;
+  // Furigana sit at roughly half the base size, muted, with no extra tracking.
+  return (
+    <span className="inline [&_rt]:text-[0.5em] [&_rt]:leading-none [&_rt]:tracking-normal [&_rt]:text-muted-foreground">
+      {result}
+    </span>
+  );
 }
 
 

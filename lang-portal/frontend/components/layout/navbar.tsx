@@ -4,6 +4,15 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { UserButton, useUser } from "@clerk/nextjs"
+import ThemeToggle from "@/components/layout/theme-toggle"
+import { Wordmark } from "@/components/brand/seal"
+import { cn } from "@/lib/utils"
+
+const NAV_LINKS = [
+  { href: "/#ai-features-section", label: "Features" },
+  { href: "/#why-choose-section", label: "Why Sorami" },
+  { href: "/pricing", label: "Pricing" },
+]
 
 export default function Navbar() {
   const pathname = usePathname()
@@ -16,55 +25,54 @@ export default function Navbar() {
   if (!isHomePage && !isPublicPage) return null
 
   return (
-    <>
-      <header className="sticky top-0 z-40 w-full backdrop-blur-sm bg-white/70 dark:bg-slate-900/70 border-b border-blue-100/50 dark:border-blue-900/50">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4">
-          <div className="flex gap-6 md:gap-10">
-            <Link href="/" className="flex items-center space-x-2">
-              <span className="font-bold text-xl">Sorami</span>
-              <span className="text-xs text-muted-foreground">空見</span>
-            </Link>
+    <header className="sticky top-0 z-40 w-full border-b border-border bg-background">
+      <div className="mx-auto flex h-[var(--header-height)] max-w-7xl items-center justify-between px-6 md:px-10">
+        <Link href="/" className="rounded-sm" aria-label="Sorami home">
+          <Wordmark />
+        </Link>
 
-            <nav className="hidden md:flex gap-6">
-            </nav>
-          </div>
+        <nav aria-label="Main" className="hidden items-center gap-8 md:flex">
+          {NAV_LINKS.map((link) => {
+            const active = link.href === pathname
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={cn(
+                  "relative py-1 text-sm text-muted-foreground transition-colors hover:text-foreground",
+                  "after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-primary after:transition-transform after:duration-300 hover:after:scale-x-100",
+                  active && "text-foreground after:scale-x-100"
+                )}
+              >
+                {link.label}
+              </Link>
+            )
+          })}
+        </nav>
 
-          <div className="flex items-center gap-2">
-
-            <div className="hidden md:flex items-center gap-2">
-              {isSignedIn ? (
-                <>
-                  <Link href="/dashboard">
-                    <Button variant="outline" size="sm" className="mr-2">
-                      Dashboard
-                    </Button>
-                  </Link>
-                  <UserButton afterSignOutUrl="/" />
-                </>
-              ) : (
-                <>
-                  <Link href="/sign-in">
-                    <Button variant="outline" size="sm" className="mr-2">
-                      Sign In
-                    </Button>
-                  </Link>
-                  <Link href="/sign-up">
-                    <Button
-                      className="bg-[#3B82F6] hover:bg-[#2563EB] text-white border-0 shadow-lg shadow-blue-500/20"
-                      size="sm"
-                    >
-                      Sign Up
-                    </Button>
-                  </Link>
-                </>
-              )}
-            </div>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <div className="hidden items-center gap-2 md:flex">
+            {isSignedIn ? (
+              <>
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/dashboard">Dashboard</Link>
+                </Button>
+                <UserButton afterSignOutUrl="/" />
+              </>
+            ) : (
+              <>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/sign-in">Sign in</Link>
+                </Button>
+                <Button asChild size="sm">
+                  <Link href="/sign-up">Start free</Link>
+                </Button>
+              </>
+            )}
           </div>
         </div>
-      </header>
-    </>
+      </div>
+    </header>
   )
 }
-
-// Mount our auth dialogs once to avoid re-creating on every click
-// (no-op placeholder retained intentionally; dialogs rendered in Navbar)

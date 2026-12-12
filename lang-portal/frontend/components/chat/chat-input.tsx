@@ -2,7 +2,7 @@ import { modelID } from "@/ai/providers";
 import { SystemPromptID, defaultPrompt } from "@/ai/prompts";
 import { availableModels, availablePrompts } from "@/ai/config";
 import { Textarea as ShadcnTextarea } from "@/components/ui/textarea";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Check } from "lucide-react";
 import { useState } from "react";
 
 interface ChatInputProps {
@@ -15,6 +15,17 @@ interface ChatInputProps {
     selectedPrompt?: SystemPromptID;
     setSelectedPrompt?: (prompt: SystemPromptID) => void;
 }
+
+const pickerButton =
+    "text-xs text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm px-1 py-0.5";
+
+const pickerPanel =
+    "absolute bottom-9 z-10 w-[200px] rounded-sm border border-border bg-popover p-1 text-popover-foreground shadow-sm";
+
+const pickerItem = (selected: boolean) =>
+    `flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:text-foreground ${
+        selected ? "text-foreground font-medium" : "text-muted-foreground"
+    }`;
 
 export function ChatInput({
     input,
@@ -37,9 +48,9 @@ export function ChatInput({
 
     return (
         <form onSubmit={handleSubmit} className="w-full">
-            <div className="relative w-full pt-4">
+            <div className="relative w-full">
                 <ShadcnTextarea
-                    className="resize-none bg-secondary w-full rounded-2xl pr-12 pt-4 pb-16"
+                    className="resize-none w-full rounded-sm border-border bg-background pr-12 pt-3 pb-12 focus-visible:ring-1"
                     value={input}
                     autoFocus
                     placeholder="Type your message..."
@@ -59,7 +70,7 @@ export function ChatInput({
                         setShowPromptPicker(false);
                     }}
                 />
-                <div className="absolute left-2 bottom-2 flex space-x-2">
+                <div className="absolute left-2 bottom-2 flex items-center gap-1">
                     <button
                         type="button"
                         onClick={(e) => {
@@ -67,7 +78,7 @@ export function ChatInput({
                             setShowModelPicker(!showModelPicker);
                             setShowPromptPicker(false);
                         }}
-                        className="text-xs text-muted-foreground hover:text-foreground p-1 rounded-md transition-colors"
+                        className={pickerButton}
                     >
                         {currentModelLabel} ▾
                     </button>
@@ -79,58 +90,57 @@ export function ChatInput({
                                 setShowPromptPicker(!showPromptPicker);
                                 setShowModelPicker(false);
                             }}
-                            className="text-xs text-muted-foreground hover:text-foreground p-1 rounded-md transition-colors"
+                            className={pickerButton}
                         >
                             {currentPromptLabel} ▾
                         </button>
                     )}
                     {showModelPicker && (
-                        <div className="absolute bottom-10 left-0 bg-background border border-border rounded-md p-2 z-10 w-[200px] shadow-md">
-                            <div className="space-y-2">
-                                {availableModels.map((model) => (
-                                    <button
-                                        key={model.id}
-                                        type="button"
-                                        onClick={() => {
-                                            setSelectedModel(model.id);
-                                            setShowModelPicker(false);
-                                        }}
-                                        className={`w-full text-left text-xs px-2 py-1 rounded-md ${selectedModel === model.id ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/50"}`}
-                                    >
-                                        {model.label}
-                                    </button>
-                                ))}
-                            </div>
+                        <div className={`${pickerPanel} left-0`}>
+                            {availableModels.map((model) => (
+                                <button
+                                    key={model.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedModel(model.id);
+                                        setShowModelPicker(false);
+                                    }}
+                                    className={pickerItem(selectedModel === model.id)}
+                                >
+                                    {model.label}
+                                    {selectedModel === model.id && <Check className="h-3 w-3 shrink-0" />}
+                                </button>
+                            ))}
                         </div>
                     )}
                     {showPromptPicker && setSelectedPrompt && (
-                        <div className="absolute bottom-10 left-[150px] bg-background border border-border rounded-md p-2 z-10 w-[200px] shadow-md">
-                            <div className="space-y-2">
-                                {availablePrompts.map((prompt) => (
-                                    <button
-                                        key={prompt.id}
-                                        type="button"
-                                        onClick={() => {
-                                            setSelectedPrompt(prompt.id);
-                                            setShowPromptPicker(false);
-                                        }}
-                                        className={`w-full text-left text-xs px-2 py-1 rounded-md ${selectedPrompt === prompt.id ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/50"}`}
-                                    >
-                                        {prompt.label}
-                                    </button>
-                                ))}
-                            </div>
+                        <div className={`${pickerPanel} left-[150px]`}>
+                            {availablePrompts.map((prompt) => (
+                                <button
+                                    key={prompt.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedPrompt(prompt.id);
+                                        setShowPromptPicker(false);
+                                    }}
+                                    className={pickerItem(selectedPrompt === prompt.id)}
+                                >
+                                    {prompt.label}
+                                    {selectedPrompt === prompt.id && <Check className="h-3 w-3 shrink-0" />}
+                                </button>
+                            ))}
                         </div>
                     )}
                 </div>
                 <button
                     type="submit"
                     disabled={isLoading || !input.trim()}
-                    className="absolute right-2 bottom-2 rounded-full p-2 bg-primary hover:bg-primary/80 disabled:bg-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    aria-label="Send message"
+                    className="absolute right-2 bottom-2 flex h-8 w-8 items-center justify-center rounded-sm bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     {isLoading ? (
                         <div className="animate-spin h-4 w-4">
-                            <svg className="h-4 w-4 text-white" viewBox="0 0 24 24">
+                            <svg className="h-4 w-4" viewBox="0 0 24 24">
                                 <circle
                                     className="opacity-25"
                                     cx="12"
@@ -148,7 +158,7 @@ export function ChatInput({
                             </svg>
                         </div>
                     ) : (
-                        <ArrowUp className="h-4 w-4 text-white" />
+                        <ArrowUp className="h-4 w-4" />
                     )}
                 </button>
             </div>

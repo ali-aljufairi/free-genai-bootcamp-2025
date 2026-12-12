@@ -1,6 +1,6 @@
 "use client"
 
-import { Card, CardContent } from "@/components/ui/card"
+import { StudyPanel, StudySection } from "../shared/study-panel"
 import { Button } from "@/components/ui/button"
 import { Settings, Play } from "lucide-react"
 import { JLPTLevelSelector } from "./shared/jlpt-level-selector"
@@ -65,8 +65,8 @@ export function KanjiFlashcardConfig({
         return (
             <div className="pb-20">
                 {/* Quick Settings Card */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                <StudyPanel>
+                    <StudySection className="space-y-4">
                         <div className="flex items-center gap-2 pb-2 border-b">
                             <Settings className="w-5 h-5 text-primary" />
                             <h3 className="font-semibold">Quick Start</h3>
@@ -89,12 +89,10 @@ export function KanjiFlashcardConfig({
                                 isMobile={true}
                             />
                         </div>
-                    </CardContent>
-                </Card>
+                    </StudySection>
 
-                {/* Group Selection */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                    {/* Group Selection */}
+                    <StudySection className="space-y-4">
                         <div className="flex items-center gap-2 pb-2 border-b">
                             <Settings className="w-5 h-5 text-primary" />
                             <h3 className="font-semibold">Group Selection</h3>
@@ -107,12 +105,10 @@ export function KanjiFlashcardConfig({
                             onGroupChange={onGroupChange}
                             isMobile={true}
                         />
-                    </CardContent>
-                </Card>
+                    </StudySection>
 
-                {/* Display Options */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                    {/* Display Options */}
+                    <StudySection className="space-y-4">
                         <KanjiDisplayOptions
                             showOptions={{
                                 showCharacter: preferences.showCharacter,
@@ -130,22 +126,21 @@ export function KanjiFlashcardConfig({
                             onAskOptionsChange={onAskOptionsChange}
                             isMobile={true}
                         />
-                    </CardContent>
-                </Card>
+                    </StudySection>
 
-                {/* Timer */}
-                <Card className="glass-card mb-4">
-                    <CardContent className="p-4 space-y-4">
+                    {/* Timer */}
+                    <StudySection className="space-y-4">
                         <TimerSelector
                             timerDuration={preferences.timerDuration}
                             onTimerChange={onTimerChange}
                             isMobile={true}
                         />
-                    </CardContent>
-                </Card>
+                    </StudySection>
+
+                </StudyPanel>
 
                 {/* Start Button */}
-                <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur-sm border-t">
+                <div className="fixed bottom-0 left-0 right-0 p-4 border-t border-border bg-background">
                     <Button
                         onClick={onStart}
                         className="w-full h-14 text-lg font-medium"
@@ -162,8 +157,8 @@ export function KanjiFlashcardConfig({
     // Desktop layout
     return (
         <div className="h-full min-h-screen flex flex-col">
-            <Card className="glass-card flex-1 m-4">
-                <CardContent className="p-8 space-y-8 h-full flex flex-col">
+            <StudyPanel className="flex-1 m-4">
+                <div className="p-8 space-y-8 h-full flex flex-col">
                     {/* Study Settings */}
                     <div className="space-y-6">
                         <div className="flex items-center gap-3 pb-2 border-b border-border/50">
@@ -235,8 +230,8 @@ export function KanjiFlashcardConfig({
                             {isLoading ? "Loading..." : "Start Kanji Study"}
                         </Button>
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+                </StudyPanel>
         </div>
     )
 }

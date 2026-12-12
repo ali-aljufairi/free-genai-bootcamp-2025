@@ -83,7 +83,7 @@ export function ActivePanel({
                     disabled={isFinalizingSession}
                     variant="destructive"
                     size="icon"
-                    className={`${isMobile ? "h-12 w-12 rounded-full" : "h-14 w-14 rounded-full"} shadow-lg`}
+                    className={`${isMobile ? "h-12 w-12 rounded-full" : "h-14 w-14 rounded-full"} `}
                     aria-label="End Call"
                 >
                     <PhoneOff className={isMobile ? "h-6 w-6" : "h-7 w-7"} />

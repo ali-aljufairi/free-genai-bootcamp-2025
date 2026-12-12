@@ -20,7 +20,7 @@ export function FlashcardOptionList({
 }: FlashcardOptionListProps) {
   if (isMobile) {
     return (
-      <div className="px-6 pb-safe pb-6 space-y-3">
+      <div className="space-y-2 border-t border-border px-4 pb-6 pt-4">
         {card.options.map((option, index) => {
           const isCorrectAnswer = index === card.correct_index
           const isSelectedWrong = selectedOption === index && !isCorrectAnswer
@@ -45,9 +45,9 @@ export function FlashcardOptionList({
     )
   }
 
-  // Desktop layout
+  // Desktop: a 2-column grid of cells divided by hairlines, no gaps or cards.
   return (
-    <div className="grid grid-cols-2 gap-8">
+    <div className="grid grid-cols-2 border-t border-border">
       {card.options.map((option, index) => {
         const isCorrectAnswer = index === card.correct_index
         const isSelectedWrong = selectedOption === index && !isCorrectAnswer
@@ -65,6 +65,7 @@ export function FlashcardOptionList({
             renderOption={renderOption}
             onSelect={onOptionSelect}
             isMobile={false}
+            cellClassName="border-border border-b [&:nth-child(2n)]:border-r-0 border-r [&:nth-last-child(-n+2)]:border-b-0"
           />
         )
       })}

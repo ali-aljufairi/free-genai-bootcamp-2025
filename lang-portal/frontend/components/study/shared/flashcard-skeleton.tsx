@@ -1,7 +1,7 @@
 "use client"
 
 import { Skeleton } from "@/components/ui/skeleton"
-import { Card, CardContent } from "@/components/ui/card"
+import { StudyPanel, StudySection } from "./study-panel"
 
 interface FlashcardSkeletonProps {
   isMobile?: boolean
@@ -10,64 +10,50 @@ interface FlashcardSkeletonProps {
 export function FlashcardSkeleton({ isMobile = false }: FlashcardSkeletonProps) {
   if (isMobile) {
     return (
-      <div className="flex flex-col h-screen">
-        {/* Progress Bar */}
-        <div className="px-4 py-3 border-b">
-          <div className="flex items-center justify-between mb-2">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-16" />
+      <div className="flex h-screen flex-col">
+        <div className="border-b border-border px-4 py-3">
+          <div className="mb-2 flex items-center justify-between">
+            <Skeleton className="h-4 w-24 rounded-xs" />
+            <Skeleton className="h-4 w-16 rounded-xs" />
           </div>
-          <Skeleton className="h-2 w-full rounded-full" />
+          <Skeleton className="h-0.5 w-full rounded-none" />
         </div>
 
-        {/* Question Card */}
-        <div className="flex-1 flex items-center justify-center px-4">
-          <Card className="w-full max-w-md">
-            <CardContent className="p-8 text-center space-y-4">
-              <Skeleton className="h-16 w-32 mx-auto" />
-              <Skeleton className="h-8 w-48 mx-auto" />
-              <Skeleton className="h-6 w-36 mx-auto" />
-            </CardContent>
-          </Card>
+        <div className="flex flex-1 items-center justify-center px-6">
+          <div className="w-full space-y-4 text-center">
+            <Skeleton className="mx-auto h-16 w-32 rounded-xs" />
+            <Skeleton className="mx-auto h-8 w-48 rounded-xs" />
+            <Skeleton className="mx-auto h-6 w-36 rounded-xs" />
+          </div>
         </div>
 
-        {/* Answer Options */}
-        <div className="px-4 pb-safe pb-4 space-y-2.5">
+        <div className="space-y-2 border-t border-border px-4 pb-6 pt-4">
           {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-15 w-full rounded-md" />
+            <Skeleton key={index} className="h-14 w-full rounded-xs" />
           ))}
         </div>
       </div>
     )
   }
 
-  // Desktop layout
   return (
-    <div className="space-y-6">
-      {/* Progress Bar */}
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-6 w-20" />
+    <StudyPanel>
+      <StudySection className="flex h-12 items-center justify-between p-0 px-6">
+        <Skeleton className="h-4 w-32 rounded-xs" />
+        <Skeleton className="h-4 w-40 rounded-xs" />
+      </StudySection>
+      <StudySection className="space-y-6 p-12 text-center">
+        <Skeleton className="mx-auto h-24 w-48 rounded-xs" />
+        <Skeleton className="mx-auto h-10 w-64 rounded-xs" />
+        <Skeleton className="mx-auto h-6 w-48 rounded-xs" />
+      </StudySection>
+      <div className="grid grid-cols-2 border-t border-border">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div key={index} className="flex min-h-[104px] items-center justify-center border-b border-r border-border p-8 [&:nth-child(2n)]:border-r-0 [&:nth-last-child(-n+2)]:border-b-0">
+            <Skeleton className="h-6 w-2/3 rounded-xs" />
+          </div>
+        ))}
       </div>
-      <Skeleton className="h-3 w-full rounded-full" />
-
-      {/* Question Card with Options */}
-      <Card className="w-full">
-        <CardContent className="p-12">
-          <div className="text-center space-y-6 mb-12">
-            <Skeleton className="h-24 w-48 mx-auto" />
-            <Skeleton className="h-12 w-64 mx-auto" />
-            <Skeleton className="h-8 w-48 mx-auto" />
-          </div>
-
-          {/* Answer Options Grid */}
-          <div className="grid grid-cols-2 gap-8">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <Skeleton key={index} className="h-20 w-full rounded-lg" />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+    </StudyPanel>
   )
 }

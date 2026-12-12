@@ -98,10 +98,10 @@ export function AgentStudy({ sessionId, onComplete }: AgentStudyProps) {
 
     return (
         <div className="space-y-6">
-            <Card className="glass-card">
+            <Card className="shadow-none rounded-xs">
                 <CardHeader>
                     <div className="flex items-center gap-2">
-                        <Sparkles className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                        <Sparkles className="h-5 w-5 text-primary" />
                         <CardTitle className="text-xl">Personalized Learning Plan</CardTitle>
                     </div>
                 </CardHeader>
@@ -133,21 +133,21 @@ export function AgentStudy({ sessionId, onComplete }: AgentStudyProps) {
                     </div>
 
                     {error && (
-                        <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg flex items-start gap-2">
+                        <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-xs flex items-start gap-2">
                             <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
                             <p className="text-sm text-destructive">{error}</p>
                         </div>
                     )}
 
                     {emailSent && (
-                        <div className="p-4 bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-lg">
+                        <div className="p-4 bg-muted/40 dark:bg-muted/40 border border-border dark:border-border rounded-xs">
                             <div className="flex items-start gap-3">
-                                <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400 mt-0.5 shrink-0" />
+                                <CheckCircle2 className="h-5 w-5 text-green-700 dark:text-green-400 mt-0.5 shrink-0" />
                                 <div>
-                                    <p className="text-sm font-medium text-green-800 dark:text-green-200 mb-1">
+                                    <p className="text-sm font-medium text-green-700 dark:text-green-400 mb-1">
                                         Learning Plan Sent Successfully!
                                     </p>
-                                    <p className="text-sm text-green-700 dark:text-green-300">
+                                    <p className="text-sm text-green-700 dark:text-green-400">
                                         Your personalized learning plan has been sent to {emailRecipient || 'your email'}.
                                         Please check your inbox to view your customized study plan.
                                     </p>
@@ -157,8 +157,8 @@ export function AgentStudy({ sessionId, onComplete }: AgentStudyProps) {
                     )}
 
                     {!user && (
-                        <div className="p-3 bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-lg">
-                            <p className="text-sm text-yellow-800 dark:text-yellow-200">
+                        <div className="p-3 bg-muted/40 dark:bg-muted/40 border border-border dark:border-border rounded-xs">
+                            <p className="text-sm text-muted-foreground">
                                 Please sign in to generate your personalized learning plan.
                             </p>
                         </div>

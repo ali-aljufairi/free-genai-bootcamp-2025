@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { WordsFlashcard } from "@/components/study/words-flashcard"
 import { SubscriptionGate } from "@/components/subscription/subscription-gate"
 import { useWordFlashcardStore } from "@/stores/word-flashcard-store"
+import { SessionHeader } from "../_components/session-header"
 
 export default function VocabularySRSReviewPage() {
     const { setUseSRS } = useWordFlashcardStore()
@@ -19,13 +20,8 @@ export default function VocabularySRSReviewPage() {
 
     return (
         <SubscriptionGate feature="Vocabulary SRS Review">
-            <div className="space-y-5">
-                <div className="flex flex-col gap-3">
-                    <h1 className="text-3xl font-bold tracking-tight">Vocabulary SRS Review</h1>
-                    <p className="text-muted-foreground">
-                        Review vocabulary words that are due for spaced repetition practice.
-                    </p>
-                </div>
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+                <SessionHeader title="Vocabulary" />
                 <WordsFlashcard />
             </div>
         </SubscriptionGate>

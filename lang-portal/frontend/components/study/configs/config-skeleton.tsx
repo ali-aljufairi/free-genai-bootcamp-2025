@@ -1,7 +1,7 @@
 "use client"
 
 import { Skeleton } from "@/components/ui/skeleton"
-import { Card, CardContent } from "@/components/ui/card"
+import { StudyPanel, StudySection } from "../shared/study-panel"
 
 interface ConfigSkeletonProps {
   isMobile?: boolean
@@ -12,72 +12,69 @@ export function ConfigSkeleton({ isMobile = false }: ConfigSkeletonProps) {
     return (
       <div className="pb-20">
         {/* Quick Settings Card */}
-        <Card className="glass-card mb-4">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b">
-              <Skeleton className="w-5 h-5" />
-              <Skeleton className="h-5 w-24" />
-            </div>
+                <StudyPanel>
+                    <StudySection className="space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b">
+                  <Skeleton className="w-5 h-5" />
+                  <Skeleton className="h-5 w-24" />
+                </div>
 
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-20" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                </div>
+                    </StudySection>
 
         {/* Course & Unit */}
-        <Card className="glass-card mb-4">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b">
-              <Skeleton className="w-5 h-5" />
-              <Skeleton className="h-5 w-32" />
-            </div>
+                    <StudySection className="space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b">
+                  <Skeleton className="w-5 h-5" />
+                  <Skeleton className="h-5 w-32" />
+                </div>
 
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-16" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-12" />
-                <Skeleton className="h-12 w-full" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-16" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-12" />
+                    <Skeleton className="h-12 w-full" />
+                  </div>
+                </div>
+                    </StudySection>
 
         {/* Display Options */}
-        <Card className="glass-card mb-4">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b">
-              <Skeleton className="w-5 h-5" />
-              <Skeleton className="h-5 w-28" />
-            </div>
-
-            <div className="space-y-3">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <div key={index} className="flex items-center justify-between py-2 px-3">
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-6 w-11 rounded-full" />
+                    <StudySection className="space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b">
+                  <Skeleton className="w-5 h-5" />
+                  <Skeleton className="h-5 w-28" />
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+
+                <div className="space-y-3">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <div key={index} className="flex items-center justify-between py-2 px-3">
+                      <Skeleton className="h-4 w-20" />
+                      <Skeleton className="h-6 w-11 rounded-full" />
+                    </div>
+                  ))}
+                </div>
+                    </StudySection>
+
+                </StudyPanel>
 
         {/* Start Button */}
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur-sm border-t">
+        <div className="fixed bottom-0 left-0 right-0 p-4 border-t border-border bg-background">
           <Skeleton className="h-14 w-full rounded-md" />
         </div>
       </div>
@@ -87,8 +84,8 @@ export function ConfigSkeleton({ isMobile = false }: ConfigSkeletonProps) {
   // Desktop layout
   return (
     <div className="h-full min-h-screen flex flex-col">
-      <Card className="glass-card flex-1 m-4">
-        <CardContent className="p-8 space-y-8 h-full flex flex-col">
+      <StudyPanel className="flex-1 m-4">
+        <div className="p-8 space-y-8 h-full flex flex-col">
           {/* Study Settings */}
           <div className="space-y-6">
             <div className="flex items-center gap-3 pb-2 border-b border-border/50">
@@ -155,8 +152,8 @@ export function ConfigSkeleton({ isMobile = false }: ConfigSkeletonProps) {
           <div className="pt-4 border-t border-border/50">
             <Skeleton className="h-12 w-full rounded-md" />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+                </StudyPanel>
     </div>
   )
 }

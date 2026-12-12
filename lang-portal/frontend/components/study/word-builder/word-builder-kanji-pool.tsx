@@ -1,7 +1,6 @@
 "use client"
 
 import { motion } from "framer-motion"
-import { Card, CardContent } from "@/components/ui/card"
 import type { Kanji } from "@/types/api"
 import { useWordBuilderStore } from "@/stores/word-builder-store"
 
@@ -25,8 +24,8 @@ export function WordBuilderKanjiPool({ kanji }: WordBuilderKanjiPoolProps) {
                         data-swapy-item={`kanji-pool-${k.id}`}
                         className="h-full w-full cursor-grab active:cursor-grabbing"
                     >
-                        <Card className="glass-card h-full w-full max-h-full max-w-full flex items-center justify-center p-2 transition-colors bg-blue-500/10 border-blue-500/30 [&:hover]:transform-none [&:hover]:scale-100">
-                            <CardContent className="p-0 w-full h-full flex flex-col items-center justify-center min-h-0 overflow-visible">
+                        <div className="rounded-xs border bg-card text-card-foreground h-full w-full max-h-full max-w-full flex items-center justify-center p-2 transition-colors hover:bg-muted/50">
+                            <div className="p-0 w-full h-full flex flex-col items-center justify-center min-h-0 overflow-visible">
                                 <div className="text-[clamp(0.875rem,2.5vw,1.5rem)] font-bold leading-none mb-1 shrink-0 flex items-center justify-center">{k.character}</div>
                                 {showHints && (
                                     <div className="text-xs text-muted-foreground text-center space-y-0.5 shrink-0">
@@ -42,8 +41,8 @@ export function WordBuilderKanjiPool({ kanji }: WordBuilderKanjiPoolProps) {
                                         )}
                                     </div>
                                 )}
-                            </CardContent>
-                        </Card>
+                            </div>
+                        </div>
                     </motion.div>
                 </div>
             ))}

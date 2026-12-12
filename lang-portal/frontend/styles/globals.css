@@ -11,7 +11,19 @@
 @source "../components/**/*.{js,ts,jsx,tsx}";
 @source "../pages/**/*.{js,ts,jsx,tsx}";
 
-/* Map CSS variables to Tailwind theme colors for v4 compatibility */
+/*
+ * Class-based dark mode. next-themes puts `.dark` on <html>, so every `dark:`
+ * utility follows the user's theme instead of the OS media query.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens.
+ *
+ * Colour tokens are defined as CSS variables on :root (light) and .dark (dark) below.
+ * The @theme blocks map them to Tailwind utilities, so `bg-card`, `border-border`,
+ * `text-muted-foreground` and friends work in both themes.
+ */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -32,72 +44,129 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-moon: var(--moon);
+  --color-ink: var(--ink);
+
+  --font-sans: var(--font-zen), "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-display: var(--font-shippori), "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --font-mono: var(--font-plex), ui-monospace, monospace;
+
+  /* Elevation: only floating layers (popovers, menus, dialogs) get a shadow, and it is soft. */
+  --shadow-md: 0 6px 16px -8px var(--shadow-color);
+  --shadow-lg: 0 10px 24px -10px var(--shadow-color);
+  --shadow-xl: 0 12px 28px -10px var(--shadow-color);
+  --shadow-2xl: 0 16px 36px -12px var(--shadow-color);
+}
+
+/*
+ * Radius and shadow scale. Small radii everywhere: nothing above 4px, and no pills.
+ * Circles (`rounded-full`) are still available for avatars and radio/switch knobs.
+ */
+@theme {
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+
+  --shadow-xs: 0 0 0 0 transparent;
+  --shadow-sm: 0 0 0 0 transparent;
 }
 
 /* Define CSS layers with Clerk having higher priority than base styles */
 @layer base, clerk-styles, components, utilities;
 
 @layer base {
+  /*
+   * Sorami palette: 空見, "sky-watching".
+   * Light = washi paper and sumi ink. Dark = a night sky in deep indigo (藍).
+   * One accent: vermilion (朱), the colour of a hanko seal. Moon gold is for the night sky only.
+   */
   :root {
-    --background: oklch(98% 0.006 242.5);
-    --foreground: oklch(9.8% 0.038 285.9);
+    color-scheme: light;
 
-    --card: oklch(100% 0 0);
-    --card-foreground: oklch(9.8% 0.038 285.9);
+    --background: oklch(96.2% 0.014 85);
+    --foreground: oklch(21% 0.025 268);
 
-    --popover: oklch(100% 0 0);
-    --popover-foreground: oklch(9.8% 0.038 285.9);
+    --card: oklch(98.4% 0.009 85);
+    --card-foreground: oklch(21% 0.025 268);
 
-    --primary: oklch(59.7% 0.216 264.4);
-    --primary-foreground: oklch(98% 0.006 242.5);
+    --popover: oklch(98.8% 0.007 85);
+    --popover-foreground: oklch(21% 0.025 268);
 
-    --secondary: oklch(96.5% 0.006 242.5);
-    --secondary-foreground: oklch(20.9% 0.023 285.9);
+    --primary: oklch(56% 0.19 33);
+    --primary-foreground: oklch(98.5% 0.01 85);
 
-    --muted: oklch(96.5% 0.006 242.5);
-    --muted-foreground: oklch(56.1% 0.016 257.5);
+    --secondary: oklch(92.5% 0.016 85);
+    --secondary-foreground: oklch(21% 0.025 268);
 
-    --accent: oklch(96.5% 0.006 242.5);
-    --accent-foreground: oklch(20.9% 0.023 285.9);
+    --muted: oklch(92.5% 0.016 85);
+    --muted-foreground: oklch(45% 0.02 268);
 
-    --destructive: oklch(62.8% 0.257 29.2);
-    --destructive-foreground: oklch(98% 0.006 242.5);
+    --accent: oklch(93% 0.018 80);
+    --accent-foreground: oklch(21% 0.025 268);
 
-    --border: oklch(92.4% 0.003 264.5);
-    --input: oklch(92.4% 0.003 264.5);
-    --ring: oklch(59.7% 0.216 264.4);
+    --destructive: oklch(50% 0.2 15);
+    --destructive-foreground: oklch(98.5% 0.01 85);
 
-    --radius: 0.5rem;
+    --border: oklch(86.5% 0.02 82);
+    --input: oklch(86.5% 0.02 82);
+    --ring: oklch(56% 0.19 33);
+
+    --moon: oklch(86% 0.085 85);
+    --ink: oklch(21% 0.025 268);
+
+    --header-height: 3.75rem;
+    --sidebar-width: 16rem;
+    --sidebar-width-collapsed: 4rem;
+    --gutter: 1rem;
+
+    --radius: 4px;
+    --shadow-color: oklch(25% 0.03 60 / 0.16);
+
+    --scrollbar-thumb: oklch(45% 0.03 60 / 0.3);
+    --scrollbar-thumb-hover: oklch(45% 0.03 60 / 0.55);
   }
 
   .dark {
-    --background: oklch(16.35% 0.05416 283.741);
-    --foreground: oklch(98% 0.006 242.5);
+    color-scheme: dark;
 
-    --card: oklch(9.8% 0.038 285.9);
-    --card-foreground: oklch(98% 0.006 242.5);
+    --background: oklch(14.5% 0.032 272);
+    --foreground: oklch(94% 0.016 85);
 
-    --popover: oklch(9.8% 0.038 285.9);
-    --popover-foreground: oklch(98% 0.006 242.5);
+    --card: oklch(17.5% 0.036 272);
+    --card-foreground: oklch(94% 0.016 85);
 
-    --primary: oklch(67.5% 0.236 262.4);
-    --primary-foreground: oklch(20.9% 0.023 285.9);
+    --popover: oklch(19% 0.038 272);
+    --popover-foreground: oklch(94% 0.016 85);
 
-    --secondary: oklch(27.8% 0.034 265.8);
-    --secondary-foreground: oklch(98% 0.006 242.5);
+    --primary: oklch(66% 0.185 35);
+    --primary-foreground: oklch(14.5% 0.032 272);
 
-    --muted: oklch(27.8% 0.034 265.8);
-    --muted-foreground: oklch(70.1% 0.021 257.5);
+    --secondary: oklch(22% 0.036 272);
+    --secondary-foreground: oklch(94% 0.016 85);
 
-    --accent: oklch(27.8% 0.034 265.8);
-    --accent-foreground: oklch(98% 0.006 242.5);
+    --muted: oklch(22% 0.036 272);
+    --muted-foreground: oklch(71% 0.022 80);
 
-    --destructive: oklch(43.2% 0.165 29.2);
-    --destructive-foreground: oklch(98% 0.006 242.5);
+    --accent: oklch(22.5% 0.038 272);
+    --accent-foreground: oklch(94% 0.016 85);
 
-    --border: oklch(27.8% 0.034 265.8);
-    --input: oklch(27.8% 0.034 265.8);
-    --ring: oklch(58.8% 0.222 263.5);
+    --destructive: oklch(64% 0.2 15);
+    --destructive-foreground: oklch(14.5% 0.032 272);
+
+    --border: oklch(27% 0.036 272);
+    --input: oklch(27% 0.036 272);
+    --ring: oklch(66% 0.185 35);
+
+    --moon: oklch(88% 0.08 85);
+    --ink: oklch(10% 0.025 272);
+
+    --shadow-color: oklch(4% 0.02 272 / 0.65);
+
+    --scrollbar-thumb: oklch(75% 0.04 80 / 0.25);
+    --scrollbar-thumb-hover: oklch(75% 0.04 80 / 0.45);
   }
 }
 
@@ -106,98 +175,211 @@
     border-color: var(--border);
   }
 
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
   body {
     background-color: var(--background);
     color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "palt" 0;
   }
 
-  /* Text selection styling with animation */
+  /* Headings speak in the Mincho serif across the whole app */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  :lang(ja),
+  [lang="ja"] {
+    font-feature-settings: "palt" 1;
+    line-break: strict;
+  }
+
+  /* Selection: a flat tint, no animation */
   ::selection {
-    background-color: rgb(96 165 250 / 0.3);
-    color: rgb(30 58 138);
-    animation: highlight-pulse 0.5s ease-in-out;
+    background-color: color-mix(in oklab, var(--primary) 28%, transparent);
+    color: var(--foreground);
   }
 
-  ::-moz-selection {
-    background-color: rgb(96 165 250 / 0.3);
-    color: rgb(30 58 138);
-    animation: highlight-pulse 0.5s ease-in-out;
-  }
-
-  .dark ::selection {
-    background-color: rgb(59 130 246 / 0.4);
-    color: rgb(239 246 255);
-  }
-
-  .dark ::-moz-selection {
-    background-color: rgb(59 130 246 / 0.4);
-    color: rgb(239 246 255);
-  }
-
-  /* Custom scrollbar styling - blue theme with transparent background */
-  /* Webkit browsers (Chrome, Safari, Edge) */
+  /* Themed scrollbars on every scroll container (WebKit/Blink; Firefox uses scrollbar-color above) */
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
   }
 
-  ::-webkit-scrollbar-track {
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: rgb(96 165 250 / 0.6);
-    border-radius: 5px;
-    border: 2px solid transparent;
-    background-clip: padding-box;
+    background: var(--scrollbar-thumb);
+    border-radius: 0;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgb(96 165 250 / 0.8);
-    background-clip: padding-box;
+    background: var(--scrollbar-thumb-hover);
   }
 
-  /* Dark mode scrollbar */
-  .dark ::-webkit-scrollbar-thumb {
-    background: rgb(59 130 246 / 0.6);
-    background-clip: padding-box;
-  }
-
-  .dark ::-webkit-scrollbar-thumb:hover {
-    background: rgb(59 130 246 / 0.8);
-    background-clip: padding-box;
-  }
-
-  /* Firefox */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgb(96 165 250 / 0.6) transparent;
-  }
-
-  .dark * {
-    scrollbar-color: rgb(59 130 246 / 0.6) transparent;
-  }
-
-  /* Hide scrollbars on mobile devices (max-width: 767px) */
-  @media (max-width: 767px) {
-
-    /* Webkit browsers (Chrome, Safari, Edge) - hide scrollbar */
-    ::-webkit-scrollbar {
-      width: 0px;
-      height: 0px;
-      display: none;
-    }
-
-    /* Firefox - hide scrollbar */
-    * {
-      scrollbar-width: none;
-      -ms-overflow-style: none;
-      /* IE and Edge */
-    }
-
-    /* Ensure scrolling still works */
-    * {
-      -webkit-overflow-scrolling: touch;
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
   }
+}
+
+/* ---------- Sorami brand utilities ---------- */
+
+/* Film grain over atmospheric surfaces (hero, CTA). Pure SVG noise, no image request. */
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* Eyebrow labels: mono, spaced, small */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+/* Vertical Japanese text */
+.tategaki {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* Page-load choreography: elements rise in with a stagger set by --d */
+@keyframes sorami-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.rise {
+  animation: sorami-rise 1s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Ink stroke: a seal stamped onto the page */
+@keyframes sorami-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(-14deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
+.stamp {
+  animation: sorami-stamp 0.7s cubic-bezier(0.3, 0.8, 0.2, 1.2) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Moon breathing */
+@keyframes sorami-moon {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+.moon-drift {
+  animation: sorami-moon 12s ease-in-out infinite;
+}
+
+/* Marquee */
+@keyframes sorami-marquee {
+  to { transform: translateX(-50%); }
+}
+
+.marquee-track {
+  animation: sorami-marquee var(--speed, 60s) linear infinite;
+}
+
+.marquee-track[data-reverse] {
+  animation-direction: reverse;
+}
+
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Scroll cue */
+@keyframes sorami-cue {
+  0% { transform: scaleY(0); transform-origin: top; }
+  45% { transform: scaleY(1); transform-origin: top; }
+  55% { transform: scaleY(1); transform-origin: bottom; }
+  100% { transform: scaleY(0); transform-origin: bottom; }
+}
+
+.scroll-cue {
+  animation: sorami-cue 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+/* Reveal on scroll where supported; always visible otherwise */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: sorami-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 55%;
+  }
+}
+
+/* 3D flashcard */
+.flip-scene {
+  perspective: 1400px;
+}
+
+.flip-card {
+  transform-style: preserve-3d;
+  transition: transform 0.8s cubic-bezier(0.3, 0.7, 0.1, 1);
+}
+
+.flip-card[data-flipped="true"] {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-back {
+  transform: rotateY(180deg);
 }

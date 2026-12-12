@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { BookOpen, GraduationCap, LayoutDashboard, Settings, MoreVertical, FileText, Users, RotateCcw } from "lucide-react"
+import { BookOpen, GraduationCap, LayoutDashboard, Settings, MoreHorizontal, FileText, Users, RotateCcw } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
     DropdownMenu,
@@ -59,16 +59,19 @@ export default function MobileBottomNav() {
         },
     ]
 
+    const isMoreActive = pathname === "/grammar" || pathname === "/groups" || pathname === "/srs-review"
+
     const handleNavigation = (path: string) => {
         router.push(path)
     }
 
     return (
         <nav
-            className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background md:hidden"
             style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            aria-label="Primary"
         >
-            <div className="flex items-stretch justify-center gap-1 h-16 px-1 sm:px-2">
+            <div className="flex h-16 items-stretch justify-center px-1 sm:px-2">
                 {primaryRoutes.map((route) => {
                     const Icon = route.icon
                     const isActive = pathname === route.path
@@ -77,21 +80,19 @@ export default function MobileBottomNav() {
                         <Link
                             key={route.path}
                             href={route.path}
+                            aria-current={isActive ? "page" : undefined}
                             className={cn(
-                                "relative flex flex-col items-center justify-center gap-0.5 flex-1 rounded-lg transition-colors",
+                                "relative flex flex-1 flex-col items-center justify-center gap-0.5 transition-colors",
                                 isActive
-                                    ? "text-blue-600 dark:text-blue-400"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-gray-100/50 dark:hover:bg-slate-800/50"
+                                    ? "font-semibold text-foreground"
+                                    : "text-muted-foreground hover:text-foreground"
                             )}
                         >
-                            <Icon className={cn(
-                                "h-6 w-6 transition-colors flex-shrink-0",
-                                isActive && "text-blue-600 dark:text-blue-400"
-                            )} />
-                            <span className="text-xs font-medium text-center leading-tight">{route.name}</span>
                             {isActive && (
-                                <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-2/3 h-1 bg-blue-600 dark:bg-blue-400 rounded-t-full" />
+                                <span aria-hidden className="absolute inset-x-3 top-0 h-0.5 bg-primary" />
                             )}
+                            <Icon className="h-5 w-5 shrink-0" />
+                            <span className="text-[11px] leading-tight">{route.name}</span>
                         </Link>
                     )
                 })}
@@ -102,23 +103,20 @@ export default function MobileBottomNav() {
                         <Button
                             variant="ghost"
                             className={cn(
-                                "relative flex flex-col items-center justify-center gap-0.5 flex-1 rounded-lg transition-colors p-0 h-auto hover:bg-gray-100/50 dark:hover:bg-slate-800/50",
-                                pathname === "/grammar" || pathname === "/groups"
-                                    ? "text-blue-600 dark:text-blue-400"
+                                "relative h-auto flex-1 flex-col gap-0.5 rounded-none p-0 hover:bg-transparent",
+                                isMoreActive
+                                    ? "font-semibold text-foreground"
                                     : "text-muted-foreground hover:text-foreground"
                             )}
                         >
-                            <MoreVertical className={cn(
-                                "h-6 w-6 transition-colors flex-shrink-0",
-                                (pathname === "/grammar" || pathname === "/groups") && "text-blue-600 dark:text-blue-400"
-                            )} />
-                            <span className="text-xs font-medium text-center leading-tight">More</span>
-                            {(pathname === "/grammar" || pathname === "/groups") && (
-                                <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-2/3 h-1 bg-blue-600 dark:bg-blue-400 rounded-t-full" />
+                            {isMoreActive && (
+                                <span aria-hidden className="absolute inset-x-3 top-0 h-0.5 bg-primary" />
                             )}
+                            <MoreHorizontal className="h-5 w-5 shrink-0" />
+                            <span className="text-[11px] leading-tight">More</span>
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent side="top" align="end" className="mb-2">
+                    <DropdownMenuContent side="top" align="end" className="mb-2 min-w-40">
                         {extraRoutes.map((route) => {
                             const Icon = route.icon
                             const isActive = pathname === route.path
@@ -128,8 +126,8 @@ export default function MobileBottomNav() {
                                     key={route.path}
                                     onClick={() => handleNavigation(route.path)}
                                     className={cn(
-                                        "flex items-center gap-2 cursor-pointer",
-                                        isActive && "bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"
+                                        "flex cursor-pointer items-center gap-2",
+                                        isActive && "font-semibold text-foreground"
                                     )}
                                 >
                                     <Icon className="h-4 w-4" />
@@ -143,4 +141,3 @@ export default function MobileBottomNav() {
         </nav>
     )
 }
-

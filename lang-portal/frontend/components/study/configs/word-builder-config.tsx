@@ -1,6 +1,6 @@
 "use client"
 
-import { Card, CardContent } from "@/components/ui/card"
+import { StudyPanel, StudySection } from "../shared/study-panel"
 import { Button } from "@/components/ui/button"
 import { Settings, Play } from "lucide-react"
 import { JLPTLevelSelector } from "./shared/jlpt-level-selector"
@@ -31,88 +31,89 @@ export function WordBuilderConfig({ onStart, isLoading, isMobile }: WordBuilderC
   if (isMobile) {
     return (
       <div className="pb-20">
-        <Card className="glass-card mb-4">
-          <CardContent className="p-4 space-y-4">
-            <div className="flex items-center gap-2 pb-2 border-b">
-              <Settings className="w-5 h-5 text-primary" />
-              <h3 className="font-semibold">Game Settings</h3>
-            </div>
+                <StudyPanel>
+                    <StudySection className="space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b">
+                  <Settings className="w-5 h-5 text-primary" />
+                  <h3 className="font-semibold">Game Settings</h3>
+                </div>
 
-            <div className="space-y-4">
-              <JLPTLevelSelector
-                level={preferences.jlpt_level}
-                onLevelChange={(level) => setPreferences({ ...preferences, jlpt_level: level })}
-                isMobile={true}
-              />
+                <div className="space-y-4">
+                  <JLPTLevelSelector
+                    level={preferences.jlpt_level}
+                    onLevelChange={(level) => setPreferences({ ...preferences, jlpt_level: level })}
+                    isMobile={true}
+                  />
               
-              <div className="space-y-2">
-                <Label className="text-sm font-medium">Time Limit</Label>
-                <Select 
-                  value={preferences.time_limit.toString()} 
-                  onValueChange={handleTimeLimitChange}
-                >
-                  <SelectTrigger className="h-12">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="180">3 minutes</SelectItem>
-                    <SelectItem value="300">5 minutes</SelectItem>
-                    <SelectItem value="600">10 minutes</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Time Limit</Label>
+                    <Select 
+                      value={preferences.time_limit.toString()} 
+                      onValueChange={handleTimeLimitChange}
+                    >
+                      <SelectTrigger className="h-12">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="180">3 minutes</SelectItem>
+                        <SelectItem value="300">5 minutes</SelectItem>
+                        <SelectItem value="600">10 minutes</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
 
-              {/* Game Help Options */}
-              <div className="space-y-3 pt-2 border-t">
-                <Label className="text-sm font-medium">Game Help Options</Label>
+                  {/* Game Help Options */}
+                  <div className="space-y-3 pt-2 border-t">
+                    <Label className="text-sm font-medium">Game Help Options</Label>
                 
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="show-hints" className="text-sm">Show Kanji Hints</Label>
-                    <p className="text-xs text-muted-foreground">Display meanings and readings</p>
-                  </div>
-                  <Switch
-                    id="show-hints"
-                    checked={preferences.show_hints}
-                    onCheckedChange={(checked) => 
-                      setPreferences({ ...preferences, show_hints: checked })
-                    }
-                  />
-                </div>
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="show-hints" className="text-sm">Show Kanji Hints</Label>
+                        <p className="text-xs text-muted-foreground">Display meanings and readings</p>
+                      </div>
+                      <Switch
+                        id="show-hints"
+                        checked={preferences.show_hints}
+                        onCheckedChange={(checked) => 
+                          setPreferences({ ...preferences, show_hints: checked })
+                        }
+                      />
+                    </div>
 
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="auto-validate" className="text-sm">Auto-Validate</Label>
-                    <p className="text-xs text-muted-foreground">Check words automatically when slots are filled</p>
-                  </div>
-                  <Switch
-                    id="auto-validate"
-                    checked={preferences.auto_validate}
-                    onCheckedChange={(checked) => 
-                      setPreferences({ ...preferences, auto_validate: checked })
-                    }
-                  />
-                </div>
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="auto-validate" className="text-sm">Auto-Validate</Label>
+                        <p className="text-xs text-muted-foreground">Check words automatically when slots are filled</p>
+                      </div>
+                      <Switch
+                        id="auto-validate"
+                        checked={preferences.auto_validate}
+                        onCheckedChange={(checked) => 
+                          setPreferences({ ...preferences, auto_validate: checked })
+                        }
+                      />
+                    </div>
 
-                <div className="flex items-center justify-between">
-                  <div className="space-y-0.5">
-                    <Label htmlFor="auto-clear" className="text-sm">Auto-Clear on Success</Label>
-                    <p className="text-xs text-muted-foreground">Clear slots after forming a valid word</p>
+                    <div className="flex items-center justify-between">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="auto-clear" className="text-sm">Auto-Clear on Success</Label>
+                        <p className="text-xs text-muted-foreground">Clear slots after forming a valid word</p>
+                      </div>
+                      <Switch
+                        id="auto-clear"
+                        checked={preferences.auto_clear_on_success}
+                        onCheckedChange={(checked) => 
+                          setPreferences({ ...preferences, auto_clear_on_success: checked })
+                        }
+                      />
+                    </div>
                   </div>
-                  <Switch
-                    id="auto-clear"
-                    checked={preferences.auto_clear_on_success}
-                    onCheckedChange={(checked) => 
-                      setPreferences({ ...preferences, auto_clear_on_success: checked })
-                    }
-                  />
                 </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                    </StudySection>
 
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur-sm border-t">
+                </StudyPanel>
+
+        <div className="fixed bottom-0 left-0 right-0 p-4 border-t border-border bg-background">
           <Button
             onClick={onStart}
             className="w-full h-14 text-lg font-medium"
@@ -129,8 +130,8 @@ export function WordBuilderConfig({ onStart, isLoading, isMobile }: WordBuilderC
   // Desktop layout
   return (
     <div className="h-full min-h-screen flex flex-col">
-      <Card className="glass-card flex-1 m-4">
-        <CardContent className="p-8 space-y-8 h-full flex flex-col">
+      <StudyPanel className="flex-1 m-4">
+        <div className="p-8 space-y-8 h-full flex flex-col">
           <div className="space-y-6">
             <div className="flex items-center gap-3 pb-2 border-b border-border/50">
               <Settings className="w-6 h-6" />
@@ -223,8 +224,8 @@ export function WordBuilderConfig({ onStart, isLoading, isMobile }: WordBuilderC
               {isLoading ? "Starting..." : "Start Word Builder Game"}
             </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+                </StudyPanel>
     </div>
   )
 }

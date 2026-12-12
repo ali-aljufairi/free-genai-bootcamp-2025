@@ -32,26 +32,26 @@ export function TranscriptView({ transcriptMessages }: TranscriptViewProps) {
                         >
                             <div
                                 className={`
-                                    max-w-[85%] sm:max-w-[75%] rounded-lg px-4 py-2
+                                    max-w-[85%] sm:max-w-[75%] rounded-xs px-4 py-2
                                     ${message.role === "user"
-                                        ? "bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800"
-                                        : "bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800"
+                                        ? "bg-muted/40 dark:bg-muted/40 border border-border dark:border-border"
+                                        : "bg-muted/40 dark:bg-muted/40 border border-border dark:border-border"
                                     }
                                     ${message.isPartial ? "opacity-70" : ""}
                                 `}
                             >
                                 <div
                                     className={`text-xs font-semibold mb-1 ${message.role === "user"
-                                        ? "text-blue-700 dark:text-blue-300"
-                                        : "text-purple-700 dark:text-purple-300"
+                                        ? "text-primary"
+                                        : "text-muted-foreground"
                                     }`}
                                 >
                                     {message.role === "user" ? "You" : "Assistant"}
                                 </div>
                                 <div
                                     className={`text-sm ${message.role === "user"
-                                        ? "text-blue-900 dark:text-blue-100"
-                                        : "text-purple-900 dark:text-purple-100"
+                                        ? "text-primary"
+                                        : "text-muted-foreground"
                                     }`}
                                 >
                                     {message.text}

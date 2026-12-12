@@ -244,13 +244,13 @@ export function UnifiedFlashcard() {
   if (showResults && results) {
     return (
       <div className="space-y-6">
-        <Card className="glass-card border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+        <Card className="border-0 bg-card shadow-none rounded-xs">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Session Complete!</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="text-center space-y-4">
-              <div className="text-4xl font-bold text-green-500">
+              <div className="text-4xl font-bold text-green-700 dark:text-green-400">
                 {Math.round(results.percentage)}%
               </div>
               <div className="text-lg text-muted-foreground">
@@ -260,11 +260,11 @@ export function UnifiedFlashcard() {
 
             <div className="grid grid-cols-3 gap-4 text-center">
               <div className="space-y-1">
-                <div className="text-2xl font-bold text-green-500">{results.correct_count}</div>
+                <div className="text-2xl font-bold text-green-700 dark:text-green-400">{results.correct_count}</div>
                 <div className="text-sm text-muted-foreground">Correct</div>
               </div>
               <div className="space-y-1">
-                <div className="text-2xl font-bold text-red-500">{results.wrong_count}</div>
+                <div className="text-2xl font-bold text-red-700 dark:text-red-400">{results.wrong_count}</div>
                 <div className="text-sm text-muted-foreground">Wrong</div>
               </div>
               <div className="space-y-1">
@@ -298,15 +298,15 @@ export function UnifiedFlashcard() {
             <span>Card {currentIndex + 1} of {cards.length}</span>
             <span>{Math.round(((currentIndex) / cards.length) * 100)}% Complete</span>
           </div>
-          <div className="w-full bg-muted rounded-full h-2">
+          <div className="h-0.5 w-full bg-muted">
             <div
-              className="bg-primary h-2 rounded-full transition-all duration-300"
+              className="h-full bg-primary transition-[width] duration-300"
               style={{ width: `${((currentIndex) / cards.length) * 100}%` }}
             />
           </div>
         </div>
 
-        <Card className="glass-card border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+        <Card className="border-0 bg-card shadow-none rounded-xs">
           <CardHeader className="text-center">
             <div className="space-y-2">
               <Badge variant="secondary" className="mb-2">
@@ -314,7 +314,7 @@ export function UnifiedFlashcard() {
               </Badge>
               <div className="space-y-4">
                 {/* Question Content */}
-                <div className="p-6 bg-muted/50 rounded-lg">
+                <div className="p-6 bg-muted/50 rounded-xs">
                   <div className="space-y-2">
                     {currentCard.question.kana && (
                       <div className="text-2xl font-bold">{currentCard.question.kana}</div>
@@ -358,11 +358,11 @@ export function UnifiedFlashcard() {
 
                 if (selectedOption !== null) {
                   if (index === currentCard.correct_index) {
-                    buttonClass += " bg-green-100 hover:bg-green-100 border-green-500 text-green-800"
-                    icon = <Check className="w-4 h-4 text-green-500" />
+                    buttonClass += " bg-muted/40 hover:bg-muted/40 border-border text-green-700 dark:text-green-400"
+                    icon = <Check className="w-4 h-4 text-green-700 dark:text-green-400" />
                   } else if (index === selectedOption) {
-                    buttonClass += " bg-red-100 hover:bg-red-100 border-red-500 text-red-800"
-                    icon = <X className="w-4 h-4 text-red-500" />
+                    buttonClass += " bg-muted/40 hover:bg-muted/40 border-border text-red-700 dark:text-red-400"
+                    icon = <X className="w-4 h-4 text-red-700 dark:text-red-400" />
                   }
                 }
 
@@ -400,7 +400,7 @@ export function UnifiedFlashcard() {
 
   return (
     <div className="space-y-6">
-      <Card className="glass-card border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+      <Card className="border-0 bg-card shadow-none rounded-xs">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Brain className="w-5 h-5" />

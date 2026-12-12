@@ -10,6 +10,7 @@ import { WordBuilderSlots } from "./word-builder-slots"
 import { WordBuilderKanjiPoolMobile } from "./mobile/word-builder-kanji-pool-mobile"
 import { WordBuilderSlotsMobile } from "./mobile/word-builder-slots-mobile"
 import { WordBuilderStats } from "./word-builder-stats"
+import { StudyPanel } from "../shared/study-panel"
 import { WordBuilderResults } from "./word-builder-results"
 import { useRefreshKanji, useSubmitWordBuilder } from "@/hooks/api/use-word-builder"
 import { Button } from "@/components/ui/button"
@@ -468,7 +469,7 @@ export function WordBuilderGame({
     }
 
     return (
-        <div className="flex flex-col h-full overflow-hidden">
+        <StudyPanel className="flex h-full min-h-0 flex-col overflow-hidden">
             {/* Stats */}
             <div className="shrink-0">
                 <WordBuilderStats
@@ -479,11 +480,11 @@ export function WordBuilderGame({
             </div>
 
             {/* Main Game Area - Unified Swapy Container */}
-            <div className="flex flex-col flex-1 min-h-0 mt-4 space-y-3">
+            <div className="flex flex-col flex-1 min-h-0">
                 {/* Unified Swapy container that includes both slots and pool */}
-                <div ref={containerRef} className="flex flex-col flex-1 min-h-0 space-y-3">
+                <div ref={containerRef} className="flex flex-col flex-1 min-h-0">
                     {/* Top: Word Builder - Takes 60% of space (larger) */}
-                    <div className="flex-[3] min-h-0 flex flex-col">
+                    <div className="flex-[3] min-h-0 flex flex-col border-b border-border p-4">
                         {isMobile ? (
                             <WordBuilderSlotsMobile slots={currentSlots} onValidate={handleValidate} />
                         ) : (
@@ -492,7 +493,7 @@ export function WordBuilderGame({
                     </div>
 
                     {/* Bottom: Kanji Pool - Takes 40% of space (smaller) */}
-                    <div className="flex-[2] min-h-0 flex flex-col space-y-2">
+                    <div className="flex-[2] min-h-0 flex flex-col space-y-2 p-4">
                         <div className="flex items-center justify-between shrink-0">
                             <h3 className="text-sm font-medium text-muted-foreground">Kanji Pool</h3>
                             <div className="flex items-center gap-2">
@@ -529,6 +530,6 @@ export function WordBuilderGame({
                     </div>
                 </div>
             </div>
-        </div>
+        </StudyPanel>
     )
 }

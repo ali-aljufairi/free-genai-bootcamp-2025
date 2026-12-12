@@ -1,19 +1,34 @@
 "use client";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import { Card } from "@/components/ui/card";
 import type { UnifiedItem } from "@/hooks/api/useVocabularyBrowser";
-import { VocabularyCard } from "./vocabulary-card";
+import { VOCAB_COLUMNS, VOCAB_ROW_BASE, VocabularyRow } from "./vocabulary-row";
 
 interface VocabularyGridProps {
   items: UnifiedItem[];
   isLoading: boolean;
   groups?: Array<{ id: number; name: string }>;
-  onAddToGroup?: (groupId: number, itemId: number, type: 'word' | 'kanji') => void;
-  onAddToFavorites?: (itemId: number, type: 'word' | 'kanji') => void;
+  onAddToGroup?: (groupId: number, itemId: number, type: "word" | "kanji") => void;
+  onAddToFavorites?: (itemId: number, type: "word" | "kanji") => void;
   searchTerm?: string;
   favoriteGroupId?: number | null;
   currentFilterGroupId?: number | null;
+}
+
+function ListHeader() {
+  return (
+    <div
+      className={`hidden border-b border-border px-4 py-2 text-xs font-medium text-muted-foreground md:grid md:items-center md:gap-x-4 ${VOCAB_COLUMNS}`}
+      aria-hidden="true"
+    >
+      <span>Kanji</span>
+      <span>Reading</span>
+      <span>Meaning</span>
+      <span>Part of speech</span>
+      <span>JLPT</span>
+      <span className="text-right">Actions</span>
+    </div>
+  );
 }
 
 export function VocabularyGrid({
@@ -28,51 +43,55 @@ export function VocabularyGrid({
 }: VocabularyGridProps) {
   if (isLoading && items.length === 0) {
     return (
-      <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 w-full">
-        {[1, 2, 3, 4, 5, 6].map((i) => (
-          <Card key={i} className="glass-card">
-            <div className="p-6 space-y-4">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-9 w-full" />
-            </div>
-          </Card>
-        ))}
+      <div>
+        <ListHeader />
+        <ul aria-busy="true" aria-label="Loading vocabulary">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <li key={i} className={`${VOCAB_ROW_BASE} ${VOCAB_COLUMNS} border-b border-border py-3 last:border-b-0`}>
+              <Skeleton className="h-4 w-12" />
+              <Skeleton className="hidden h-4 w-20 md:block" />
+              <Skeleton className="hidden h-4 w-3/4 md:block" />
+              <Skeleton className="hidden h-4 w-14 md:block" />
+              <Skeleton className="hidden h-4 w-8 md:block" />
+              <Skeleton className="col-start-2 h-6 w-20 justify-self-end md:col-start-auto" />
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-8 space-y-4">
-        <div className="text-center space-y-2">
-          <p className="text-lg font-medium">No vocabulary found</p>
-          <p className="text-sm text-muted-foreground">
-            {currentFilterGroupId 
-              ? "This group is empty. Add words or kanji to get started." 
-              : searchTerm 
-              ? "Try adjusting your search terms." 
-              : "Try changing filters to see content."}
-          </p>
-        </div>
+      <div className="flex flex-col items-center gap-1 px-4 py-12 text-center">
+        <p className="text-sm font-medium">No vocabulary found</p>
+        <p className="text-sm text-muted-foreground">
+          {currentFilterGroupId
+            ? "This group is empty. Add words or kanji to get started."
+            : searchTerm
+            ? "Try adjusting your search terms."
+            : "Try changing filters to see content."}
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 w-full">
-      {items.map((item, idx) => (
-        <VocabularyCard
-          key={`${item.kind}-${item.item.id}-${idx}`}
-          item={item}
-          groups={groups}
-          onAddToGroup={onAddToGroup}
-          onAddToFavorites={onAddToFavorites}
-          favoriteGroupId={favoriteGroupId}
-          currentFilterGroupId={currentFilterGroupId}
-        />
-      ))}
+    <div>
+      <ListHeader />
+      <ul>
+        {items.map((item, idx) => (
+          <VocabularyRow
+            key={`${item.kind}-${item.item.id}-${idx}`}
+            item={item}
+            groups={groups}
+            onAddToGroup={onAddToGroup}
+            onAddToFavorites={onAddToFavorites}
+            favoriteGroupId={favoriteGroupId}
+            currentFilterGroupId={currentFilterGroupId}
+          />
+        ))}
+      </ul>
     </div>
   );
 }
-

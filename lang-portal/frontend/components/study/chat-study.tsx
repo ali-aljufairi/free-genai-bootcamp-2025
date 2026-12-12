@@ -196,7 +196,7 @@ export function Chat({ sessionId, onComplete }: ChatProps) {
 
     return (
         <div className="flex flex-col h-[calc(100vh-8rem)]">
-            <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+            <Card className="flex-1 flex flex-col h-full overflow-hidden border-0 bg-card shadow-none rounded-xs">
                 <CardContent className="flex-1 overflow-y-auto p-4 pt-6 pb-0">
                     <ChatMessages messages={messages} isLoading={isLoading} />
                 </CardContent>

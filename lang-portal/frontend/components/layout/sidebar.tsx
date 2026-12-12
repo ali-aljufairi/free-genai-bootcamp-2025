@@ -6,8 +6,9 @@ import { BookOpen, GraduationCap, LayoutDashboard, ChevronLeft, ChevronRight, Us
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useSidebar } from "@/hooks/use-sidebar"
-import Logo from "@/components/ui/Logo"
+import { Wordmark } from "@/components/brand/seal"
 import MobileBottomNav from "./mobile-bottom-nav"
+import ThemeToggle from "./theme-toggle"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 export default function Sidebar() {
@@ -21,37 +22,37 @@ export default function Sidebar() {
     {
       name: "Dashboard",
       path: "/dashboard",
-      icon: <LayoutDashboard className="h-5 w-5" />,
+      icon: <LayoutDashboard className="h-4 w-4" />,
     },
     {
       name: "Vocabulary",
       path: "/vocabulary",
-      icon: <BookOpen className="h-5 w-5" />,
+      icon: <BookOpen className="h-4 w-4" />,
     },
     {
       name: "Study",
       path: "/study",
-      icon: <GraduationCap className="h-5 w-5" />,
+      icon: <GraduationCap className="h-4 w-4" />,
     },
     {
       name: "Grammar",
       path: "/grammar",
-      icon: <FileText className="h-5 w-5" />,
+      icon: <FileText className="h-4 w-4" />,
     },
     {
       name: "SRS Review",
       path: "/srs-review",
-      icon: <RotateCcw className="h-5 w-5" />,
+      icon: <RotateCcw className="h-4 w-4" />,
     },
     {
       name: "Groups",
       path: "/groups",
-      icon: <Users className="h-5 w-5" />,
+      icon: <Users className="h-4 w-4" />,
     },
     {
       name: "Settings",
       path: "/settings",
-      icon: <Settings className="h-5 w-5" />,
+      icon: <Settings className="h-4 w-4" />,
     },
   ]
 
@@ -65,109 +66,122 @@ export default function Sidebar() {
       {!isStudySessionActive && <MobileBottomNav />}
 
       <TooltipProvider>
-        <div className={cn(
-          "hidden md:flex flex-col h-screen border-r dark:bg-slate-900/90 backdrop-blur-sm transition-all duration-300",
-          !isExpanded ? "w-20" : "w-64"
-        )}>
-          <div className={cn(
-            "flex items-center gap-2 p-4 border-b",
-            !isExpanded ? "justify-center" : "justify-between"
-          )}>
+        <aside
+          className={cn(
+            "hidden h-full shrink-0 flex-col border-r border-border bg-background transition-[width] duration-200 md:flex",
+            !isExpanded ? "w-[var(--sidebar-width-collapsed)]" : "w-[var(--sidebar-width)]"
+          )}
+        >
+          {/* Fixed header row: same height as the mobile top bar */}
+          <div
+            className={cn(
+              "flex h-[var(--header-height)] shrink-0 items-center gap-2 border-b border-border px-3",
+              !isExpanded ? "justify-center" : "justify-between"
+            )}
+          >
             <Link
               href="/"
               aria-label="Go to home"
-              className="flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
+              className="flex min-w-0 items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
-              <Logo width={20} height={20} />
-              {isExpanded && (
-                <>
-                  <span className="font-bold text-lg">Sorami</span>
-                  <span className="text-xs text-muted-foreground">空見</span>
-                </>
-              )}
+              <Wordmark compact={!isExpanded} />
             </Link>
             {isExpanded && (
               <Button
                 variant="ghost"
-                size="sm"
-                className="p-0 h-8 w-8"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground"
                 onClick={toggleSidebar}
+                aria-label="Collapse sidebar"
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
             )}
           </div>
-          <div className="flex-1 py-4 overflow-y-auto">
-            <ul className="space-y-1 px-2">
-              {routes.map((route) => (
-                <li key={route.path}>
-                  {!isExpanded ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Link
-                          href={route.path}
-                          className={cn(
-                            "flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors justify-center",
-                            pathname === route.path
-                              ? "dark:bg-blue-900/30 dark:text-blue-50"
-                              : "dark:hover:bg-blue-900/20"
-                          )}
-                        >
-                          {route.icon}
-                        </Link>
-                      </TooltipTrigger>
-                      <TooltipContent side="right" className="z-[9999]">
-                        <p>{route.name}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Link
-                      href={route.path}
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
-                        pathname === route.path
-                          ? "dark:bg-blue-900/30 dark:text-blue-50"
-                          : "dark:hover:bg-blue-900/20"
-                      )}
-                    >
-                      {route.icon}
-                      {route.name}
-                    </Link>
-                  )}
-                </li>
-              ))}
+
+          <nav className="min-h-0 flex-1 overflow-y-auto py-3" aria-label="Main">
+            <ul className="space-y-0.5 px-2">
+              {routes.map((route) => {
+                const isActive = pathname === route.path
+                const itemClass = cn(
+                  "relative flex items-center gap-3 rounded-sm px-3 py-2 text-sm transition-colors",
+                  !isExpanded && "justify-center px-0",
+                  isActive
+                    ? "font-semibold text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:bg-primary"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                )
+
+                return (
+                  <li key={route.path}>
+                    {!isExpanded ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Link
+                            href={route.path}
+                            aria-label={route.name}
+                            aria-current={isActive ? "page" : undefined}
+                            className={itemClass}
+                          >
+                            {route.icon}
+                          </Link>
+                        </TooltipTrigger>
+                        <TooltipContent side="right" className="z-[9999]">
+                          <p>{route.name}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <Link
+                        href={route.path}
+                        aria-current={isActive ? "page" : undefined}
+                        className={itemClass}
+                      >
+                        {route.icon}
+                        {route.name}
+                      </Link>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
-          </div>
-          <div className={cn(
-            "p-4 border-t flex items-center",
-            !isExpanded ? "justify-center" : "justify-start"
-          )}>
-            {!isExpanded && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="p-0 h-8 w-8"
-                    onClick={toggleSidebar}
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="right" className="z-[9999]">
-                  <p>Expand sidebar</p>
-                </TooltipContent>
-              </Tooltip>
+          </nav>
+
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-2 border-t border-border p-3",
+              !isExpanded ? "flex-col justify-center" : "justify-start"
             )}
-            {isExpanded && (
-              <Link href="/" className="text-sm text-muted-foreground hover:text-blue-600 dark:hover:text-blue-400">
-                Back to Home
-              </Link>
+          >
+            {!isExpanded ? (
+              <>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                      onClick={toggleSidebar}
+                      aria-label="Expand sidebar"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" className="z-[9999]">
+                    <p>Expand sidebar</p>
+                  </TooltipContent>
+                </Tooltip>
+                <ThemeToggle />
+              </>
+            ) : (
+              <>
+                <Link href="/" className="mr-auto text-sm text-muted-foreground hover:text-foreground">
+                  Back to Home
+                </Link>
+                <ThemeToggle />
+              </>
             )}
           </div>
-        </div>
+        </aside>
       </TooltipProvider>
     </>
   )
 }
-

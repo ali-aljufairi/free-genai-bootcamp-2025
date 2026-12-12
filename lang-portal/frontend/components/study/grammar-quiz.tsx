@@ -18,13 +18,11 @@ import { useUserSettingsStore } from "@/stores/user-settings-store"
 import { useStudySessionRestartGuard } from "@/hooks/use-study-session-restart-guard"
 import { GrammarQuizConfig as GrammarQuizConfigComponent } from "./configs/grammar-quiz-config"
 import { GrammarQuizResults, type GrammarQuizReviewItem } from "./grammar-quiz-results"
-import { MobileGrammarQuiz } from "./mobile/mobile-grammar-quiz"
 import { FlashcardSkeleton } from "./shared/flashcard-skeleton"
 import { ConfigSkeleton } from "./configs/config-skeleton"
-import { FlashcardQuestionCard } from "./shared/flashcard-question-card"
+import { FlashcardSession as FlashcardSessionComponent } from "./shared/flashcard-session"
 import { SessionRestartDialog } from "./shared/session-restart-dialog"
 import { Button } from "@/components/ui/button"
-import { Settings, Clock } from "lucide-react"
 
 export function GrammarQuiz() {
     const isMobile = useIsMobile()
@@ -402,9 +400,9 @@ export function GrammarQuiz() {
         return (
             <div className="flex flex-col items-center gap-4 w-full">
                 {question.question_type === 'passage_grammar' && question.passage && (
-                    <div className={`w-full ${isMobile ? 'max-w-full max-h-[250px]' : 'max-w-4xl max-h-[400px]'} mb-4 p-4 bg-muted/30 rounded-lg border border-muted overflow-y-auto`}>
+                    <div className={`w-full ${isMobile ? 'max-h-[260px]' : 'max-h-[360px]'} overflow-y-auto border-y border-border py-4 text-left`}>
                         <div
-                            className="text-sm leading-relaxed font-japanese"
+                            lang="ja" className="mx-auto max-w-[40em] text-base leading-[1.9] tracking-wide md:text-lg"
                             dangerouslySetInnerHTML={{ __html: question.passage }}
                         />
                     </div>
@@ -435,7 +433,7 @@ export function GrammarQuiz() {
                 onStudyAgain={startSession}
                 onNewConfiguration={resetSession}
                 isLoading={startSessionMutation.isPending || isSubmitting}
-                isMobile={isMobile}
+                isMobile={Boolean(isMobile)}
                 isSubmitting={isSubmitting}
             />
         )
@@ -467,7 +465,7 @@ export function GrammarQuiz() {
                     onTimerChange={setTimerDuration}
                     onStart={handleConfigStart}
                     isLoading={startSessionMutation.isPending}
-                    isMobile={isMobile}
+                    isMobile={Boolean(isMobile)}
                 />
 
                 <SessionRestartDialog
@@ -539,25 +537,6 @@ export function GrammarQuiz() {
         )
     }
 
-    // Use separate mobile component for better maintainability
-    if (isMobile) {
-        return (
-            <MobileGrammarQuiz
-                question={currentQuestion}
-                currentIndex={currentIndex}
-                totalQuestions={questions.length}
-                selectedOption={selectedOption}
-                score={score}
-                timeRemaining={timeRemaining}
-                timerDuration={timerDuration}
-                onOptionSelect={handleOptionSelect}
-                onShowSettings={() => setShowConfig(true)}
-                renderQuestion={renderGrammarQuestion}
-                renderOption={renderGrammarOption}
-            />
-        )
-    }
-
     const flashcardFormats = questions.map(q => {
         const answers = q.answers && Array.isArray(q.answers) && q.answers.length > 0
             ? q.answers
@@ -577,54 +556,27 @@ export function GrammarQuiz() {
     })
 
     return (
-        <div className="space-y-6">
-            <div className="space-y-3">
-                <div className="flex justify-between text-lg text-muted-foreground items-center">
-                    <span>Question {currentIndex + 1} of {questions.length}</span>
-                    <div className="flex items-center gap-4">
-                        {timerDuration && timeRemaining !== undefined && (
-                            <div className="flex items-center gap-1">
-                                <Clock className="h-4 w-4 text-muted-foreground" />
-                                <span className="text-sm">{timeRemaining}s</span>
-                            </div>
-                        )}
-                        <span>Score: {score}/{questions.length}</span>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setShowConfig(true)}
-                            className="h-8 px-3 gap-2"
-                        >
-                            <Settings className="h-4 w-4" />
-                            Settings
-                        </Button>
-                    </div>
-                </div>
-                <div className="w-full bg-muted rounded-full h-3">
-                    <div
-                        className="bg-primary h-3 rounded-full transition-all duration-300"
-                        style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
-                    />
-                </div>
-            </div>
-
-            {flashcardFormats[currentIndex] && (
-                <FlashcardQuestionCard
-                    card={flashcardFormats[currentIndex]}
-                    selectedOption={selectedOption}
-                    isCorrect={isCorrect}
-                    renderQuestion={(card) => {
-                        const q = questions.find(q => q.id === card.id) || currentQuestion
-                        return renderGrammarQuestion(q)
-                    }}
-                    renderOption={(option) => {
-                        const optionText = typeof option === 'string' ? option : (option as any).answer || ''
-                        return renderGrammarOption(optionText)
-                    }}
-                    onOptionSelect={handleOptionSelect}
-                    isMobile={false}
-                />
-            )}
-        </div>
+        <FlashcardSessionComponent
+            cards={flashcardFormats}
+            currentIndex={currentIndex}
+            selectedOption={selectedOption}
+            isCorrect={isCorrect}
+            score={score}
+            timeRemaining={timeRemaining}
+            timerDuration={timerDuration}
+            onOptionSelect={handleOptionSelect}
+            onExit={() => setShowConfig(true)}
+            onShowSettings={() => setShowConfig(true)}
+            progressLabel="Question"
+            renderQuestion={(card) => {
+                const q = questions.find(q => q.id === card.id) || currentQuestion
+                return renderGrammarQuestion(q)
+            }}
+            renderOption={(option) => {
+                const optionText = typeof option === 'string' ? option : (option as any).answer || ''
+                return renderGrammarOption(optionText)
+            }}
+            isMobile={Boolean(isMobile)}
+        />
     )
 }

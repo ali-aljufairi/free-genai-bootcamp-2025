@@ -10,14 +10,17 @@ interface ChatMessageProps {
 
 // Helper function to extract text content from a message
 function getMessageContent(message: UIMessage): string {
+    // `content` is not part of the UIMessage type in the current AI SDK, but older payloads may carry it
+    const legacy = message as UIMessage & { content?: unknown };
+
     // If content is a string, return it directly
-    if (typeof message.content === 'string') {
-        return message.content;
+    if (typeof legacy.content === 'string') {
+        return legacy.content;
     }
 
     // If content is an array of parts, extract text from text parts
-    if (Array.isArray(message.content)) {
-        return message.content
+    if (Array.isArray(legacy.content)) {
+        return legacy.content
             .filter((part: any) => part.type === 'text')
             .map((part: any) => part.text)
             .join('');
@@ -34,6 +37,10 @@ function getMessageContent(message: UIMessage): string {
     return '';
 }
 
+/**
+ * Transcript view: each message is a ruled row with a small role label,
+ * no bubbles or tinted fills.
+ */
 export function ChatMessages({ messages, isLoading }: ChatMessageProps) {
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -45,11 +52,11 @@ export function ChatMessages({ messages, isLoading }: ChatMessageProps) {
     }, [messages, isLoading]);
 
     return (
-        <div className="space-y-4 py-4">
+        <div className="divide-y divide-border">
             {messages.length === 0 && (
-                <div className="text-center py-8">
-                    <p className="text-muted-foreground">
-                        Start chatting to practice your language skills. The AI will respond in the language you're learning.
+                <div className="px-5 py-8 text-center sm:px-6">
+                    <p className="text-sm text-muted-foreground">
+                        Start chatting to practice your language skills. The AI will respond in the language you&apos;re learning.
                     </p>
                 </div>
             )}
@@ -58,36 +65,21 @@ export function ChatMessages({ messages, isLoading }: ChatMessageProps) {
                 const content = getMessageContent(message);
 
                 return (
-                    <div
-                        key={message.id}
-                        className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
-                    >
-                        <div
-                            className={`
-                  max-w-[80%] rounded-lg px-4 py-2
-                  ${message.role === "user"
-                                    ? "bg-primary/10 text-foreground"
-                                    : "bg-muted text-foreground"
-                                }
-                `}
-                        >
-                            <div className="text-xs text-muted-foreground mb-1">
-                                {message.role === "user" ? "You" : "Language Tutor"}
-                            </div>
-                            <div className="text-sm">
-                                <Markdown>{content}</Markdown>
-                            </div>
+                    <div key={message.id} className="px-5 py-4 sm:px-6">
+                        <div className="mb-1 text-xs text-muted-foreground">
+                            {message.role === "user" ? "You" : "Language Tutor"}
+                        </div>
+                        <div className="text-sm">
+                            <Markdown>{content}</Markdown>
                         </div>
                     </div>
                 );
             })}
 
             {isLoading && (
-                <div className="flex justify-start">
-                    <div className="max-w-[80%] rounded-lg px-4 py-2 bg-muted">
-                        <Skeleton className="h-4 w-[200px] mb-2" />
-                        <Skeleton className="h-4 w-[150px]" />
-                    </div>
+                <div className="px-5 py-4 sm:px-6">
+                    <Skeleton className="mb-2 h-4 w-[200px]" />
+                    <Skeleton className="h-4 w-[150px]" />
                 </div>
             )}
 

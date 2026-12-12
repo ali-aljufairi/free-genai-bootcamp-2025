@@ -52,18 +52,17 @@ export default function StudySessionPage({
     return (
         <SubscriptionGate feature={featureName}>
             <div className="space-y-5">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 border-b pb-3">
                     <Button
                         variant="ghost"
-                        size="sm"
+                        size="icon"
                         onClick={handleBack}
-                        className="h-9 w-9 p-0"
+                        aria-label="Back to study"
+                        className="h-8 w-8"
                     >
-                        <ArrowLeft className="h-5 w-5" />
+                        <ArrowLeft className="h-4 w-4" />
                     </Button>
-                    <div className="flex flex-col gap-3 flex-1">
-                        <h1 className="text-3xl font-bold tracking-tight">Study Session</h1>
-                    </div>
+                    <h1 className="flex-1 text-lg font-semibold tracking-tight">Study Session</h1>
                 </div>
 
                 {type === "flashcards" && (

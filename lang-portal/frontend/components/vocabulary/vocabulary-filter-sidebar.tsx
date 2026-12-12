@@ -6,10 +6,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Filter, X } from "lucide-react";
+import { Filter } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ContentType } from "@/hooks/api/useVocabularyBrowser";
-import { Badge } from "@/components/ui/badge";
 import { GroupMultiSelect } from "@/components/ui/group-multi-select";
 
 interface VocabularyFilterSidebarProps {
@@ -38,6 +37,17 @@ interface VocabularyFilterSidebarProps {
     onSetSelectedGroups?: (ids: number[]) => void;
 }
 
+/** Outline-only option: selected is shown by a stronger border and text, never a fill. */
+const optionClass = (active: boolean) =>
+    cn(
+        "h-7 rounded-sm text-xs font-normal",
+        active ? "border-foreground text-foreground font-medium" : "text-muted-foreground"
+    );
+
+const sectionTitle = "text-xs font-medium text-muted-foreground";
+
+const checkboxRow = "flex cursor-pointer items-center gap-2 py-1 text-xs";
+
 const FilterContent = ({
     contentType,
     hasKanji,
@@ -47,9 +57,7 @@ const FilterContent = ({
     onyomi,
     kunyomi,
     sortBy,
-    group,
     groups = [],
-    onContentTypeChange,
     onHasKanjiChange,
     onTogglePartOfSpeech,
     onSetPartOfSpeech,
@@ -58,11 +66,10 @@ const FilterContent = ({
     onOnyomiChange,
     onKunyomiChange,
     onSortByChange,
-    onGroupChange,
     selectedGroups = [],
     onToggleGroup,
     onSetSelectedGroups,
-}: VocabularyFilterSidebarProps) => {
+}: Omit<VocabularyFilterSidebarProps, 'onContentTypeChange' | 'group' | 'onGroupChange'>) => {
     const jlptLevels = [1, 2, 3, 4, 5];
 
     const partsOfSpeech = [
@@ -78,49 +85,8 @@ const FilterContent = ({
 
     return (
         <div className="space-y-4">
-            {/* Content Type - Buttons */}
-            <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Content</h3>
-                <div className="grid grid-cols-3 gap-1.5">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onContentTypeChange('words')}
-                        className={cn(
-                            "h-7 text-xs",
-                            contentType === 'words' && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
-                        Words
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onContentTypeChange('kanji')}
-                        className={cn(
-                            "h-7 text-xs",
-                            contentType === 'kanji' && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
-                        Kanji
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onContentTypeChange('both')}
-                        className={cn(
-                            "h-7 text-xs",
-                            contentType === 'both' && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
-                        Both
-                    </Button>
-                </div>
-            </div>
-
-            {/* Sort By */}
-            <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Sort By</h3>
+            <div className="space-y-1.5">
+                <h3 className={sectionTitle}>Sort by</h3>
                 <Select value={sortBy} onValueChange={(v) => onSortByChange(v as 'frequency' | 'default')}>
                     <SelectTrigger className="h-7 text-xs">
                         <SelectValue />
@@ -132,10 +98,9 @@ const FilterContent = ({
                 </Select>
             </div>
 
-            {/* Group Filter */}
             {groups.length > 0 && (
-                <div className="space-y-2">
-                    <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Groups</h3>
+                <div className="space-y-1.5">
+                    <h3 className={sectionTitle}>Groups</h3>
                     <GroupMultiSelect
                         groups={groups}
                         selectedGroups={selectedGroups || []}
@@ -144,18 +109,15 @@ const FilterContent = ({
                             if (onSetSelectedGroups) {
                                 onSetSelectedGroups(ids);
                             } else {
-                                // Fallback: toggle groups that changed
                                 const currentIds = new Set(selectedGroups || []);
                                 const newIds = new Set(ids);
-                                
-                                // Remove groups that are no longer selected
+
                                 currentIds.forEach(id => {
                                     if (!newIds.has(id)) {
                                         onToggleGroup(id);
                                     }
                                 });
-                                
-                                // Add groups that are newly selected
+
                                 newIds.forEach(id => {
                                     if (!currentIds.has(id)) {
                                         onToggleGroup(id);
@@ -170,19 +132,10 @@ const FilterContent = ({
                 </div>
             )}
 
-            {/* JLPT Level - Buttons */}
-            <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">JLPT</h3>
-                <div className="grid grid-cols-6 gap-1.5">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onJlptChange(undefined)}
-                        className={cn(
-                            "h-7 text-xs",
-                            jlpt === undefined && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
+            <div className="space-y-1.5">
+                <h3 className={sectionTitle}>JLPT level</h3>
+                <div className="grid grid-cols-6 gap-1">
+                    <Button variant="outline" size="sm" onClick={() => onJlptChange(undefined)} className={optionClass(jlpt === undefined)}>
                         All
                     </Button>
                     {jlptLevels.map((level) => (
@@ -191,10 +144,7 @@ const FilterContent = ({
                             variant="outline"
                             size="sm"
                             onClick={() => onJlptChange(level)}
-                            className={cn(
-                                "h-7 text-xs",
-                                jlpt === level && "bg-accent text-accent-foreground border-2 border-primary/50"
-                            )}
+                            className={optionClass(jlpt === level)}
                         >
                             N{level}
                         </Button>
@@ -202,91 +152,59 @@ const FilterContent = ({
                 </div>
             </div>
 
-            {/* Word-Specific Filters */}
             {contentType !== 'kanji' && (
                 <>
-                    {/* Has Kanji Checkbox */}
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Options</h3>
-                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-accent cursor-pointer transition-colors">
+                    <div className="space-y-1.5">
+                        <h3 className={sectionTitle}>Options</h3>
+                        <label className={checkboxRow}>
                             <Checkbox
                                 checked={hasKanji === true}
                                 onCheckedChange={(v) => onHasKanjiChange(v ? true : undefined)}
                                 className="h-4 w-4"
                             />
-                            <span className="text-xs">Has Kanji</span>
+                            <span>Has kanji</span>
                         </label>
                     </div>
 
-                    {/* Part of Speech - Multiple Selection Buttons */}
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Part of Speech</h3>
-                        <div className="grid grid-cols-4 gap-1.5">
+                    <div className="space-y-1.5">
+                        <h3 className={sectionTitle}>Part of speech</h3>
+                        <div className="grid grid-cols-4 gap-1">
                             <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => onSetPartOfSpeech([])}
-                                className={cn(
-                                    "h-7 text-xs col-span-4",
-                                    partOfSpeech.length === 0 && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
+                                className={cn(optionClass(partOfSpeech.length === 0), "col-span-4")}
                             >
-                                All Types
+                                All types
                             </Button>
-                            {partsOfSpeech.map((pos) => {
-                                const isSelected = partOfSpeech.includes(pos.value);
-                                return (
-                                    <Button
-                                        key={pos.value}
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => onTogglePartOfSpeech(pos.value)}
-                                        className={cn(
-                                            "h-7 text-xs",
-                                            isSelected && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                        )}
-                                    >
-                                        {pos.label}
-                                    </Button>
-                                );
-                            })}
+                            {partsOfSpeech.map((pos) => (
+                                <Button
+                                    key={pos.value}
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => onTogglePartOfSpeech(pos.value)}
+                                    className={optionClass(partOfSpeech.includes(pos.value))}
+                                >
+                                    {pos.label}
+                                </Button>
+                            ))}
                         </div>
                     </div>
 
-                    {/* Study Progress */}
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Study Progress</h3>
-                        <div className="grid grid-cols-3 gap-1.5">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onCorrectCountMinChange(undefined)}
-                                className={cn(
-                                    "h-7 text-xs",
-                                    correctCountMin === undefined && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
-                            >
+                    <div className="space-y-1.5">
+                        <h3 className={sectionTitle}>Study progress</h3>
+                        <div className="grid grid-cols-3 gap-1">
+                            <Button variant="outline" size="sm" onClick={() => onCorrectCountMinChange(undefined)} className={optionClass(correctCountMin === undefined)}>
                                 All
                             </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onCorrectCountMinChange(0)}
-                                className={cn(
-                                    "h-7 text-xs",
-                                    correctCountMin === 0 && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
-                            >
-                                Not Studied
+                            <Button variant="outline" size="sm" onClick={() => onCorrectCountMinChange(0)} className={optionClass(correctCountMin === 0)}>
+                                Not studied
                             </Button>
                             <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => onCorrectCountMinChange(1)}
-                                className={cn(
-                                    "h-7 text-xs",
-                                    correctCountMin !== undefined && correctCountMin >= 1 && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
+                                className={optionClass(correctCountMin !== undefined && correctCountMin >= 1)}
                             >
                                 Studied
                             </Button>
@@ -295,26 +213,25 @@ const FilterContent = ({
                 </>
             )}
 
-            {/* Kanji-Specific Filters */}
             {contentType !== 'words' && (
-                <div className="space-y-2">
-                    <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Reading Type</h3>
-                    <div className="space-y-1.5">
-                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-accent cursor-pointer transition-colors">
+                <div className="space-y-1.5">
+                    <h3 className={sectionTitle}>Reading</h3>
+                    <div>
+                        <label className={checkboxRow}>
                             <Checkbox
                                 checked={onyomi === true}
                                 onCheckedChange={(v) => onOnyomiChange(v ? true : undefined)}
                                 className="h-4 w-4"
                             />
-                            <span className="text-xs">Onyomi</span>
+                            <span>Onyomi</span>
                         </label>
-                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-accent cursor-pointer transition-colors">
+                        <label className={checkboxRow}>
                             <Checkbox
                                 checked={kunyomi === true}
                                 onCheckedChange={(v) => onKunyomiChange(v ? true : undefined)}
                                 className="h-4 w-4"
                             />
-                            <span className="text-xs">Kunyomi</span>
+                            <span>Kunyomi</span>
                         </label>
                     </div>
                 </div>
@@ -332,12 +249,10 @@ export function VocabularyFilterSidebar({
     onyomi,
     kunyomi,
     sortBy,
-    group,
     groups,
     selectedGroups,
     onToggleGroup,
     onSetSelectedGroups,
-    onContentTypeChange,
     onHasKanjiChange,
     onTogglePartOfSpeech,
     onSetPartOfSpeech,
@@ -346,95 +261,63 @@ export function VocabularyFilterSidebar({
     onOnyomiChange,
     onKunyomiChange,
     onSortByChange,
-    onGroupChange,
 }: VocabularyFilterSidebarProps) {
     const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [isDesktopOpen, setIsDesktopOpen] = useState(false);
 
+    const content = (
+        <FilterContent
+            contentType={contentType}
+            hasKanji={hasKanji}
+            partOfSpeech={partOfSpeech}
+            jlpt={jlpt}
+            correctCountMin={correctCountMin}
+            onyomi={onyomi}
+            kunyomi={kunyomi}
+            sortBy={sortBy}
+            groups={groups}
+            selectedGroups={selectedGroups}
+            onToggleGroup={onToggleGroup}
+            onSetSelectedGroups={onSetSelectedGroups}
+            onHasKanjiChange={onHasKanjiChange}
+            onTogglePartOfSpeech={onTogglePartOfSpeech}
+            onSetPartOfSpeech={onSetPartOfSpeech}
+            onJlptChange={onJlptChange}
+            onCorrectCountMinChange={onCorrectCountMinChange}
+            onOnyomiChange={onOnyomiChange}
+            onKunyomiChange={onKunyomiChange}
+            onSortByChange={onSortByChange}
+        />
+    );
+
     return (
         <>
-            {/* Mobile: Use Sheet */}
+            {/* Mobile: docked-style sheet from the left; never a blocking dialog */}
             <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
                 <SheetTrigger asChild>
-                    <Button variant="outline" size="sm" className="md:hidden">
-                        <Filter className="h-4 w-4 mr-2" />
+                    <Button variant="outline" size="icon" className="h-9 w-9 md:hidden" aria-label="Filters">
+                        <Filter className="h-4 w-4" />
                     </Button>
                 </SheetTrigger>
-                <SheetContent side="left" className="w-80">
+                <SheetContent side="left" className="w-80 overflow-y-auto">
                     <SheetHeader>
                         <SheetTitle>Filters</SheetTitle>
                     </SheetHeader>
-                    <div className="mt-6">
-                        <FilterContent
-                            contentType={contentType}
-                            hasKanji={hasKanji}
-                            partOfSpeech={partOfSpeech}
-                            jlpt={jlpt}
-                            correctCountMin={correctCountMin}
-                            onyomi={onyomi}
-                            kunyomi={kunyomi}
-                            sortBy={sortBy}
-                            group={group}
-                            groups={groups}
-                            selectedGroups={selectedGroups}
-                            onToggleGroup={onToggleGroup}
-                            onSetSelectedGroups={onSetSelectedGroups}
-                            onContentTypeChange={onContentTypeChange}
-                            onHasKanjiChange={onHasKanjiChange}
-                            onTogglePartOfSpeech={onTogglePartOfSpeech}
-                            onSetPartOfSpeech={onSetPartOfSpeech}
-                            onJlptChange={onJlptChange}
-                            onCorrectCountMinChange={onCorrectCountMinChange}
-                            onOnyomiChange={onOnyomiChange}
-                            onKunyomiChange={onKunyomiChange}
-                            onSortByChange={onSortByChange}
-                            onGroupChange={onGroupChange}
-                        />
-                    </div>
+                    <div className="mt-6">{content}</div>
                 </SheetContent>
             </Sheet>
 
-            {/* Desktop: Popover dropdown */}
+            {/* Desktop: popover anchored to the toolbar */}
             <Popover open={isDesktopOpen} onOpenChange={setIsDesktopOpen}>
                 <PopoverTrigger asChild>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="hidden md:flex"
-                    >
-                        <Filter className="h-4 w-4 mr-2 text-blue-600 dark:text-blue-400" />
+                    <Button variant="outline" size="sm" className="hidden h-9 md:flex">
+                        <Filter className="mr-2 h-4 w-4" />
                         Filters
                     </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-80 max-h-[80vh] overflow-y-auto" align="start">
-                    <div className="space-y-4">
-                        <h2 className="text-sm font-semibold mb-2">Filters</h2>
-                        <FilterContent
-                            contentType={contentType}
-                            hasKanji={hasKanji}
-                            partOfSpeech={partOfSpeech}
-                            jlpt={jlpt}
-                            correctCountMin={correctCountMin}
-                            onyomi={onyomi}
-                            kunyomi={kunyomi}
-                            sortBy={sortBy}
-                            group={group}
-                            groups={groups}
-                            selectedGroups={selectedGroups}
-                            onToggleGroup={onToggleGroup}
-                            onSetSelectedGroups={onSetSelectedGroups}
-                            onContentTypeChange={onContentTypeChange}
-                            onHasKanjiChange={onHasKanjiChange}
-                            onTogglePartOfSpeech={onTogglePartOfSpeech}
-                            onSetPartOfSpeech={onSetPartOfSpeech}
-                            onJlptChange={onJlptChange}
-                            onCorrectCountMinChange={onCorrectCountMinChange}
-                            onOnyomiChange={onOnyomiChange}
-                            onKunyomiChange={onKunyomiChange}
-                            onSortByChange={onSortByChange}
-                            onGroupChange={onGroupChange}
-                        />
-                    </div>
+                <PopoverContent className="max-h-[70vh] w-80 overflow-y-auto p-4" align="start">
+                    <h2 className="mb-3 text-sm font-medium">Filters</h2>
+                    {content}
                 </PopoverContent>
             </Popover>
         </>

@@ -1,9 +1,9 @@
 "use client"
 import { useActivityDates } from "@/hooks/api/useDashboard"
 import { useMemo } from "react"
+import { cn } from "@/lib/utils"
 
 export function StreakCalendar() {
-  const isDark = true
   const { data, isLoading, error } = useActivityDates()
 
   // Convert activity dates to a map for quick lookup
@@ -55,28 +55,24 @@ export function StreakCalendar() {
   const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
   return (
-    <div className="w-full px-1">
-      <div className="flex justify-between items-center mb-2">
-        <h3 className="text-sm font-medium">Activity Calendar</h3>
-      </div>
-
+    <div className="w-full">
       {error && (
-        <p className="text-xs text-muted-foreground mb-2">
-          Calendar data is temporarily unavailable. Showing no-activity state.
+        <p className="mb-3 text-xs text-muted-foreground">
+          Calendar data is temporarily unavailable.
         </p>
       )}
 
-      <div className="grid grid-cols-7 gap-1 mb-1.5">
+      <div className="mb-1.5 grid grid-cols-7 gap-1">
         {dayNames.map((day) => (
-          <div key={day} className="text-xs text-center text-muted-foreground font-medium py-0.5">
+          <div key={day} className="py-0.5 text-center text-xs text-muted-foreground">
             {day}
           </div>
         ))}
       </div>
 
       {isLoading ? (
-        <div className="h-[140px] flex items-center justify-center">
-          <p className="text-sm text-muted-foreground">Loading calendar data...</p>
+        <div className="flex h-[140px] items-center justify-center">
+          <p className="text-sm text-muted-foreground">Loading calendar data…</p>
         </div>
       ) : (
         <div className="space-y-1">
@@ -87,18 +83,12 @@ export function StreakCalendar() {
                 return (
                   <div
                     key={dayIndex}
-                    className={`
-                      aspect-square rounded-sm flex items-center justify-center text-xs
-                      transition-all duration-200
-                      ${isToday ? "ring-2 ring-blue-500 dark:ring-blue-400" : ""}
-                      ${day.hasActivity
-                        ? isDark
-                          ? "bg-linear-to-br from-blue-500/90 to-blue-600/90 text-white shadow-sm border border-white/40"
-                          : "bg-linear-to-br from-blue-400/90 to-blue-500/90 text-white shadow-sm border border-white/60"
-                        : "bg-blue-100/40 dark:bg-blue-900/20 text-muted-foreground hover:bg-blue-100/60 dark:hover:bg-blue-900/30"
-                      }
-                    `}
-                    title={`${day.date.toLocaleDateString()}${day.hasActivity ? ' - Activity completed' : ''}`}
+                    className={cn(
+                      "flex aspect-square items-center justify-center rounded-sm text-xs tabular-nums",
+                      day.hasActivity ? "bg-primary/25 text-foreground" : "bg-muted text-muted-foreground",
+                      isToday && "ring-1 ring-primary"
+                    )}
+                    title={`${day.date.toLocaleDateString()}${day.hasActivity ? " - Activity completed" : ""}`}
                   >
                     {day.date.getDate()}
                   </div>

@@ -80,7 +80,7 @@ export function QuizStudy({ sessionId, onComplete }: QuizStudyProps) {
   if (showConfig) {
     return (
       <div className="flex flex-col h-[calc(100vh-8rem)]">
-        <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+        <Card className="flex-1 flex flex-col h-full overflow-hidden border-0 bg-card shadow-none rounded-xs">
           <CardContent className="flex-1 p-8">
             <div className="flex flex-col items-center justify-center h-full space-y-8">
               {questions.length > 0 ? (
@@ -135,7 +135,7 @@ export function QuizStudy({ sessionId, onComplete }: QuizStudyProps) {
                 </div>
 
                 <Button
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-lg py-6 mt-8"
+                  className="w-full bg-primary hover:bg-primary/90 text-lg py-6 mt-8"
                   onClick={handleStartQuiz}
                   disabled={isPending}
                 >
@@ -159,7 +159,7 @@ export function QuizStudy({ sessionId, onComplete }: QuizStudyProps) {
   if (questions.length === 0 || isPending) {
     return (
       <div className="flex flex-col h-[calc(100vh-8rem)] items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
         <p className="mt-4 text-lg">Loading questions...</p>
       </div>
     )
@@ -169,7 +169,7 @@ export function QuizStudy({ sessionId, onComplete }: QuizStudyProps) {
 
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)]">
-      <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
+      <Card className="flex-1 flex flex-col h-full overflow-hidden border-0 bg-card shadow-none rounded-xs">
         <CardHeader className="border-b">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 px-4">
             <p className="text-sm sm:text-lg text-muted-foreground">
@@ -191,13 +191,13 @@ export function QuizStudy({ sessionId, onComplete }: QuizStudyProps) {
                 {currentQuestion.choices.map((choice, idx) => (
                   <Button
                     key={idx}
-                    className={`p-4 sm:p-6 h-auto text-base sm:text-lg text-left justify-start transition-all duration-200 ${selectedOption !== null
+                    className={`relative rounded-none p-4 sm:p-6 h-auto text-base sm:text-lg text-left justify-start whitespace-normal transition-colors duration-200 before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:content-[''] ${selectedOption !== null
                         ? choice.is_correct
-                          ? "bg-green-500 hover:bg-green-600 text-white"
+                          ? "text-green-700 dark:text-green-400 font-medium before:bg-green-600 dark:before:bg-green-400"
                           : selectedOption === choice.text
-                            ? "bg-red-400 hover:bg-red-400 text-white"
-                            : "opacity-70"
-                        : "hover:scale-102 hover:shadow-md"
+                            ? "text-red-700 dark:text-red-400 font-medium before:bg-red-600 dark:before:bg-red-400"
+                            : "text-muted-foreground opacity-50"
+                        : ""
                       }`}
                     variant="outline"
                     onClick={() => handleOptionSelect(choice.text, choice.is_correct)}
@@ -209,14 +209,14 @@ export function QuizStudy({ sessionId, onComplete }: QuizStudyProps) {
               </div>
 
               {showExplanation && (
-                <div className="mt-4 sm:mt-8 p-4 sm:p-6 bg-muted/50 rounded-lg">
+                <div className="mt-4 border-t border-border pt-4 sm:mt-8 sm:pt-6">
                   <h3 className="font-bold text-base sm:text-lg mb-2">Explanation:</h3>
                   <p className="text-sm sm:text-base">{currentQuestion.explanation}</p>
 
                   <div className="mt-4 sm:mt-6 flex justify-end">
                     <Button
                       onClick={handleNext}
-                      className="bg-blue-600 hover:bg-blue-700 px-4 sm:px-8 py-2 w-full sm:w-auto"
+                      className="bg-primary hover:bg-primary/90 px-4 sm:px-8 py-2 w-full sm:w-auto"
                     >
                       {currentIndex < questions.length - 1 ? "Next Question" : "Complete Quiz"}
                     </Button>

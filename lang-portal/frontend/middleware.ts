@@ -185,7 +185,7 @@ export default clerkMiddleware(async (auth, req) => {
         ]),
         'style-src': allowedHttpsSources,
         'img-src': uniqueSources([...allowedHttpsSources, 'data:', 'blob:']),
-        'font-src': uniqueSources([...allowedHttpsSources, 'data:']),
+        'font-src': uniqueSources(['self', ...allowedHttpsSources, 'data:']),
         'connect-src': uniqueSources([
           ...connectHttpsSources,
           ...allowedWssSources,
