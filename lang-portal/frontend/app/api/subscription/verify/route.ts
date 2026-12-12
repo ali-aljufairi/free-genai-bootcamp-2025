@@ -1,33 +1,30 @@
-import { clerkClient } from "@clerk/nextjs/server"
-import { getSession } from "@/lib/server/session"
+import { studyPlan } from "@/lib/server/study-access"
 
-const unverified = {
-  hasActiveSubscription: false,
-  clerkVerified: false,
-  stripeVerified: false,
-}
-
-export async function GET() {
-  try {
-    const session = await getSession()
-    if (!session) {
-      return Response.json({ error: "Unauthorized", ...unverified }, { status: 401 })
-    }
-
-    const client = await clerkClient()
-    const user = await client.users.getUser(session.userId)
-    const plan = user.publicMetadata?.subscription_plan
-    const active = plan === "basic" || plan === "pro"
-    return Response.json({
+export async function GET(request: Request) {
+  const access = await studyPlan(request.signal)
+  const headers = { "Cache-Control": "private, no-store" }
+  if (access instanceof Response) {
+    return Response.json(
+      {
+        error: access.status === 401 ? "Unauthorized" : "Failed to verify subscription",
+        hasActiveSubscription: false,
+        clerkVerified: false,
+        stripeVerified: false,
+      },
+      { status: access.status, headers },
+    )
+  }
+  const active = access.plan !== "free"
+  return Response.json(
+    {
       hasActiveSubscription: active,
-      plan: active ? plan : null,
-      clerkVerified: active,
+      plan: active ? access.plan : null,
+      clerkVerified: active && !access.trial,
       stripeVerified: false,
-      clerkUserId: session.userId,
+      clerkUserId: access.userId,
       stripeSubscriptionId: null,
       verifiedAt: new Date().toISOString(),
-    })
-  } catch {
-    return Response.json({ error: "Failed to verify subscription", ...unverified }, { status: 500 })
-  }
+    },
+    { headers },
+  )
 }

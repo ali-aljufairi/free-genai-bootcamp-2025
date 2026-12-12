@@ -2,11 +2,13 @@ import * as Sentry from "@sentry/nextjs"
 
 export class ApiError extends Error {
   readonly status?: number
+  readonly code?: string
 
-  constructor(message: string, options?: { status?: number }) {
+  constructor(message: string, options?: { status?: number; code?: string }) {
     super(message)
     this.name = "ApiError"
     this.status = options?.status
+    this.code = options?.code
   }
 }
 
@@ -68,7 +70,15 @@ export class ApiClient {
       data === undefined ||
       (data && typeof data === "object" && "success" in data && data.success === false)
     ) {
-      throw new ApiError(errorMessage(data, response.status), { status: response.status })
+      const details =
+        data && typeof data === "object" && "error" in data && typeof data.error === "object"
+          ? data.error
+          : data
+      const code =
+        details && typeof details === "object" && "code" in details && typeof details.code === "string"
+          ? details.code
+          : undefined
+      throw new ApiError(errorMessage(data, response.status), { status: response.status, code })
     }
     if (data && typeof data === "object" && "success" in data && data.success === true && "data" in data) {
       return data.data as T

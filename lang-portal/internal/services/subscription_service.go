@@ -15,6 +15,7 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2/billing"
 	"github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 )
 
 const BasicCompanionLimit = 10
@@ -22,14 +23,15 @@ const BasicCompanionLimit = 10
 var errPlanUnavailable = errors.New("subscription verification unavailable")
 
 type SubscriptionService struct {
+	db      *gorm.DB
 	billing *billing.Client
 	users   *user.Client
 	cache   *redis.Client
 	ttl     time.Duration
 }
 
-func NewSubscriptionService() *SubscriptionService {
-	s := &SubscriptionService{cache: config.GetCacheClient(), ttl: time.Minute}
+func NewSubscriptionService(db *gorm.DB) *SubscriptionService {
+	s := &SubscriptionService{db: db, cache: config.GetCacheClient(), ttl: time.Minute}
 	key := strings.TrimSpace(os.Getenv("CLERK_SECRET_KEY"))
 	if key == "" {
 		return s
@@ -71,7 +73,40 @@ func personalPlan(claim string) string {
 	return plan
 }
 
-func (s *SubscriptionService) Resolve(ctx context.Context, subject, verifiedPlans string) (string, error) {
+type PlanDetails struct {
+	Plan        string     `json:"plan"`
+	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
+	TrialUsed   bool       `json:"trial_used,omitempty"`
+}
+
+func (s *SubscriptionService) Resolve(ctx context.Context, userID int64, subject, verifiedPlans string) (PlanDetails, error) {
+	if s == nil || s.db == nil || userID <= 0 || subject == "" {
+		return PlanDetails{}, errPlanUnavailable
+	}
+	var trial struct {
+		ExpiresAt *time.Time
+		Active    bool
+	}
+	result := s.db.WithContext(ctx).Table("trial_codes").
+		Select("expires_at, expires_at > CURRENT_TIMESTAMP AS active").
+		Joins("JOIN users ON users.id = trial_codes.user_id").
+		Where("trial_codes.user_id = ? AND users.clerk_id = ?", userID, subject).Scan(&trial)
+	if result.Error != nil {
+		return PlanDetails{}, errPlanUnavailable
+	}
+	if trial.Active && trial.ExpiresAt != nil {
+		end := trial.ExpiresAt.UTC()
+		return PlanDetails{Plan: "pro", TrialEndsAt: &end}, nil
+	}
+	plan, err := s.resolveBilling(ctx, subject, verifiedPlans, true)
+	return PlanDetails{Plan: plan, TrialUsed: trial.ExpiresAt != nil}, err
+}
+
+func (s *SubscriptionService) ResolveBilling(ctx context.Context, subject, verifiedPlans string) (string, error) {
+	return s.resolveBilling(ctx, subject, verifiedPlans, false)
+}
+
+func (s *SubscriptionService) resolveBilling(ctx context.Context, subject, verifiedPlans string, useCache bool) (string, error) {
 	if subject == "" {
 		return "", errPlanUnavailable
 	}
@@ -80,7 +115,7 @@ func (s *SubscriptionService) Resolve(ctx context.Context, subject, verifiedPlan
 		return claim, nil
 	}
 	if s == nil || s.billing == nil || s.users == nil {
-		if claim == "free" {
+		if useCache && claim == "free" {
 			return claim, nil
 		}
 		return "", errPlanUnavailable
@@ -88,7 +123,7 @@ func (s *SubscriptionService) Resolve(ctx context.Context, subject, verifiedPlan
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	key := "sorami:plan:v2:" + subject
-	if s.cache != nil && s.ttl > 0 {
+	if useCache && s.cache != nil && s.ttl > 0 {
 		if cached, err := s.cache.Get(ctx, key).Result(); err == nil && (IsPaidPlan(cached) || cached == "free") {
 			return cached, nil
 		}

@@ -70,10 +70,17 @@ func TestClerkPlanLookup(t *testing.T) {
 				Key: clerk.String("fixture"), HTTPClient: &http.Client{Transport: transport},
 			}}
 			service := &SubscriptionService{billing: billing.NewClient(cfg), users: user.NewClient(cfg)}
-			plan, err := service.Resolve(context.Background(), "user_one", "")
+			plan, err := service.ResolveBilling(context.Background(), "user_one", "")
 			if plan != tc.want || (tc.want == "" && err != errPlanUnavailable) || (tc.want != "" && err != nil) {
 				t.Fatalf("got plan %q error %v, wanted %q", plan, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestTrialCannotRelyOnFreeClaimWhenBillingIsUnavailable(t *testing.T) {
+	service := &SubscriptionService{}
+	if plan, err := service.ResolveBilling(context.Background(), "user_one", "u:free"); !errors.Is(err, errPlanUnavailable) || plan != "" {
+		t.Fatal("missing billing credentials allowed a claim")
 	}
 }

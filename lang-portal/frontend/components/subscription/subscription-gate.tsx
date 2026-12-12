@@ -1,6 +1,7 @@
 "use client"
 
-import { useAuth, useUser } from "@clerk/nextjs"
+import { useAuth } from "@clerk/nextjs"
+import { usePlan } from "@/hooks/api/usePlan"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -11,37 +12,6 @@ interface SubscriptionGateProps {
   feature?: string
   showLoading?: boolean
   fallback?: React.ReactNode
-}
-
-type NormalizedPlan = "basic" | "pro" | "free" | null
-
-function normalizeSubscriptionPlan(rawPlan: unknown): NormalizedPlan {
-  if (typeof rawPlan !== "string") {
-    return null
-  }
-
-  const normalized = rawPlan.toLowerCase()
-  if (normalized === "pro" || normalized === "basic" || normalized === "free") {
-    return normalized
-  }
-
-  return null
-}
-
-function resolveSubscriptionState(has: ReturnType<typeof useAuth>["has"], metadataPlan: NormalizedPlan) {
-  const hasBasicPlan = Boolean(has?.({ plan: "basic" }) || metadataPlan === "basic")
-  const hasProPlan = Boolean(has?.({ plan: "pro" }) || metadataPlan === "pro")
-  const hasFreePlan = Boolean(has?.({ plan: "free" }) || metadataPlan === "free")
-  const hasActiveSubscription = hasBasicPlan || hasProPlan
-  const plan: NormalizedPlan = hasProPlan ? "pro" : hasBasicPlan ? "basic" : hasFreePlan ? "free" : null
-
-  return {
-    hasActiveSubscription,
-    isPro: hasProPlan,
-    isBasic: hasBasicPlan,
-    isFree: hasFreePlan,
-    plan,
-  }
 }
 
 export function SubscriptionGate({
@@ -82,6 +52,11 @@ export function SubscriptionGate({
           {isSignedIn ? "Compare plans" : "Sign in"}
           <ArrowRight />
         </Link>
+        {isSignedIn && (
+          <Link className="text-link" href="/pricing#trial">
+            Redeem a code
+          </Link>
+        )}
         <Link className="text-link" href="/learn">
           Try a free lesson
         </Link>
@@ -91,15 +66,16 @@ export function SubscriptionGate({
 }
 
 export function useSubscription() {
-  const { has, isLoaded: authLoaded } = useAuth()
-  const { user, isLoaded: userLoaded } = useUser()
-
-  const isLoaded = authLoaded && userLoaded
-  const metadataPlan = normalizeSubscriptionPlan(user?.publicMetadata?.["subscription_plan"])
-  const subscriptionState = resolveSubscriptionState(has, metadataPlan)
-
+  const { isSignedIn, isLoaded, has } = useAuth()
+  const query = usePlan()
+  const fallback = has?.({ plan: "pro" }) ? "pro" : has?.({ plan: "basic" }) ? "basic" : "free"
+  const plan = isSignedIn ? (query.data?.plan ?? fallback) : null
   return {
-    isLoaded,
-    ...subscriptionState,
+    isLoaded: isLoaded && (!isSignedIn || !query.isPending),
+    hasActiveSubscription: plan === "basic" || plan === "pro",
+    isPro: plan === "pro",
+    isBasic: plan === "basic",
+    isFree: plan === "free",
+    plan,
   }
 }

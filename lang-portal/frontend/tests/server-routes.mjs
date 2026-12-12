@@ -135,7 +135,7 @@ test("all provider calls, cancellation and proxies require Clerk before parsing 
     assert.equal(response.status, 401)
     assert.equal(req.bodyUsed, false)
   }
-  assert.equal((await verify.GET()).status, 401)
+  assert.equal((await verify.GET(new Request("https://example.test/api/subscription/verify"))).status, 401)
   for (const fn of [network, stream, analyze, profile, lookup, cancel]) {
     assert.equal(fn.mock.callCount(), 0)
   }
@@ -663,13 +663,26 @@ test("unusable destinations and failed upstream calls never expose provider deta
 })
 
 test("verification uses only the current Clerk user and reports no Stripe verification", async () => {
-  const response = await verify.GET()
+  const response = await verify.GET(new Request("https://example.test/api/subscription/verify"))
   const data = await response.json()
-  assert.equal(profile.mock.calls[0].arguments[0], "user_a")
+  assert.equal(entitlement.mock.calls[0].arguments[1].headers.Authorization, "Bearer verified")
+  assert.equal(data.clerkVerified, true)
   assert.equal(data.clerkUserId, "user_a")
   assert.equal(data.plan, "basic")
   assert.equal(data.stripeVerified, false)
   assert.equal(data.stripeSubscriptionId, null)
+})
+
+test("a code unlocks Pro without pretending to have a Clerk purchase", async () => {
+  entitlement.mock.mockImplementation(async () =>
+    Response.json({ plan: "pro", trial_ends_at: "2030-03-31T00:00:00Z" }),
+  )
+  const response = await verify.GET(new Request("https://example.test/api/subscription/verify"))
+  const data = await response.json()
+  assert.equal(data.hasActiveSubscription, true)
+  assert.equal(data.clerkVerified, false)
+  assert.equal(data.plan, "pro")
+  assert.equal(response.headers.get("cache-control"), "private, no-store")
 })
 
 test("the browser client requires Clerk and makes exactly one request per mutation", async () => {
@@ -692,6 +705,29 @@ test("the browser client requires Clerk and makes exactly one request per mutati
   assert.equal(network.mock.callCount(), 2)
   network.mock.mockImplementationOnce(async () => new Response(null, { status: 204 }))
   assert.equal(await client.delete("/api/langportal/groups/1/words/5"), undefined)
+})
+
+test("redemption errors reach the form through the signed-in API proxy", async () => {
+  const { ApiClient } = await import("../lib/api-client.ts")
+  const client = new ApiClient(async () => "learner")
+  const endpoint = "/api/langportal/subscription/trial/redeem"
+  network.mock.mockImplementationOnce(async () =>
+    Response.json({ error: "Invalid code", code: "TRIAL_INVALID" }, { status: 400 }),
+  )
+  const req = new NextRequest("https://app.example.test" + endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "invalid" }),
+  })
+  const response = await portal.POST(req, context("subscription", "trial", "redeem"))
+  assert.equal(response.status, 400)
+  assert.equal(String(network.mock.calls[0].arguments[0]), "https://go.example.test" + endpoint)
+  network.mock.mockImplementationOnce(async () => response)
+  await assert.rejects(client.post(endpoint, { code: "invalid" }), {
+    code: "TRIAL_INVALID",
+    status: 400,
+    message: "Invalid code",
+  })
 })
 
 describe("Ask Mochi", () => {

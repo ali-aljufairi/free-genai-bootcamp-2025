@@ -133,3 +133,50 @@ func TestCompanionSubscriptionAndAtomicMonthlyLimit(t *testing.T) {
 	assertJSON(pro, usage, "session_count", float64(11))
 	assertJSON(pro, usage, "remaining", float64(-1))
 }
+
+func TestTrialPlanFollowsLearnerAndExpiresWithoutCache(t *testing.T) {
+	f := newAccessFixture(t)
+	first := f.bearer(t, "user_one", jwt.MapClaims{"pla": "u:free"})
+	second := f.bearer(t, "user_two", jwt.MapClaims{"pla": "u:free"})
+	const plan = "/subscription/plan"
+	if err := f.db.Exec("INSERT INTO trial_codes(user_id, expires_at) VALUES(11,?)", time.Now().UTC().Add(time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	raw := f.request(t, first, "GET", plan, "", 200)
+	var details struct {
+		Plan string    `json:"plan"`
+		End  time.Time `json:"trial_ends_at"`
+	}
+	if err := json.Unmarshal(raw, &details); err != nil || details.Plan != "pro" || !details.End.After(time.Now()) {
+		t.Fatalf("active trial: %s", raw)
+	}
+	f.request(t, first, "GET", "/subscription/check-limit", "", 200)
+	if got := string(f.request(t, second, "GET", plan, "", 200)); got != `{"plan":"free"}` {
+		t.Fatal(got)
+	}
+	f.request(t, second, "GET", "/grammar", "", 403)
+	if err := f.db.Exec("UPDATE trial_codes SET expires_at = ? WHERE user_id = 11", time.Now().UTC().Add(-time.Hour)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := string(f.request(t, first, "GET", plan, "", 200)); got != `{"plan":"free","trial_used":true}` {
+		t.Fatal(got)
+	}
+	f.request(t, first, "GET", "/grammar", "", 403)
+	paid := f.bearer(t, "user_one", jwt.MapClaims{"pla": "u:basic"})
+	if got := string(f.request(t, paid, "GET", plan, "", 200)); got != `{"plan":"basic","trial_used":true}` {
+		t.Fatal(got)
+	}
+}
+
+func TestTrialRedemptionRequiresLoginAndLimitsEachLearner(t *testing.T) {
+	f := newAccessFixture(t)
+	const path = "/subscription/trial/redeem"
+	f.request(t, "", "POST", path, "{}", 401)
+	first := f.bearer(t, "user_one", jwt.MapClaims{"pla": "u:free"})
+	second := f.bearer(t, "user_two", jwt.MapClaims{"pla": "u:free"})
+	for range 10 {
+		f.request(t, first, "POST", path, "{}", 400)
+	}
+	f.request(t, first, "POST", path, "{}", 429)
+	f.request(t, second, "POST", path, "{}", 400)
+}

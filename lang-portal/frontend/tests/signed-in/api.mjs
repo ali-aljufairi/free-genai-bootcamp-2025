@@ -66,11 +66,21 @@ function mochi(patch) {
   return { points, items, headwear: "none", neckwear: "none", ...outfits.get(userId) }
 }
 
+const invitations = new Map()
+function currentPlan() {
+  const { userId = "mock-learner", plan, trialEndsAt, trialUsed } = window.scenario
+  const end = invitations.get(userId) ?? (userId === "mock-learner" && trialEndsAt)
+  if (end && Date.parse(end) > Date.now()) return { plan: "pro", trial_ends_at: end }
+  return { plan, trial_used: !!end || (userId === "mock-learner" && trialUsed) }
+}
+
 const api = {
   async get(path) {
     calls.push({ method: "get", path })
     const { pathname } = new URL(path, location.href)
     switch (pathname) {
+      case "/api/langportal/subscription/plan":
+        return currentPlan()
       case "/api/langportal/mochi":
         if (window.scenario.failWardrobe && calls.filter((call) => call.path === path).length === 1) {
           throw Object.assign(Error("Wardrobe unavailable"), { status: 403 })
@@ -124,6 +134,19 @@ const api = {
     return shelf("delete", path) ?? unexpected(path)
   },
   async post(path, body) {
+    if (path === "/api/langportal/subscription/trial/redeem") {
+      calls.push({ method: "post", path })
+      const { userId = "mock-learner", trialFailure } = window.scenario
+      delete window.scenario.trialFailure
+      const active = currentPlan()
+      const code =
+        trialFailure || (active.trial_used ? "TRIAL_USED" : active.plan !== "free" ? "PLAN_ACTIVE" : null)
+      if (code) throw Object.assign(Error("Redemption unavailable"), { code })
+      const end = new Date()
+      end.setUTCMonth(end.getUTCMonth() + 2)
+      invitations.set(userId, end.toISOString())
+      return currentPlan()
+    }
     calls.push({ method: "post", path, body })
     if (path === "/api/quiz-gen/quiz/generate") {
       const next = window.scenario.quizzes?.shift()

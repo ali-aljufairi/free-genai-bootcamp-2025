@@ -57,6 +57,9 @@ func newAccessFixture(t *testing.T) accessFixture {
 
 func signedAccessFixture(t *testing.T, db *gorm.DB) accessFixture {
 	t.Helper()
+	if err := db.Exec("CREATE TABLE IF NOT EXISTS trial_codes (user_id BIGINT UNIQUE, expires_at TIMESTAMP)").Error; err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("CLERK_SECRET_KEY", "")
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

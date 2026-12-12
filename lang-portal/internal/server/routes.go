@@ -14,6 +14,7 @@ import (
 	"lang-portal/internal/handlers/session"
 	"lang-portal/internal/handlers/speech"
 	"lang-portal/internal/handlers/subscription"
+	"lang-portal/internal/handlers/trial"
 	"lang-portal/internal/handlers/user"
 	"lang-portal/internal/handlers/word_builder"
 	"lang-portal/internal/handlers/words"
@@ -21,9 +22,11 @@ import (
 	"lang-portal/internal/services"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 )
 
 func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
@@ -54,11 +57,22 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	s.App.Get("/api/langportal/mochi", mochiHandler.Get)
 	s.App.Put("/api/langportal/mochi", mochiHandler.Put)
 
-	plans := services.NewSubscriptionService()
+	plans := services.NewSubscriptionService(s.postgresDB)
 	subscriptionHandler := subscription.NewSubscriptionHandler(s.postgresDB, plans)
 	paid := subscriptionHandler.RequirePaid
 	vocabulary := s.vocabularyAccess(paid)
 	s.App.Get("/api/langportal/subscription/plan", subscriptionHandler.GetPlan)
+	s.App.Post("/api/langportal/subscription/trial/redeem", limiter.New(limiter.Config{
+		Max: 10, Expiration: time.Minute,
+		KeyGenerator: func(c *fiber.Ctx) string {
+			subject, _ := c.Locals("clerk_user_id").(string)
+			return subject
+		},
+		LimitReached: func(c *fiber.Ctx) error {
+			c.Set(fiber.HeaderCacheControl, "private, no-store")
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"error": "Too many attempts. Try again in a minute.", "code": "RATE_LIMITED"})
+		},
+	}), trial.New(s.postgresDB, plans.ResolveBilling).Redeem)
 	s.App.Get("/api/langportal/subscription/usage", subscriptionHandler.GetUsageCount)
 	s.App.Get("/api/langportal/subscription/check-limit", subscriptionHandler.CheckCompanionStudyLimit)
 

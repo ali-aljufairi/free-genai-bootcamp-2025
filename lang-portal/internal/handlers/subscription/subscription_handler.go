@@ -18,10 +18,11 @@ func NewSubscriptionHandler(db *gorm.DB, plans *services.SubscriptionService) *S
 	return &SubscriptionHandler{db: db, plans: plans}
 }
 
-func (h *SubscriptionHandler) ResolvePlan(c *fiber.Ctx) (string, error) {
+func (h *SubscriptionHandler) resolvePlan(c *fiber.Ctx) (services.PlanDetails, error) {
+	userID, _ := c.Locals("user_id").(int64)
 	subject, _ := c.Locals("clerk_user_id").(string)
 	claim, _ := c.Locals("clerk_plans").(string)
-	return h.plans.Resolve(c.UserContext(), subject, claim)
+	return h.plans.Resolve(c.UserContext(), userID, subject, claim)
 }
 
 func unavailable(c *fiber.Ctx) error {
@@ -32,24 +33,24 @@ func unavailable(c *fiber.Ctx) error {
 
 func (h *SubscriptionHandler) GetPlan(c *fiber.Ctx) error {
 	c.Set(fiber.HeaderCacheControl, "private, no-store")
-	plan, err := h.ResolvePlan(c)
+	details, err := h.resolvePlan(c)
 	if err != nil {
 		return unavailable(c)
 	}
-	return c.JSON(fiber.Map{"plan": plan})
+	return c.JSON(details)
 }
 
 func (h *SubscriptionHandler) RequirePaid(c *fiber.Ctx) error {
-	plan, err := h.ResolvePlan(c)
+	details, err := h.resolvePlan(c)
 	if err != nil {
 		return unavailable(c)
 	}
-	if !services.IsPaidPlan(plan) {
+	if !services.IsPaidPlan(details.Plan) {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
 			"error": "An active Basic or Pro plan is required", "code": "PLAN_REQUIRED",
 		})
 	}
-	c.Locals("subscription_plan", plan)
+	c.Locals("subscription_plan", details.Plan)
 	return c.Next()
 }
 
@@ -67,10 +68,11 @@ func (h *SubscriptionHandler) usage(c *fiber.Ctx, check bool) error {
 	if userID <= 0 {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "User not authenticated"})
 	}
-	plan, err := h.ResolvePlan(c)
+	details, err := h.resolvePlan(c)
 	if err != nil {
 		return unavailable(c)
 	}
+	plan := details.Plan
 	if check && plan == "pro" {
 		return c.JSON(fiber.Map{"can_start": true, "reason": "unlimited", "plan": plan})
 	}

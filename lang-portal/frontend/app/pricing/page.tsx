@@ -2,6 +2,7 @@ import { ArrowUpRight, Plus } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import { PricingComparison } from "@/components/pricing/pricing-comparison"
+import { TrialAccess } from "@/components/pricing/trial-access"
 import styles from "./pricing.module.css"
 
 const questions = [
@@ -13,7 +14,7 @@ const questions = [
   {
     question: "How do I cancel my subscription?",
     answer:
-      "Subscriptions automatically renew unless cancelled. You may cancel your subscription at any time through your account settings. Cancellation will take effect at the end of your current billing period.",
+      "Paid subscriptions automatically renew unless cancelled. You may cancel your subscription at any time through your account settings. Cancellation will take effect at the end of your current billing period. A two-month trial code expires automatically without a charge.",
   },
   {
     question: "Can I get a refund for unused days?",
@@ -56,6 +57,7 @@ export default function PricingPage() {
       </header>
 
       <div className={`wrap ${styles.body}`}>
+        <TrialAccess />
         <section id="pricing-table-section" aria-label="Subscription plans">
           <PricingComparison />
           <p className={styles.consent}>

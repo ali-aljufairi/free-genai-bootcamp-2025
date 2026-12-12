@@ -4,6 +4,7 @@ import { chromium, expect } from "@playwright/test"
 import { buildAssets, intercept } from "./bundle.mjs"
 
 import { origin, button, link, tab, inspect, visit } from "./browser.mjs"
+import { trialChecks } from "./trial.mjs"
 import { onboardingCases } from "./onboarding.mjs"
 import { libraryCases } from "./library.mjs"
 import { quizCases } from "./quiz.mjs"
@@ -37,6 +38,7 @@ async function dashboard(page) {
 async function study(page, scenario) {
   await visit(page, "/study")
   await expect(link(page, "Review now")).toBeVisible()
+  await expect(page.locator("#study-hub-header [data-mochi]")).toBeInViewport({ ratio: 1 })
   await inspect(page)
   const rows = page.locator("[data-study-type]")
   await expect(rows).toHaveCount(10)
@@ -125,22 +127,42 @@ async function review(page) {
   await expect(page).toHaveURL(origin + "/srs-review/grammar")
 }
 
+async function checkReviewAction(page, name) {
+  const action = button(page, name)
+  await expect(action).toBeVisible()
+  const bounds = await action.boundingBox()
+  const content = await page.getByRole("heading", { level: 1 }).boundingBox()
+  if (page.viewportSize().width < 640) {
+    assert.ok(Math.abs(bounds.x - content.x) <= 1, name + " aligns with the review heading")
+    assert.ok(Math.abs(bounds.width - content.width) <= 1, name + " fills the review on phones")
+  } else {
+    assert.ok(bounds.width < content.width, name + " stays compact on desktop")
+  }
+}
+
 async function practice(page, subject) {
   await visit(page, "/srs-review/" + subject)
+  await checkReviewAction(page, "Start review")
   await button(page, "Start review").click()
   const prompt = page.getByRole("heading", { name: /青いです/ })
   await expect(prompt).toBeVisible()
   await expect(
     subject === "reading" ? page.getByText("今日は晴れです。 空が青いです。", { exact: true }) : prompt,
   ).toBeFocused()
+  const settings = await button(page, "Practice settings").boundingBox()
+  assert.ok(settings.width >= 44 && settings.height >= 44)
   await inspect(page)
   await page.keyboard.press("2")
   await expect(page.getByText("Correct!", { exact: true })).toBeVisible()
   await expect(button(page, "Save and finish")).toBeFocused()
+  await checkReviewAction(page, "Save and finish")
+  await expect(button(page, "Save and finish")).toBeInViewport({ ratio: 1 })
   await page.keyboard.press("Enter")
   await expect(page.getByRole("alert")).toContainText("answers are still here")
+  await checkReviewAction(page, "Retry save")
   await button(page, "Retry save").click()
   await expect(page.getByText("1 of 1 correct")).toBeVisible()
+  await checkReviewAction(page, "Next review set")
   const requests = await page.evaluate(() => window.calls.filter((call) => call.method === "post"))
   assert.equal(requests.length, 3)
   assert.equal(requests[0].body.level, 0)
@@ -181,6 +203,8 @@ async function flashcards(page, subject) {
   await expect(page.getByRole("heading", { name: "Choose the match" })).toBeVisible()
   await page.getByRole("button", { name: /Earth/ }).click()
   await expect(page.getByText("The answer is Sky.")).toBeVisible()
+  await checkReviewAction(page, "Save and finish")
+  await expect(button(page, "Save and finish")).toBeInViewport({ ratio: 1 })
   await button(page, "Save and finish").click()
   await expect(page.getByText("0 of 1 correct")).toBeVisible()
   await expect(page.getByText("You chose Earth")).toBeVisible()
@@ -292,6 +316,7 @@ test("offline signed-in components", async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
   t.after(() => browser.close())
   const cases = [
+    ...trialChecks,
     ...onboardingCases,
     ...libraryCases,
     [

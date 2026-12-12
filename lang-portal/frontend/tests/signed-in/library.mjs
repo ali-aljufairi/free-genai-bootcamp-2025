@@ -146,6 +146,10 @@ async function grammar(page) {
   await expect(heading(page, "Couldn’t load grammar points")).toBeVisible()
   await button(page, "Try again").click()
   await expect(heading(page, "〜ながら")).toBeVisible()
+  await expect(page.getByRole("link", { name: /Available levels/ })).toHaveAttribute(
+    "href",
+    "/settings/learning",
+  )
   await inspect(page)
   await button(page, "N5").click()
   await page.getByLabel("Learning status").selectOption("new")

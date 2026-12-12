@@ -10,7 +10,9 @@ import { useQueryClient } from "@tanstack/react-query"
 import { ArrowRight, LogOut } from "lucide-react"
 import Link from "next/link"
 import { toast } from "sonner"
+import { TrialAccess } from "@/components/pricing/trial-access"
 import { useSubscription } from "@/components/subscription/subscription-gate"
+import { usePlan } from "@/hooks/api/usePlan"
 import { useAccountProfile, useUpdateDisplayName } from "@/hooks/api/useUserSettings"
 import styles from "./settings.module.css"
 
@@ -176,9 +178,13 @@ export function AccountTab() {
 
 export function BillingTab() {
   const { isPro, isBasic } = useSubscription()
+  const access = usePlan()
+  const trialActive = Boolean(access.data?.trial_ends_at)
   const { data, isLoading, error, revalidate } = useClerkSubscription()
   const plan = isPro ? "Pro" : isBasic ? "Basic" : "Free"
   const next = data?.nextPayment
+  const subscription = data?.subscriptionItems.find((item) => !item.plan.isDefault && item.status !== "ended")
+  const subscribed = Boolean(subscription || (!trialActive && (isPro || isBasic)))
 
   return (
     <>
@@ -195,16 +201,21 @@ export function BillingTab() {
               </button>
             </p>
           )}
-          {data?.activeAt && <p>Active since {data.activeAt.toLocaleDateString()}</p>}
+          {data?.activeAt && !trialActive && <p>Active since {data.activeAt.toLocaleDateString()}</p>}
         </div>
         <Link href="/pricing" className={styles.link}>
-          {isPro || isBasic ? "Change plan" : "View plans"} <ArrowRight aria-hidden />
+          {subscribed ? "Change plan" : "View plans"} <ArrowRight aria-hidden />
         </Link>
       </div>
-      {(data || isPro || isBasic) && (
+      <TrialAccess billing />
+      {(subscribed || data?.pastDueAt || (next && next.amount.amount > 0)) && (
         <div className={styles.row}>
           <div>
-            <h3>Subscription details</h3>
+            <h3>
+              {trialActive && subscription
+                ? `${subscription.plan.name} subscription`
+                : "Subscription details"}
+            </h3>
             {data?.pastDueAt && (
               <p className={styles.error}>
                 Payment overdue since {data.pastDueAt.toLocaleDateString()}. Check your payment method.

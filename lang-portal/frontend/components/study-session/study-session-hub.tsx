@@ -160,9 +160,9 @@ export function StudySessionHub() {
     <div className={styles.hub}>
       <section
         id="study-hub-header"
-        className="relative isolate flex items-center justify-between overflow-hidden bg-[var(--blue)] px-5 py-7 text-[var(--paper)] sm:px-10 sm:py-9"
+        className="relative isolate grid grid-cols-[1fr_40%] items-center gap-y-4 overflow-hidden bg-[var(--blue)] p-5 text-[var(--paper)] sm:block sm:px-10 sm:py-9"
       >
-        <div className="relative z-10">
+        <div className="relative z-10 contents sm:block">
           <h1 className="max-w-[9ch] text-[clamp(1.8rem,5vw,4.6rem)] sm:max-w-[13ch] leading-[1.02] font-bold tracking-[-.05em]">
             {review ? (
               <>
@@ -183,7 +183,7 @@ export function StudySessionHub() {
           </h1>
           <Link
             href={review ? "/srs-review" : hasActiveSubscription ? "/study/words" : "/learn"}
-            className="mt-5 inline-flex min-h-12 items-center gap-4 bg-[var(--sun)] px-4 font-semibold text-[var(--ink)] hover:underline sm:gap-8 sm:px-6 sm:text-lg"
+            className="col-span-full row-start-2 inline-flex min-h-12 items-center justify-between gap-4 bg-[var(--sun)] px-4 font-semibold text-[var(--ink)] hover:underline sm:mt-5 sm:gap-8 sm:px-6 sm:text-lg"
           >
             {review ? "Review now" : hasActiveSubscription ? "Practice words" : "Try a free lesson"}
             <ArrowRight className="size-5" aria-hidden />
@@ -194,7 +194,7 @@ export function StudySessionHub() {
           height={285}
           pose="hello"
           alt=""
-          className="absolute right-3 top-[8%] z-0 h-[56%] w-[38%] object-contain object-right sm:right-[5%] sm:h-[86%] sm:w-[35%]"
+          className="col-start-2 row-start-1 z-0 max-h-24 w-full sm:absolute sm:top-[8%] sm:right-[5%] sm:max-h-[86%] sm:w-[35%]"
         />
       </section>
 

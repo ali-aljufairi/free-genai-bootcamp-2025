@@ -30,11 +30,8 @@ export function Results({ session, result, review, start, reset }: ResultsProps)
         </div>
         <LearnerMochi pose="cheer" alt="" width={175} height={155} className="w-1/3 max-w-44" />
       </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <button
-          className="inline-flex min-h-12 items-center gap-3 rounded-sm bg-primary px-5 font-semibold text-primary-foreground hover:underline"
-          onClick={start}
-        >
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 sm:justify-start">
+        <button className="action w-full justify-center gap-3 sm:w-auto" onClick={start}>
           <RotateCcw className="size-4" /> {review ? "Next review set" : "Practice again"}
         </button>
         <button className="min-h-11 font-semibold text-primary hover:underline" onClick={reset}>

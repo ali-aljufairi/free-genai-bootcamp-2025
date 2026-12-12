@@ -110,7 +110,7 @@ export function Question({
 
   return (
     <section className="min-w-0">
-      <div className="mb-4 flex items-center gap-4 text-sm font-medium tabular-nums">
+      <div className="mb-3 flex items-center gap-4 text-sm font-medium tabular-nums sm:mb-4">
         <span>
           {index + 1} of {total}
         </span>
@@ -125,7 +125,7 @@ export function Question({
           <button
             type="button"
             onClick={onSettings}
-            className="flex min-h-11 items-center gap-2 text-primary hover:underline"
+            className="flex min-h-11 min-w-11 items-center justify-center gap-2 text-primary hover:underline"
             aria-label="Practice settings"
           >
             <SlidersHorizontal className="size-5" />
@@ -136,12 +136,12 @@ export function Question({
       <div
         className={
           cards
-            ? "grid grid-cols-1 items-stretch gap-6 border-y border-border sm:gap-8 md:grid-cols-[43%_1fr]"
-            : "grid gap-6 border-y border-border py-6 md:grid-cols-2 md:gap-12"
+            ? "grid grid-cols-1 items-stretch gap-4 border-y border-border sm:gap-8 md:grid-cols-[43%_1fr]"
+            : "grid gap-4 border-y border-border py-5 sm:gap-6 sm:py-6 md:grid-cols-2 md:gap-12"
         }
       >
         {cards ? (
-          <div className="flex min-w-0 items-center justify-center gap-4 bg-[var(--blue)] px-4 py-6 text-[var(--paper)] sm:px-7 md:flex-col md:py-10">
+          <div className="flex min-w-0 items-center justify-center gap-4 bg-[var(--blue)] px-4 py-3 text-[var(--paper)] sm:px-7 sm:py-6 md:flex-col md:py-10">
             <div
               ref={title}
               role="heading"
@@ -228,7 +228,10 @@ export function Question({
                     >
                       {option}
                     </span>
-                    <Icon className="size-5 shrink-0" aria-hidden />
+                    <Icon
+                      className={`size-5 shrink-0 ${answered && !match && !missed ? "invisible" : ""}`}
+                      aria-hidden
+                    />
                     {match ? (
                       <span className="sr-only">Correct answer</span>
                     ) : missed ? (
@@ -249,12 +252,7 @@ export function Question({
                   <p className="mt-2 leading-relaxed whitespace-pre-line">{prompt.explanation}</p>
                 )}
               </div>
-              <button
-                type="button"
-                ref={next}
-                className="inline-flex min-h-12 items-center gap-5 rounded-sm bg-primary px-5 font-semibold text-primary-foreground hover:underline"
-                onClick={onNext}
-              >
+              <button type="button" ref={next} className="action w-full sm:w-auto" onClick={onNext}>
                 {index === total - 1 ? finishLabel : cards ? "Next card" : "Next question"}{" "}
                 <ArrowRight className="size-5" />
               </button>

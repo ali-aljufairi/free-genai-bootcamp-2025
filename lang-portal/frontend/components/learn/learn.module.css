@@ -318,9 +318,10 @@
     padding-inline: 1em;
   }
   .levels {
-    gap: 9px;
+    gap: 4px;
   }
   .levels button {
+    min-width: 30px;
     min-height: 50px;
     font-size: clamp(14px, 3.9vw, 18px);
   }

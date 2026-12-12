@@ -114,7 +114,7 @@ export function QuizStudy({ onComplete }: { sessionId?: string; onComplete?: () 
       )}
       <button
         type="button"
-        className="inline-flex min-h-12 items-center gap-6 bg-primary px-5 font-semibold text-primary-foreground disabled:opacity-60"
+        className="action w-full sm:w-auto"
         disabled={quiz.isPending || (chosenLevel == null && settings.isPending)}
         onClick={() => {
           setIndex(0)

@@ -80,7 +80,7 @@ export function WordBuilderConfig({ onStart, isLoading, error }: Props) {
         <button
           type="button"
           disabled={profile.isLoading}
-          className="inline-flex min-h-12 items-center gap-6 bg-primary px-5 font-semibold text-primary-foreground disabled:opacity-60"
+          className="action w-full sm:w-auto"
           onClick={() => {
             setPreferences(draft)
             onStart({ jlpt_level: level, time_limit: draft.time_limit })

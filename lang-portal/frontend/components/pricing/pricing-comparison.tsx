@@ -10,6 +10,7 @@ import {
 } from "@clerk/nextjs/experimental"
 import { ArrowRight, Check, LoaderCircle, RefreshCw } from "lucide-react"
 import Link from "next/link"
+import { usePlan } from "@/hooks/api/usePlan"
 import styles from "./pricing-comparison.module.css"
 
 type Plan = ReturnType<typeof usePlans>["data"][number]
@@ -19,7 +20,7 @@ type Period = "month" | "annual"
 export function PlansUnavailable({ retry }: { retry?: () => void }) {
   return (
     <div className={styles.notice} role={retry ? "alert" : "status"}>
-      <h2>{retry ? "We couldn’t load the plans" : "No plans are available right now"}</h2>
+      <h2>{retry ? "We couldn’t load paid plans" : "No paid plans to show"}</h2>
       <p>
         {retry ? "Try again or " : "For help with a subscription, "}
         <a href="mailto:support@aljufairi.org">contact support</a>.
@@ -83,11 +84,13 @@ function PlanAction({
   plan,
   period,
   subscription,
+  trialActive,
   refresh,
 }: {
   plan: Plan
   period: Period
   subscription: Subscription | null
+  trialActive: boolean
   refresh: () => void
 }) {
   const existing = subscription?.subscriptionItems.find(
@@ -114,7 +117,7 @@ function PlanAction({
       newSubscriptionRedirectUrl="/study"
     >
       <button type="button" className={`action ${styles.action}`}>
-        Choose {plan.name} <ArrowRight size={20} aria-hidden="true" />
+        {trialActive ? "Subscribe to" : "Choose"} {plan.name} <ArrowRight size={20} aria-hidden="true" />
       </button>
     </CheckoutButton>
   )
@@ -122,11 +125,19 @@ function PlanAction({
 
 type SubscriptionItem = Subscription["subscriptionItems"][number]
 
-function CurrentPlan({ item, refresh }: { item: SubscriptionItem; refresh: () => void }) {
-  let status = "Current plan"
+function CurrentPlan({
+  item,
+  refresh,
+  trialActive,
+}: {
+  item: SubscriptionItem
+  refresh: () => void
+  trialActive: boolean
+}) {
+  let status = trialActive ? "Current subscription" : "Current plan"
   if (item.status === "past_due") status = "Payment past due"
   else if (item.canceledAt) status = "Ends after this billing period"
-  else if (item.isFreeTrial) status = "Trial in progress"
+  else if (item.isFreeTrial) status = "Subscription trial in progress"
 
   return (
     <div className={styles.account}>
@@ -146,6 +157,7 @@ function CurrentPlan({ item, refresh }: { item: SubscriptionItem; refresh: () =>
 
 function AvailablePlans() {
   const { isLoaded, isSignedIn } = useAuth()
+  const access = usePlan()
   const plans = usePlans({ for: "user", infinite: true })
   const subscription = useSubscription({ for: "user", enabled: Boolean(isSignedIn) })
   const [selection, setSelection] = useState<Period | null>(null)
@@ -161,7 +173,11 @@ function AvailablePlans() {
     account?.subscriptionItems.find((item) => item.status === "past_due") ??
     account?.subscriptionItems.find((item) => item.status === "active" && !item.plan.isDefault) ??
     account?.subscriptionItems.find((item) => item.status === "active")
-  const summary = current ? <CurrentPlan item={current} refresh={subscription.revalidate} /> : null
+  const trialActive = Boolean(access.data?.trial_ends_at)
+  const summary =
+    current && !(trialActive && current.plan.isDefault) ? (
+      <CurrentPlan item={current} refresh={subscription.revalidate} trialActive={trialActive} />
+    ) : null
   if (!visible.length)
     return (
       <>
@@ -179,7 +195,9 @@ function AvailablePlans() {
     <>
       {summary}
       <div className={styles.heading}>
-        <h2>{visible.length > 1 ? "Compare plans" : "Available plan"}</h2>
+        <h2>
+          {trialActive ? "Optional subscriptions" : visible.length > 1 ? "Compare plans" : "Available plan"}
+        </h2>
         {hasAnnual ? (
           <div role="group" aria-label="Billing period" className={styles.switcher}>
             <button type="button" aria-pressed={period === "month"} onClick={() => setSelection("month")}>
@@ -214,11 +232,12 @@ function AvailablePlans() {
                 ))}
               </ul>
             ) : null}
-            {isSignedIn ? (
+            {isSignedIn && !(trialActive && plan.isDefault) ? (
               <PlanAction
                 plan={plan}
                 period={period}
                 subscription={account}
+                trialActive={trialActive}
                 refresh={subscription.revalidate}
               />
             ) : null}

@@ -105,7 +105,7 @@ export function GrammarBrowser() {
         )}
       </LibraryHeader>
       <div className={styles.toolbar}>
-        <LibrarySearch label="Search by pattern, form or structure" value={search} />
+        <LibrarySearch label="Search grammar patterns" value={search} />
         <div className={styles.controls}>
           <LevelFilters
             selected={selected}
@@ -137,7 +137,10 @@ export function GrammarBrowser() {
             )}
           </span>
           {ready && available.length > 0 && available.length < levels.length && (
-            <Link className="text-sm underline underline-offset-4 hover:text-primary" href="/settings">
+            <Link
+              className="inline-flex min-h-11 items-center text-sm underline underline-offset-4 hover:text-primary"
+              href="/settings/learning"
+            >
               Available levels · {available.join(", ")}
             </Link>
           )}

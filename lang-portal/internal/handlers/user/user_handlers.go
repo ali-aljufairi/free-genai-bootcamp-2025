@@ -50,8 +50,8 @@ func (h *UserHandler) GetMe(c *fiber.Ctx) error {
 
 	subject, _ := c.Locals("clerk_user_id").(string)
 	claim, _ := c.Locals("clerk_plans").(string)
-	plan, err := h.subscriptionService.Resolve(c.UserContext(), subject, claim)
-	if err == nil && services.IsPaidPlan(plan) {
+	details, err := h.subscriptionService.Resolve(c.UserContext(), userID, subject, claim)
+	if err == nil && services.IsPaidPlan(details.Plan) {
 		profile.Subscription = &models.Subscription{UserID: userID, Status: "active"}
 	}
 

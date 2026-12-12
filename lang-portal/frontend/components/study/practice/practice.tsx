@@ -158,7 +158,7 @@ function PracticeSession({
       <h1
         ref={heading}
         tabIndex={-1}
-        className="mt-1 mb-5 text-3xl font-bold tracking-tight outline-none sm:mb-7 sm:text-4xl"
+        className="mt-1 mb-3 text-3xl font-bold tracking-tight outline-none sm:mb-7 sm:text-4xl"
       >
         {title}
       </h1>
@@ -212,22 +212,20 @@ function PracticeSession({
               ? "This set can no longer be submitted. Check your dashboard before starting another."
               : "We couldn’t confirm the save. Your answers are still here."}
           </p>
-          {expired ? (
-            <Link href="/dashboard" className="font-semibold text-primary underline">
-              Open dashboard
-            </Link>
-          ) : (
-            <button
-              type="button"
-              className="inline-flex min-h-11 items-center bg-primary px-5 font-semibold text-primary-foreground"
-              onClick={finish}
-            >
-              Retry save
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-start">
+            {expired ? (
+              <Link href="/dashboard" className="action w-full justify-center sm:w-auto">
+                Open dashboard
+              </Link>
+            ) : (
+              <button type="button" className="action w-full justify-center sm:w-auto" onClick={finish}>
+                Retry save
+              </button>
+            )}
+            <button type="button" onClick={reset} className="min-h-11 underline">
+              Discard this set
             </button>
-          )}
-          <button type="button" onClick={reset} className="ml-5 min-h-11 underline">
-            Discard this set
-          </button>
+          </div>
         </section>
       ) : submit.data ? (
         <Results

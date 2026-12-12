@@ -89,11 +89,11 @@ export function Setup({
       className={
         settingsOnly
           ? "min-w-0"
-          : "grid min-w-0 items-start gap-6 border-y border-border lg:grid-cols-[36%_1fr] lg:gap-10"
+          : "grid min-w-0 items-start gap-4 border-y border-border sm:gap-6 lg:grid-cols-[36%_1fr] lg:gap-10"
       }
     >
       {!settingsOnly && (
-        <div className="relative isolate flex min-w-0 items-center justify-center overflow-hidden bg-[var(--blue)] py-4 text-[var(--paper)] lg:flex-col lg:gap-4 lg:self-stretch lg:py-12">
+        <div className="relative isolate flex min-w-0 items-center justify-center overflow-hidden bg-[var(--blue)] py-2 text-[var(--paper)] sm:py-4 lg:flex-col lg:gap-4 lg:self-stretch lg:py-12">
           <span lang="ja" className="font-serif text-5xl font-bold lg:text-7xl">
             {subjects[subject].jp}
           </span>
@@ -102,7 +102,7 @@ export function Setup({
             width={280}
             height={250}
             alt=""
-            className="ml-6 w-24 max-w-[70%] lg:ml-0 lg:w-64"
+            className="ml-6 w-20 max-w-[70%] sm:w-24 lg:ml-0 lg:w-64"
           />
         </div>
       )}
@@ -113,7 +113,7 @@ export function Setup({
           if (!disabled) onStart()
         }}
       >
-        <fieldset disabled={pending} className="min-w-0 space-y-5">
+        <fieldset disabled={pending} className="min-w-0 space-y-4 sm:space-y-5">
           {!review && !courses && (
             <fieldset className="min-w-0">
               <legend className={label}>JLPT level</legend>
@@ -410,12 +410,8 @@ export function Setup({
               {error}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-5">
-            <button
-              type="submit"
-              disabled={Boolean(disabled)}
-              className="inline-flex min-h-12 items-center gap-7 rounded-sm bg-primary px-6 font-semibold text-primary-foreground hover:underline disabled:opacity-60"
-            >
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-start">
+            <button type="submit" disabled={Boolean(disabled)} className="action w-full sm:w-auto">
               {settingsOnly
                 ? "Save practice settings"
                 : pending
