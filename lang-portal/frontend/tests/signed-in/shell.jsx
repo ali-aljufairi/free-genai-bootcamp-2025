@@ -45,7 +45,7 @@ export const UserButton = () => (
 )
 export const SubscriptionDetailsButton = ({ children }) => children
 export const CheckoutButton = SubscriptionDetailsButton
-export const usePlans = () => ({ data: [], isLoading: false })
+export const usePlans = () => ({ data: window.scenario.offers ?? [], isLoading: false })
 export const ClerkLoaded = ({ children }) => children
 export const ClerkFailed = () => null
 export const ClerkLoading = () => null

@@ -148,6 +148,10 @@ test("public HTML, canonical links, metadata, audio and private route boundaries
     assert.equal(target.pathname, "/sign-in")
     assert.equal(target.searchParams.get("redirect_url"), path)
   }
+  const transition = await get("/study/words?course=2&_rsc=transition&group=3&group=4")
+  assert.equal(transition.status, 307)
+  const login = new URL(transition.headers.get("location"), base)
+  assert.equal(login.searchParams.get("redirect_url"), "/study/words?course=2&group=3&group=4")
   for (const path of [
     "/api/generate-image",
     "/api/chat",
@@ -217,19 +221,25 @@ for (const width of [1366, 390, 320]) {
 
 for (const [n, lesson] of lessons.entries()) {
   test("complete " + lesson.slug + " with a mistake, correction and restart", () =>
-    withPage([390, 1366, 320][n % 3], async (page) => {
+    withPage(lesson.level ? [390, 1366, 320][n % 3] : 320, async (page) => {
       await page.goto(base + "/learn/" + lesson.slug)
       await byButton(page, "Test yourself").click()
       for (const [i, [term, , answer]] of lesson.words.entries()) {
-        await expect(byButton(page, "Hear " + term)).toBeVisible()
+        const sound = byButton(page, "Hear " + term)
+        await expect(sound).toBeInViewport({ ratio: 1 })
+        await expect(byButton(page, answer)).toBeInViewport({ ratio: 1 })
         if (i === 0) {
           await checkLayout(page, "quiz-" + lesson.slug)
           await byButton(page, lesson.words[1][2]).click()
-          await expect(page.getByText(/Try again\./)).toBeVisible()
+          await expect(page.getByText(/Try again\./)).toBeInViewport({ ratio: 1 })
+          await expect(sound).toBeInViewport({ ratio: 1 })
         }
         await byButton(page, answer).click()
-        await expect(page.getByText("That’s right!")).toBeVisible()
-        await byButton(page, i === 4 ? "See results" : "Next").click()
+        await expect(page.getByText("That’s right!")).toBeInViewport({ ratio: 1 })
+        const advance = byButton(page, i === 4 ? "See results" : "Next")
+        await expect(advance).toBeInViewport({ ratio: 1 })
+        await expect(advance).toBeFocused()
+        await advance.press("Enter")
       }
       await expect(page.getByText("4 of 5 right on your first try.")).toBeVisible()
       await expect(byLink(page, "Set a daily goal")).toHaveAttribute(

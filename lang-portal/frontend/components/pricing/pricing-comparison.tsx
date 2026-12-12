@@ -17,6 +17,18 @@ type Plan = ReturnType<typeof usePlans>["data"][number]
 type Subscription = NonNullable<ReturnType<typeof useSubscription>["data"]>
 type Period = "month" | "annual"
 
+const featureLabels = new Map([
+  ["Grammar Practice", "Grammar practice"],
+  ["Sentence Constructor", "Sentence building"],
+  ["Core Study feature", "Core study activities"],
+  ["Word & Kanji Flash card", "Vocabulary and kanji flashcards"],
+  ["New Features", "New features"],
+  ["Companian Study limited", "Limited conversation practice"],
+  ["All Basic Features", "Everything in Basic"],
+  ["Unlimited Companion study", "Unlimited conversation practice"],
+  ["Request Features", "Request new features"],
+])
+
 export function PlansUnavailable({ retry }: { retry?: () => void }) {
   return (
     <div className={styles.notice} role={retry ? "alert" : "status"}>
@@ -227,7 +239,7 @@ function AvailablePlans() {
                 {plan.features.map((feature) => (
                   <li key={feature.id}>
                     <Check size={19} strokeWidth={2.5} aria-hidden="true" />
-                    {feature.name}
+                    {featureLabels.get(feature.name) ?? feature.name}
                   </li>
                 ))}
               </ul>

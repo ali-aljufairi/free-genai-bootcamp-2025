@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test("a signed-out learner can return to a protected study link", async ({ page }) => {
   const destination = "/dashboard?view=calendar"
-  await page.goto(destination)
+  await page.goto(destination + "&_rsc=transition")
   await expect(page).toHaveURL(
     (url) => url.pathname === "/sign-in" && url.searchParams.get("redirect_url") === destination,
   )
@@ -28,6 +28,13 @@ for (const [path, label] of [
     await expect(tabs.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page")
     await expect(page.locator(".cl-rootBox").first()).toBeVisible()
     await expect(page.locator(".cl-rootBox").getByRole("button").first()).toBeVisible()
+    for (const provider of ["google", "github"]) {
+      const logo = page.locator(`.cl-socialButtonsProviderIcon__${provider}`)
+      await expect(logo).toBeVisible()
+      await expect(logo).toBeInViewport({ ratio: 1 })
+      await expect(logo).toHaveCSS("width", "20px")
+      await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    }
   })
 }
 

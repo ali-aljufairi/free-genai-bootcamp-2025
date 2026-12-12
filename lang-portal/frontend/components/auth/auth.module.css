@@ -197,6 +197,17 @@
   transform: translateY(-50%);
 }
 
+.widget :global(.cl-socialButtonsProviderIcon) {
+  width: 20px;
+  height: 20px;
+  max-width: none;
+  object-fit: contain;
+}
+
+:global(.dark) .widget :global(.cl-providerIcon__github) {
+  filter: brightness(0) invert(1);
+}
+
 .widget[data-start="true"] :global(.cl-header),
 .widget :global(.cl-footerAction__signIn),
 .widget :global(.cl-footerAction__signUp) {

@@ -3,7 +3,7 @@
 import { HideEnglish, useTranslations } from "@/components/study/translation"
 import { useLessonTopic } from "@/components/coach/lesson-context"
 import { SoundToggle, useStudySound } from "@/components/study/sound-toggle"
-import { useContext, useRef, useState } from "react"
+import { useContext, useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { useAuth } from "@clerk/nextjs"
@@ -27,8 +27,19 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
   const [missed, setMissed] = useState<number[]>([])
   const [guesses, setGuesses] = useState<string[]>([])
   const content = useRef<HTMLDivElement>(null)
+  const choices = useRef<HTMLDivElement>(null)
+  const feedback = useRef<HTMLDivElement>(null)
   const current = words[step]
   useLessonTopic(current ? lesson.heading + " · " + current[0] : lesson.summary)
+  useLayoutEffect(() => {
+    const advance = feedback.current?.querySelector("button")
+    if (guesses.length) {
+      const target = advance ?? choices.current?.querySelector<HTMLButtonElement>("button:enabled")
+      target?.focus({ preventScroll: true })
+    }
+    const reveal = advance ?? feedback.current?.firstElementChild
+    reveal?.scrollIntoView({ block: "nearest" })
+  }, [guesses])
   function move(to: number) {
     if (to === words.length) {
       play("complete")
@@ -158,7 +169,7 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
             </div>
           </div>
         </div>
-        <div className={styles.options}>
+        <div className={styles.options} ref={choices} data-vowels={!level || undefined}>
           {options.map((choice) => {
             const tried = guesses.includes(choice)
             return (
@@ -174,7 +185,7 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
             )
           })}
         </div>
-        <div className={styles.feedback} role="status">
+        <div className={styles.feedback} ref={feedback} role="status">
           {correct ? (
             <div>
               <strong>That’s right!</strong> <span lang="ja">{example}</span>

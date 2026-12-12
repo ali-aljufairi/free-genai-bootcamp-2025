@@ -620,6 +620,9 @@
 .feedback button {
   flex-shrink: 0;
 }
+.quiz > button {
+  min-height: 44px;
+}
 .finish {
   text-align: center;
   padding-top: 22px;
@@ -876,6 +879,9 @@
     grid-template-columns: 1fr;
     gap: 9px;
   }
+  .options[data-vowels] {
+    grid-template-columns: repeat(3, 1fr);
+  }
   .options button {
     padding: 10px;
     min-height: 51px;
@@ -915,5 +921,78 @@
   }
   .choice svg {
     width: 17px;
+  }
+}
+@media (max-width: 965px) and (max-height: 780px), (max-height: 630px) {
+  .intro:has(.quiz) {
+    padding-top: 10px;
+  }
+  .intro:has(.quiz) .topLine {
+    min-height: 44px;
+    padding-bottom: 4px;
+  }
+  .meter {
+    margin-block: 6px;
+  }
+  .challenge {
+    padding-block: 6px 18px;
+  }
+  .challenge > :is(img, [data-mochi]) {
+    max-width: 22dvh;
+  }
+  .glyph {
+    margin-top: 8px;
+  }
+  .options button {
+    min-height: 48px;
+    padding-block: 8px;
+  }
+  .feedback {
+    min-height: 56px;
+    gap: 10px;
+    padding-block: 12px;
+    font-size: 1rem;
+  }
+}
+@media (min-width: 540px) and (max-height: 500px) {
+  .challenge {
+    padding-block: 6px 10px;
+  }
+  .challenge > :is(img, [data-mochi]) {
+    max-width: 56px;
+  }
+  .challenge > div {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .challenge h1 {
+    font-size: 20px;
+  }
+  .glyph {
+    margin-top: 0;
+  }
+  .glyph b {
+    font-size: 36px;
+  }
+  .options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .options button {
+    padding-inline: 4px;
+    font-size: 16px;
+  }
+  .feedback {
+    padding-block: 8px;
+    flex-wrap: nowrap;
+    font-size: 0.95rem;
+  }
+  .feedback button {
+    width: auto;
+  }
+}
+@media (max-width: 360px) {
+  .challenge h1 {
+    font-size: 20px;
   }
 }

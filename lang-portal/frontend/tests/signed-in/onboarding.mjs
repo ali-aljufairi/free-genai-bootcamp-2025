@@ -166,6 +166,8 @@ async function memberShell(page) {
 }
 
 async function tour(page, { plan }) {
+  if (plan === "free" && page.viewportSize().width < 640)
+    await page.setViewportSize({ width: 320, height: 640 })
   await visit(page, "/")
   await link(page, "Take a tour").click()
   const aside = page.getByRole("complementary", { name: "Guided tour" })
@@ -193,6 +195,13 @@ async function tour(page, { plan }) {
     await expect(aside).toContainText(index + 1 + " / " + targets.length)
     await expect(highlighted).toHaveAttribute("id", target)
     await expect(highlighted).toBeInViewport()
+    if (target === "pricing-table-section") {
+      await expect(highlighted.getByRole("heading", { name: "Compare plans" })).toBeInViewport({ ratio: 1 })
+      await expect(highlighted.getByRole("heading", { name: "Basic" })).toBeInViewport({ ratio: 1 })
+      await expect(highlighted).toContainText("Limited conversation practice")
+      await expect(highlighted).toContainText("Vocabulary and kanji flashcards")
+      await expect(highlighted).toContainText("Additional lessons")
+    }
     if (index === 1) {
       await link(page, "Previous step").click()
       await expect(highlighted).toHaveAttribute("id", "hero-section")
@@ -216,6 +225,18 @@ async function filteredTour(page) {
   await expect(page.locator("[data-touring=true]")).toHaveCount(0)
 }
 
+function offer(name, features) {
+  return {
+    id: name,
+    name,
+    publiclyVisible: true,
+    forPayerType: "user",
+    isRecurring: true,
+    fee: { amount: 500, amountFormatted: "5.00", currencySymbol: "$", currency: "USD" },
+    features: features.map((title) => ({ id: title, name: title })),
+  }
+}
+
 export const onboardingCases = [
   ["member navigation, fixed header and history", {}, memberShell],
   ["learner switch clears unsaved goals and the previous cache", {}, switchAccount],
@@ -232,7 +253,17 @@ export const onboardingCases = [
     lessonSignup,
   ],
   ["new course after completing another public lesson", {}, changeCourse],
-  ["free guided tour through plans", { plan: "free" }, tour],
+  [
+    "free guided tour through plans",
+    {
+      plan: "free",
+      offers: [
+        offer("Basic", ["Grammar Practice", "Word & Kanji Flash card", "Companian Study limited"]),
+        offer("Pro", ["All Basic Features", "Unlimited Companion study", "Additional lessons"]),
+      ],
+    },
+    tour,
+  ],
   ["paid guided tour through study tools", { plan: "pro" }, tour],
   ["guided tour after changing study filters", {}, filteredTour],
 ]

@@ -60,7 +60,9 @@ export default function TourGuide() {
       target = document.getElementById(active.id)
       if (!target) return
       target.dataset.touring = "true"
-      target.scrollIntoView({ block: "center", behavior: "instant" })
+      const area = document.getElementById("content")
+      const alignTop = active.step === "plans" || (area && target.offsetHeight > area.clientHeight)
+      target.scrollIntoView({ block: alignTop ? "start" : "center", behavior: "instant" })
       observer.disconnect()
     }
     const observer = new MutationObserver(mark)

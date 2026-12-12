@@ -151,7 +151,9 @@ export default clerkMiddleware(
           return NextResponse.json({ error: "Sign in required" }, { status: 401 })
         }
         const login = new URL("/sign-in", req.url)
-        login.searchParams.set("redirect_url", req.nextUrl.pathname + req.nextUrl.search)
+        const destination = req.nextUrl.clone()
+        destination.searchParams.delete("_rsc")
+        login.searchParams.set("redirect_url", destination.pathname + destination.search)
         return NextResponse.redirect(login)
       }
     }
