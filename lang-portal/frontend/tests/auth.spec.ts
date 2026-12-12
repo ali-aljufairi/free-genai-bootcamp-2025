@@ -44,3 +44,15 @@ test("phone sign-in fits without horizontal scrolling", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Sorami home" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test("Clerk leaves room for the Last used label and focus rings", async ({ page }) => {
+  await page.goto("/sign-in")
+  const card = page.locator(".cl-cardBox").first()
+  await expect(card).toBeVisible()
+  for (const width of [320, 390, 1366]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(card).toHaveCSS("overflow", "visible")
+    const hint = card.locator(".cl-lastAuthenticationStrategyBadge")
+    if (await hint.count()) await expect(hint).toBeInViewport({ ratio: 1 })
+  }
+})

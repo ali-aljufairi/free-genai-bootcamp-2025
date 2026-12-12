@@ -17,6 +17,7 @@ import PostHogUserIdentity from "@/components/providers/posthog-user-identity"
 import { Toaster } from "@/components/ui/sonner"
 import { useRecordStudyVisit } from "@/stores/study-shortcuts"
 import { HideEnglish } from "@/components/study/translation"
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { useUserSettings } from "@/hooks/api/useUserSettings"
 import styles from "@/components/layout/shell.module.css"
 
@@ -27,6 +28,7 @@ function Content({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const { isSignedIn } = useAuth()
   const settings = useUserSettings()
+  const shortcuts = useKeyboardShortcuts()
   useRecordStudyVisit()
   const scroll = useRef<HTMLElement>(null)
   const coachToggle = useRef<HTMLButtonElement>(null)
@@ -194,7 +196,7 @@ function Content({ children }: { children: ReactNode }) {
                 onClick={toggleCoach}
               >
                 <span aria-hidden="true">
-                  Ask Mochi <kbd>⌘⇧M</kbd>
+                  Ask Mochi <kbd>{shortcuts.mochi}</kbd>
                 </span>
                 <LearnerMochi pose="hello" width={92} height={82} />
                 <svg aria-hidden="true" className={styles.bubble} viewBox="0 0 36 34">

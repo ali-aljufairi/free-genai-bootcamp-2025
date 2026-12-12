@@ -91,6 +91,60 @@ async function navigation(page) {
   await inspect(page, "body")
 }
 
+async function commandSearch(page) {
+  if (page.viewportSize().width < 640) await page.setViewportSize({ width: 320, height: 640 })
+  await visit(page, "/dashboard")
+  const trigger = button(page, "Search actions")
+  const input = page.getByRole("combobox", { name: "Search destinations and activities" })
+  const selected = page.getByRole("option", { selected: true })
+  await page.keyboard.press("Meta+k")
+  await expect(input).toBeFocused()
+  await expect(trigger).toBeHidden()
+  assert.ok(
+    await input.evaluate(async (el) => {
+      await document.fonts.ready
+      const context = document.createElement("canvas").getContext("2d")
+      const style = getComputedStyle(el, "::placeholder")
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      return context.measureText(el.placeholder).width <= el.clientWidth
+    }),
+    "the complete search hint should fit next to the close button",
+  )
+  for (const [value, name] of [
+    ["かんじ", "Practice · Kanji"],
+    ["srs", "Review"],
+    ["vocab list", "Vocabulary"],
+    ["trial code", "Billing"],
+  ]) {
+    await input.fill(value)
+    await expect(selected).toHaveText(name)
+  }
+  await input.fill("no such command")
+  await expect(page.getByRole("status").filter({ hasText: "No matches" })).toBeVisible()
+  await input.press("Escape")
+  await expect(input).toHaveValue("")
+  await expect(input).toBeFocused()
+  await input.press("ArrowUp")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  await input.press("ArrowDown")
+  await expect(selected).toHaveText("Today")
+  await input.press("Tab")
+  await expect(button(page, "Close search")).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(input).toBeHidden()
+  await trigger.click()
+  if (page.viewportSize().width > 640) {
+    await page.getByRole("option", { name: "Vocabulary", exact: true }).hover()
+    await expect(selected).toHaveText("Vocabulary")
+    await expect(input).toBeFocused()
+    await input.press("Enter")
+    await expect(page).toHaveURL(origin + "/vocabulary")
+  } else {
+    await button(page, "Close search").tap()
+    await expect(trigger).toBeFocused()
+  }
+}
+
 async function focusReturn(page) {
   await visit(page, "/dashboard")
   const trigger = button(page, "Search actions")
@@ -352,6 +406,7 @@ test("offline signed-in components", async (t) => {
     ["study filters, reorder and session links", {}, study],
     ["custom practice and keeping an answered set", {}, changedSettings],
     ["command navigation", {}, navigation],
+    ["command visibility, keyboard and pointer agreement", {}, commandSearch],
     ["return focus on Escape", {}, focusReturn],
     ["dark settings", {}, darkSettings],
     ["review error recovery", { failStats: true }, review],

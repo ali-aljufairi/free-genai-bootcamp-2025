@@ -213,6 +213,8 @@ export function StudySessionHub() {
             )}
             <button
               type="button"
+              aria-label={editing ? "Done" : "Reorder"}
+              title={editing ? "Done" : "Reorder"}
               aria-pressed={editing}
               onClick={() => {
                 setFilter(0)
@@ -220,8 +222,13 @@ export function StudySessionHub() {
               }}
             >
               <ListOrdered size={17} />
-              {editing ? "Done" : "Reorder"}
+              {editing ? "Done" : <span className={styles.reorder}>Reorder</span>}
             </button>
+            {!editing && (
+              <Link href="/study/courses">
+                Courses <ArrowRight size={16} aria-hidden />
+              </Link>
+            )}
           </div>
         </div>
         {!hasActiveSubscription && isLoaded && (
@@ -233,7 +240,7 @@ export function StudySessionHub() {
           </p>
         )}
         {!editing && (
-          <div className={styles.filters}>
+          <div className={styles.filters} role="group" aria-label="Filter activities">
             {groupNames.map((name, index) => (
               <button
                 type="button"
@@ -244,9 +251,6 @@ export function StudySessionHub() {
                 {name}
               </button>
             ))}
-            <Link href="/study/courses">
-              Courses <ArrowRight size={16} />
-            </Link>
           </div>
         )}
         <p aria-live="polite" className="sr-only">

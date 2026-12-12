@@ -141,6 +141,55 @@ async function unavailable(page) {
   }
 }
 
+async function search(page) {
+  await page.addInitScript(() => localStorage.setItem("theme", "dark"))
+  await visit(page, "/grammar")
+  await expect(heading(page, "〜ながら")).toBeVisible()
+  const field = page.getByRole("searchbox", { name: "Search grammar patterns" })
+  const area = page.getByRole("search")
+  const hint = area.locator("kbd")
+  const touch = page.viewportSize().width < 640
+  if (touch) {
+    await expect(hint).toBeHidden()
+    const n5 = await button(page, "N5").boundingBox()
+    assert.ok(n5.width >= 44 && n5.height >= 44)
+    await area.tap({ position: { x: 20, y: 20 } })
+  } else {
+    await expect(hint).toBeVisible()
+    const idle = await field.evaluate((el) => getComputedStyle(el).borderColor)
+    await area.hover()
+    await expect(field).not.toHaveCSS("border-color", idle)
+    const box = await area.boundingBox()
+    await area.click({ position: { x: box.width - 20, y: 20 } })
+    await expect(field).toBeFocused()
+    await field.blur()
+    await area.click({ position: { x: 20, y: 20 } })
+  }
+  await expect(field).toBeFocused()
+  await expect(field).toHaveCSS("outline-style", "solid")
+  await expect(hint).toBeHidden()
+  await field.dispatchEvent("compositionstart")
+  await field.fill("ながら")
+  await field.press("Enter")
+  assert.equal(new URL(page.url()).searchParams.get("q"), null)
+  await field.dispatchEvent("compositionend")
+  await expect(heading(page, "です")).toHaveCount(0)
+  assert.equal(new URL(page.url()).searchParams.get("q"), "ながら")
+  await field.blur()
+  await page.keyboard.press("/")
+  await expect(field).toBeFocused()
+  await page.keyboard.type("missing")
+  await expect(field).toHaveValue("missing")
+  await expect(heading(page, "No matching grammar points")).toBeVisible()
+  await expect(link(page, "Check my JLPT level")).toHaveCount(0)
+  await inspect(page)
+  await button(page, "Clear search").click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue("")
+  await expect(heading(page, "です")).toBeVisible()
+  assert.equal(new URL(page.url()).searchParams.has("q"), false)
+}
+
 async function grammar(page) {
   await visit(page, "/grammar")
   await expect(heading(page, "Couldn’t load grammar points")).toBeVisible()
@@ -228,6 +277,7 @@ export const libraryCases = [
     firstFavorite,
   ],
   ["unknown group and free grammar guards", { plan: "free" }, unavailable],
+  ["library search, Japanese composition, shortcuts and empty results", {}, search],
   [
     "grammar list, filters, examples, learned retry and return",
     {

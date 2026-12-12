@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import { UserButton, useAuth } from "@clerk/nextjs"
 import { ArrowRight, Moon, Search, Sun, X } from "lucide-react"
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
+import { lessons } from "@/lib/intro-lessons"
 import { useMochi } from "@/components/coach/mochi-rewards"
 import { SoundToggle } from "@/components/study/sound-toggle"
 import Logo from "@/components/ui/Logo"
@@ -19,13 +21,25 @@ const visitor = [
   ["Pricing", "/pricing"],
 ]
 const member = [
-  ["Today", "/dashboard"],
-  ["Study", "/study"],
-  ["Review", "/srs-review"],
-  ["Vocabulary", "/vocabulary"],
-  ["Grammar", "/grammar"],
-  ["Groups", "/groups"],
+  ["Today", "/dashboard", "home progress stats dashboard"],
+  ["Study", "/study", "activities practice tools"],
+  ["Review", "/srs-review", "srs due cards spaced repetition 復習 ふくしゅう"],
+  ["Vocabulary", "/vocabulary", "vocab list words dictionary library 語彙 単語 たんご"],
+  ["Grammar", "/grammar", "patterns library 文法 ぶんぽう"],
+  ["Groups", "/groups", "saved lists favorites collections library"],
 ]
+
+const practiceKeywords: Record<string, string> = {
+  words: "vocab words 単語",
+  kanji: "漢字 かんじ",
+  grammar: "文法 ぶんぽう",
+  reading: "読解 どっかい",
+  drawing: "draw write strokes 書き方",
+  speech: "speaking pronunciation microphone",
+  "companion-study": "companion voice speaking 会話",
+  chat: "messages 質問",
+  agent: "lesson planning",
+}
 
 type NavbarProps = {
   coachOpen: boolean
@@ -50,12 +64,15 @@ export default function Navbar({
 }: NavbarProps) {
   const { isSignedIn } = useAuth()
   const { customize } = useMochi()
+  const shortcuts = useKeyboardShortcuts()
   const { resolvedTheme, setTheme } = useTheme()
   const pathname = usePathname()
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [highlight, setHighlight] = useState(0)
   const toggle = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  const panel = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const commands = useRef<HTMLDivElement>(null)
   const toggleLabel = expanded ? "Collapse sidebar" : "Expand sidebar"
@@ -78,16 +95,21 @@ export default function Navbar({
   const pages = isSignedIn
     ? [
         ...member,
-        ["Settings", "/settings"],
+        ["Settings", "/settings", "account profile preferences"],
+        ["Learning preferences", "/settings/learning", "settings language JLPT level daily goal"],
+        ["Practice settings", "/settings/practice"],
+        ["Billing", "/settings/billing", "settings subscription trial code redeem"],
         ["Free lessons", "/learn"],
         ["My learning goal", "/onboarding"],
         ["Flashcards", "/study/flashcards"],
         ["Courses", "/study/courses"],
-        ["Plans", "/pricing"],
+        ["Plans", "/pricing", "pricing"],
       ]
     : [...visitor, ["Sign in", "/sign-in"], ["Create account", "/sign-up"]]
+  const terms = query.trim().toLowerCase().split(/\s+/)
   const actions = [
-    ...pages.map(([title, url]) => ({ title, run: () => navigate(url) })),
+    ...pages.map(([title, url, keywords]) => ({ title, keywords, run: () => navigate(url) })),
+
     ...(isSignedIn
       ? [
           { title: coachOpen ? "Close Ask Mochi" : "Ask Mochi", run: onCoachToggle },
@@ -97,42 +119,75 @@ export default function Navbar({
     ...(isSignedIn && !mobile ? [{ title: toggleLabel, run: onSidebarToggle }] : []),
     { title: "Take a tour", run: () => navigate("/?tour=welcome") },
     { title: "Switch light or dark theme", run: appearance },
+    ...lessons.map(({ name, slug, heading }) => ({
+      title: name + " · " + heading,
+      keywords: "lesson " + slug,
+      run: () => navigate("/learn/" + slug),
+    })),
     ...studyOptions.map((option) => ({
+      keywords: practiceKeywords[option.type],
       title: "Practice · " + option.title,
       run: () => study(option.type, "session" in option),
     })),
-  ].filter((x) => x.title.toLowerCase().includes(query.trim().toLowerCase()))
+  ].filter((action) => {
+    const text = (action.title + " " + ("keywords" in action ? (action.keywords ?? "") : "")).toLowerCase()
+    return terms.every((term) => text.includes(term))
+  })
+  const selected = Math.min(highlight, Math.max(0, actions.length - 1))
+  const closeSearch = useCallback(() => {
+    open(false)
+    returnFocus.current = true
+  }, [open])
 
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (
-        isSignedIn &&
-        (e.ctrlKey || e.metaKey) &&
-        e.shiftKey &&
-        e.key.toLowerCase() === "m" &&
-        !e.isComposing
-      ) {
+      if (e.isComposing || e.defaultPrevented || e.altKey) return
+      if (isSignedIn && (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "m") {
         e.preventDefault()
         open(false)
         onCoachToggle()
         return
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault()
-        open(!commandsOpen)
+        if (e.repeat) return
+        if (commandsOpen) closeSearch()
+        else open(true)
       }
       if (e.key === "Escape" && commandsOpen) {
-        open(false)
-        toggle.current?.focus()
+        e.preventDefault()
+        if (input.current?.value) {
+          setQuery("")
+          setHighlight(0)
+          input.current.focus()
+        } else closeSearch()
       }
     }
     document.addEventListener("keydown", handle)
-    if (commandsOpen) input.current?.focus()
     return () => document.removeEventListener("keydown", handle)
-  }, [open, commandsOpen, isSignedIn, onCoachToggle])
+  }, [open, closeSearch, commandsOpen, isSignedIn, onCoachToggle])
+
   useEffect(() => {
-    commands.current?.children[highlight]?.scrollIntoView({ block: "nearest" })
-  }, [highlight])
+    if (!commandsOpen) {
+      if (returnFocus.current) toggle.current?.focus({ preventScroll: true })
+      returnFocus.current = false
+      return
+    }
+    const dismiss = (event: Event) => {
+      if (!(event.target instanceof Node)) return
+      if (!toggle.current?.contains(event.target) && !panel.current?.contains(event.target)) open(false)
+    }
+    input.current?.focus()
+    document.addEventListener("click", dismiss)
+    document.addEventListener("focusin", dismiss)
+    return () => {
+      document.removeEventListener("click", dismiss)
+      document.removeEventListener("focusin", dismiss)
+    }
+  }, [commandsOpen, open])
+  useEffect(() => {
+    commands.current?.children[selected]?.scrollIntoView({ block: "nearest" })
+  }, [selected, query])
   const execute = (index: number) => {
     const action = actions[index]
     if (action) {
@@ -159,7 +214,7 @@ export default function Navbar({
     pathname === url || pathname.startsWith(url + "/") ? ("page" as const) : undefined
   return (
     <header className={styles.header} data-member={isSignedIn || undefined}>
-      <div className={styles.bar}>
+      <div className={styles.bar} hidden={commandsOpen}>
         {(!isSignedIn || mobile) && (
           <Link
             className={styles.brand}
@@ -191,24 +246,23 @@ export default function Navbar({
           <button
             type="button"
             className={styles.commands}
-            title="Search actions (⌘K)"
-            aria-label={isSignedIn ? undefined : "Search actions"}
+            title={`Search Sorami (${shortcuts.search})`}
+            aria-label="Search actions"
+            aria-controls={commandsOpen ? "command-panel" : undefined}
             aria-keyshortcuts="Meta+K Control+K"
             aria-expanded={commandsOpen}
             ref={toggle}
             onClick={() => open(!commandsOpen)}
           >
-            <Search size={19} />
-            {isSignedIn && (
-              <span className={styles.searchLabel}>
-                Search actions <kbd aria-hidden="true">⌘K</kbd>
-              </span>
-            )}
+            <Search size={18} aria-hidden />
+            <span className={styles.searchLabel}>Search Sorami</span>
+            <kbd aria-hidden="true">{shortcuts.search}</kbd>
           </button>
           <button
             type="button"
             className={styles.theme}
             aria-label="Switch light or dark theme"
+            title={resolvedTheme === "dark" ? "Use light theme" : "Use dark theme"}
             onClick={appearance}
           >
             <Sun size={19} />
@@ -218,14 +272,17 @@ export default function Navbar({
         </div>
       </div>
       {commandsOpen && (
-        <div className={styles.palette}>
+        <div className={styles.palette} id="command-panel" ref={panel}>
           <div>
             <Search aria-hidden size={19} />
             <input
               ref={input}
               aria-label="Search destinations and activities"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               value={query}
-              placeholder="Find a lesson, tool or page"
+              placeholder="Find a lesson or tool"
               onChange={(e) => {
                 setQuery(e.target.value)
                 setHighlight(0)
@@ -233,32 +290,38 @@ export default function Navbar({
               role="combobox"
               aria-expanded="true"
               aria-controls="actions"
-              aria-activedescendant={actions.length ? "command-" + highlight : undefined}
+              aria-activedescendant={actions.length ? "command-" + selected : undefined}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return
                 if (e.key === "Enter") {
                   e.preventDefault()
-                  execute(highlight)
+                  execute(selected)
                 }
                 if (actions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
                   e.preventDefault()
                   setHighlight(
-                    (highlight + (e.key === "ArrowDown" ? 1 : -1) + actions.length) % actions.length,
+                    (selected + (e.key === "ArrowDown" ? 1 : -1) + actions.length) % actions.length,
                   )
                 }
               }}
             />
-            <button aria-label="Close search" onClick={() => open(false)}>
-              <X size={20} />
+            <button type="button" aria-label="Close search" title="Close search" onClick={closeSearch}>
+              <kbd aria-hidden="true">Esc</kbd>
+              <X size={20} aria-hidden />
             </button>
           </div>
-          <div role="listbox" aria-label="Actions" id="actions" ref={commands}>
+          <div role="listbox" aria-label="Actions" id="actions" tabIndex={-1} ref={commands}>
             {actions.map(({ title }, index) => (
               <button
                 role="option"
                 type="button"
                 id={"command-" + index}
-                aria-selected={highlight === index}
+                aria-selected={selected === index}
+                tabIndex={-1}
+                onMouseDown={(event) => event.preventDefault()}
+                onPointerMove={(event) => {
+                  if (event.pointerType === "mouse" && selected !== index) setHighlight(index)
+                }}
                 key={title}
                 onClick={() => execute(index)}
               >
@@ -266,8 +329,8 @@ export default function Navbar({
                 <ArrowRight size={16} />
               </button>
             ))}
-            {!actions.length && <p>No matches. Try “kanji” or “lesson”.</p>}
           </div>
+          {!actions.length && <p role="status">No matches. Try “kanji” or “lesson”.</p>}
         </div>
       )}
     </header>

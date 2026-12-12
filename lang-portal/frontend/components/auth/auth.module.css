@@ -167,11 +167,34 @@
   width: 100%;
   min-width: 0;
   max-width: none;
+  margin: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   padding: 0;
+}
+
+.widget :global(.cl-cardBox) {
+  overflow: visible;
+}
+
+.widget :global(.cl-lastAuthenticationStrategyBadge) {
+  color: var(--primary);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  height: auto;
+  padding: 1px 0.45rem;
+}
+
+.widget :global(.cl-socialButtonsBlockButton) :global(.cl-lastAuthenticationStrategyBadge) {
+  right: 0.75rem;
+  transform: translateY(-50%);
 }
 
 .widget[data-start="true"] :global(.cl-header),

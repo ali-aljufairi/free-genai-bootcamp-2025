@@ -66,6 +66,7 @@ export function LibrarySearch({ value, label }: { value: string; label: string }
     function onKeyDown(event: KeyboardEvent) {
       if (
         event.key !== "/" ||
+        event.repeat ||
         event.defaultPrevented ||
         event.altKey ||
         event.metaKey ||
@@ -74,7 +75,9 @@ export function LibrarySearch({ value, label }: { value: string; label: string }
         document.querySelector('[role="dialog"]') ||
         (event.target instanceof HTMLElement &&
           (event.target.isContentEditable ||
-            event.target.closest("input, select, textarea, [role=combobox]")))
+            event.target.closest(
+              "input, select, textarea, [role=combobox], [role=textbox], [role=searchbox]",
+            )))
       )
         return
       event.preventDefault()
@@ -97,6 +100,11 @@ export function LibrarySearch({ value, label }: { value: string; label: string }
       <input
         ref={input}
         type="search"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        enterKeyHint="search"
         placeholder={label}
         aria-label={label}
         aria-keyshortcuts="/"
@@ -105,7 +113,7 @@ export function LibrarySearch({ value, label }: { value: string; label: string }
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
+          if (composing || event.nativeEvent.isComposing) return
           if (event.key === "Escape" && draft) {
             event.preventDefault()
             event.stopPropagation()
@@ -119,7 +127,7 @@ export function LibrarySearch({ value, label }: { value: string; label: string }
           <X size={17} aria-hidden />
         </button>
       ) : (
-        <kbd aria-hidden>/</kbd>
+        <kbd aria-hidden="true">/</kbd>
       )}
     </div>
   )
@@ -139,7 +147,7 @@ export function LevelFilters({
   const all = !selected.length || selected.length === levels.length
   return (
     <div
-      className={styles.levels}
+      className={styles.levels + " " + styles.jlpt}
       role="group"
       aria-label={multiple ? "JLPT levels, select one or more" : "JLPT level"}
     >

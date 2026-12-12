@@ -162,10 +162,16 @@ export function GrammarBrowser() {
         <LibraryLoading label="Loading grammar…" />
       ) : !slice.length ? (
         <LibraryState title={hasFilters ? "No matching grammar points" : "No grammar points available"}>
-          <p>Grammar covers your JLPT level and the levels leading up to it.</p>
-          <Link className={styles.action} href="/settings">
-            Check my JLPT level
-          </Link>
+          {hasFilters && data.length > 0 ? (
+            <p>Try another pattern or clear the filters to see all available grammar points.</p>
+          ) : (
+            <>
+              <p>Grammar covers your JLPT level and the levels leading up to it.</p>
+              <Link className={styles.action} href="/settings/learning">
+                Check my JLPT level
+              </Link>
+            </>
+          )}
         </LibraryState>
       ) : (
         <>

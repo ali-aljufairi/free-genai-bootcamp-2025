@@ -55,6 +55,9 @@
 
 .consent a,
 .billing a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -70,7 +73,7 @@
   font-size: 0.975rem;
   text-align: center;
   color: var(--muted-foreground);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .billing {
@@ -90,10 +93,7 @@
 }
 
 .billing a {
-  display: inline-flex;
-  align-items: center;
   gap: 0.35em;
-  min-height: 44px;
   margin-top: 0.6rem;
   font-weight: 560;
 }

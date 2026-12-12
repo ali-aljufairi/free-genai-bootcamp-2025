@@ -186,6 +186,10 @@
   width: var(--size);
 }
 
+:global(.dark) .stats svg {
+  stroke: color-mix(in srgb, var(--ink), var(--sky) 52%);
+}
+
 .stats dt,
 .row span > span,
 .row time,

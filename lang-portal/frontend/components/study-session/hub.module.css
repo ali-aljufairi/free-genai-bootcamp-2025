@@ -31,25 +31,32 @@
   line-height: 1.18;
 }
 .actions {
-  gap: 16px;
+  gap: clamp(10px, 2.5cqw, 18px);
 }
 .actions :is(button, a),
-.filters button,
-.filters a {
+.filters button {
   min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
   font-size: clamp(14px, 1.9cqw, 16px);
   font-weight: 520;
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
-.actions button,
-.filters a {
+.actions :is(button, a) {
   color: var(--primary);
 }
-.actions :is(button, a):hover,
-.filters a:hover {
+.actions a::before {
+  content: "";
+  height: 1.1em;
+  width: 1px;
+  background: var(--border);
+  margin-inline-end: clamp(3px, 2.5cqw - 7px, 11px);
+}
+.actions :is(button, a):hover {
   text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .filters {
   margin-top: 8px;
@@ -72,9 +79,6 @@
   inset: auto 0 -1px;
   height: 2px;
   background: currentColor;
-}
-.filters a {
-  margin-left: auto;
 }
 .grouped,
 .flat {
@@ -171,7 +175,19 @@
   .title {
     font-size: 22px;
   }
-  .filters a {
-    margin-inline-start: 0;
+  .filters {
+    column-gap: 8px;
+    justify-content: space-between;
+  }
+}
+@container (max-width: 325px) {
+  .top {
+    column-gap: 6px;
+  }
+  .title {
+    font-size: 20px;
+  }
+  .reorder {
+    display: none;
   }
 }

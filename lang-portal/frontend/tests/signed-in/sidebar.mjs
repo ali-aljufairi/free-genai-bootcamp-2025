@@ -70,6 +70,11 @@ async function compactNavigation(page) {
   const rail = await side.boundingBox()
   const workspace = await main.boundingBox()
   const header = await banner.boundingBox()
+  const trigger = button(banner, "Search actions")
+  const shortcut = trigger.locator("kbd")
+  const searchPosition = await trigger.boundingBox()
+  await expect(shortcut).toBeVisible()
+  await expect(shortcut).toHaveText(/^(⌘K|Ctrl\+K)$/)
 
   async function checkWidth(width) {
     await expect.poll(async () => (await side.boundingBox()).width).toBe(width)
@@ -81,6 +86,18 @@ async function compactNavigation(page) {
     }
     assert.deepEqual(await main.boundingBox(), workspace)
     assert.deepEqual(await banner.boundingBox(), header)
+    assert.deepEqual(await trigger.boundingBox(), searchPosition)
+    assert.ok(searchPosition.x > wide.x + wide.width)
+    await expect(shortcut).toBeInViewport({ ratio: 1 })
+    assert.ok(
+      await trigger.evaluate((element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect()
+        return [left + 3, (left + right) / 2, right - 3].every((x) =>
+          [top + 3, bottom - 3].every((y) => element.contains(document.elementFromPoint(x, y))),
+        )
+      }),
+      "the entire search button must be clear of the sidebar",
+    )
   }
 
   async function checkRail() {

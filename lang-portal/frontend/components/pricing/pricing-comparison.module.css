@@ -13,8 +13,14 @@
   line-height: 1.5;
 }
 
+.notice a {
+  display: inline-flex;
+}
+
 .notice a,
 .more {
+  align-items: center;
+  min-height: 44px;
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -189,11 +195,6 @@ a.current:hover {
   width: fit-content;
   max-width: 100%;
   margin: 2rem auto 0;
-}
-
-.more {
-  min-height: 44px;
-  align-items: center;
 }
 
 .notice .action {
