@@ -1,113 +1,109 @@
 "use client"
+
+import { useState } from "react"
+import { addMonths, eachDayOfInterval, endOfMonth, format, isSameDay, startOfMonth } from "date-fns"
+import { ChevronLeft, ChevronRight } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useActivityDates } from "@/hooks/api/useDashboard"
-import { useMemo } from "react"
+import { cn } from "@/lib/utils"
+
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 export function StreakCalendar() {
-  const isDark = true
-  const { data, isLoading, error } = useActivityDates()
+  const { data, isLoading, isError, refetch } = useActivityDates()
+  const [offset, setOffset] = useState(0)
 
-  // Convert activity dates to a map for quick lookup
-  const activityData = useMemo<Record<string, boolean>>(() => {
-    if (error) {
-      return {}
-    }
-
-    const activityMap: { [key: string]: boolean } = {}
-
-    if (data?.dates && Array.isArray(data.dates)) {
-      data.dates.forEach((dateStr: string) => {
-        // Ensure date is in correct format (YYYY-MM-DD)
-        let normalizedDate = dateStr;
-        if (normalizedDate.includes('T')) {
-          normalizedDate = normalizedDate.split('T')[0];
-        }
-        activityMap[normalizedDate] = true;
-      });
-    }
-
-    return activityMap;
-  }, [data?.dates, error]);
-
-  // Generate last 28 days (4 weeks)
-  const days = useMemo(() => {
-    return Array.from({ length: 28 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - 27 + i)
-      const dateKey = date.toISOString().split('T')[0] // YYYY-MM-DD format
-      return {
-        date,
-        dateKey,
-        hasActivity: activityData[dateKey] || false,
-      }
-    })
-  }, [activityData])
-
-  // Group days by week
-  const weeks = useMemo(() => {
-    const result = []
-    for (let i = 0; i < days.length; i += 7) {
-      result.push(days.slice(i, i + 7))
-    }
-    return result
-  }, [days])
-
-  // Get day names for the header
-  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+  const today = new Date()
+  const month = addMonths(startOfMonth(today), offset)
+  const days = eachDayOfInterval({ start: month, end: endOfMonth(month) })
+  // The API returns calendar dates. Keep the date portion even when a timestamp is present.
+  const studied = new Set(data?.dates?.map(date => date.slice(0, 10)))
+  const calendar = days.map(date => {
+    const key = format(date, "yyyy-MM-dd")
+    return { date, key, active: studied.has(key) }
+  })
+  const count = calendar.filter(day => day.active).length
 
   return (
-    <div className="w-full px-1">
-      <div className="flex justify-between items-center mb-2">
-        <h3 className="text-sm font-medium">Activity Calendar</h3>
-      </div>
-
-      {error && (
-        <p className="text-xs text-muted-foreground mb-2">
-          Calendar data is temporarily unavailable. Showing no-activity state.
-        </p>
-      )}
-
-      <div className="grid grid-cols-7 gap-1 mb-1.5">
-        {dayNames.map((day) => (
-          <div key={day} className="text-xs text-center text-muted-foreground font-medium py-0.5">
-            {day}
-          </div>
-        ))}
+    <section aria-label="Study calendar" className="min-w-0 p-5 sm:p-6 xl:p-8">
+      <div className="flex items-center justify-between gap-1">
+        <h2 className="font-display text-xl font-medium tracking-tight sm:text-2xl" aria-live="polite">
+          {format(month, "MMMM yyyy")}
+        </h2>
+        <div className="flex">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Previous month"
+            onClick={() => setOffset(current => current - 1)}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Next month"
+            disabled={offset === 0}
+            onClick={() => setOffset(current => current + 1)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
-        <div className="h-[140px] flex items-center justify-center">
-          <p className="text-sm text-muted-foreground">Loading calendar data...</p>
-        </div>
+        <Skeleton className="mt-4 h-60" role="status" aria-label="Loading study calendar" />
+      ) : isError && !data ? (
+        <p role="status" className="mt-5 text-sm text-muted-foreground">
+          We couldn’t load your study calendar.{" "}
+          <button type="button" className="text-sea underline" onClick={() => refetch()}>Try again</button>
+        </p>
       ) : (
-        <div className="space-y-1">
-          {weeks.map((week, weekIndex) => (
-            <div key={weekIndex} className="grid grid-cols-7 gap-1">
-              {week.map((day, dayIndex) => {
-                const isToday = new Date().toDateString() === day.date.toDateString()
-                return (
-                  <div
-                    key={dayIndex}
-                    className={`
-                      aspect-square rounded-sm flex items-center justify-center text-xs
-                      transition-all duration-200
-                      ${isToday ? "ring-2 ring-blue-500 dark:ring-blue-400" : ""}
-                      ${day.hasActivity
-                        ? isDark
-                          ? "bg-linear-to-br from-blue-500/90 to-blue-600/90 text-white shadow-sm border border-white/40"
-                          : "bg-linear-to-br from-blue-400/90 to-blue-500/90 text-white shadow-sm border border-white/60"
-                        : "bg-blue-100/40 dark:bg-blue-900/20 text-muted-foreground hover:bg-blue-100/60 dark:hover:bg-blue-900/30"
-                      }
-                    `}
-                    title={`${day.date.toLocaleDateString()}${day.hasActivity ? ' - Activity completed' : ''}`}
-                  >
-                    {day.date.getDate()}
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="mt-4 grid grid-cols-7 justify-items-center gap-y-2 text-sm tabular-nums">
+            {weekdays.map(day => (
+              <span key={day} aria-hidden="true" className="pb-1 text-xs font-medium text-muted-foreground">{day}</span>
+            ))}
+            {calendar.map(({ date, key, active }, index) => {
+              const current = isSameDay(date, today)
+              const label = format(date, "EEEE, MMMM d") + (active ? ", studied" : "")
+              return (
+                <time
+                  key={key}
+                  dateTime={key}
+                  aria-current={current ? "date" : undefined}
+                  title={label}
+                  style={index === 0 ? { gridColumnStart: month.getDay() + 1 } : undefined}
+                  className={cn(
+                    "grid size-7 place-items-center rounded-full sm:size-8",
+                    active && "bg-sea font-medium text-white",
+                    current && "ring-2 ring-vermilion ring-offset-2 ring-offset-card",
+                    date > today && "text-muted-foreground/70",
+                  )}
+                >
+                  <span aria-hidden="true">{date.getDate()}</span>
+                  <span className="sr-only">{label}</span>
+                </time>
+              )
+            })}
+          </div>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-2">
+              <span className="size-2.5 rounded-full bg-sea" />
+              {count} {count === 1 ? "day" : "days"} studied
+            </span>
+            {offset === 0 && (
+              <span className="flex items-center gap-2">
+                <span className="size-2.5 rounded-full border-2 border-vermilion" />
+                Today
+              </span>
+            )}
+          </div>
+        </>
       )}
-    </div>
+    </section>
   )
 }

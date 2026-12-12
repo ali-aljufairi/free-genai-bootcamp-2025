@@ -1,326 +1,172 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useMemo, useState } from "react";
+import { AlertCircle, Search } from "lucide-react";
 import { useGrammarList } from "@/hooks/api/useGrammar";
 import { useUserProfile } from "@/hooks/api/useGroup";
 import { GrammarCard } from "@/components/grammar/GrammarCard";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { SubscriptionGate } from "@/components/subscription/subscription-gate";
-import { AlertCircle, Search, X, CheckCircle2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const JLPT_LEVELS = ["N5", "N4", "N3", "N2", "N1"] as const;
-type JLPTLevel = typeof JLPT_LEVELS[number];
+type JLPTLevel = (typeof JLPT_LEVELS)[number];
 
-// Convert numeric JLPT level (1-5) to level strings (N1-N5)
-// Level 5 = N5, Level 4 = N4, etc.
-// Returns user's level and all levels below (e.g., level 4 returns ["N4", "N5"])
-function getLevelsForUserLevel(userLevel: number): JLPTLevel[] {
-  // userLevel: 5 = N5, 4 = N4, 3 = N3, 2 = N2, 1 = N1
-  // Validate userLevel
-  if (userLevel < 1 || userLevel > 5) {
-    return ["N5"]; // Default to N5 if invalid
+function GrammarBrowser() {
+  const { data, isLoading, error } = useGrammarList();
+  const { data: profile, isLoading: loadingProfile } = useUserProfile();
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const [chosenLevels, setChosenLevels] = useState<JLPTLevel[] | null>(null);
+  const currentLevel = profile?.settings?.current_jlpt_level ?? 5;
+  const levels = useMemo(() => {
+    // A learner's own selection takes precedence over later profile refreshes.
+    if (chosenLevels) return chosenLevels;
+    return JLPT_LEVELS.slice(0, currentLevel >= 1 && currentLevel <= 5 ? 6 - currentLevel : 1);
+  }, [chosenLevels, currentLevel]);
+
+  const results = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return data.filter((point) => {
+      if (!levels.includes(point.level as JLPTLevel)) return false;
+      if (status !== "all" && Boolean(point.is_learned) !== (status === "learned")) return false;
+      return !query || [point.key, point.base_form, point.structure].some((field) =>
+        field?.toLowerCase().includes(query)
+      );
+    });
+  }, [data, search, status, levels]);
+
+  const learned = useMemo(() => data.filter((point) => point.is_learned).length, [data]);
+  const percentage = data.length ? Math.round((learned / data.length) * 100) : 0;
+  const loading = isLoading || (loadingProfile && !chosenLevels);
+
+  function toggleLevel(level: JLPTLevel) {
+    if (!levels.includes(level)) setChosenLevels([...levels, level]);
+    else if (levels.length > 1) setChosenLevels(levels.filter((item) => item !== level));
   }
 
-  // JLPT_LEVELS = ["N5", "N4", "N3", "N2", "N1"]
-  // For userLevel 5 (N5): want ["N5"] → slice from index 0, take 1
-  // For userLevel 4 (N4): want ["N4", "N5"] → slice from index 0, take 2
-  // For userLevel 3 (N3): want ["N3", "N4", "N5"] → slice from index 0, take 3
-  // Pattern: start at index 0, take (6 - userLevel) items
-  const numLevels = 6 - userLevel;
-  return JLPT_LEVELS.slice(0, numLevels) as JLPTLevel[];
+  function clearFilters() {
+    setSearch("");
+    setChosenLevels([...JLPT_LEVELS]);
+    setStatus("all");
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h1 className="font-display text-4xl font-medium tracking-tight sm:text-5xl">Grammar</h1>
+          <span lang="ja" className="text-base tracking-widest text-sea">文法</span>
+        </div>
+        {!isLoading && !error && data.length > 0 && (
+          <div className="w-full space-y-2 sm:w-56">
+            <div className="flex justify-between gap-3 text-sm tabular-nums">
+              <span>{learned} of {data.length} learned</span>
+              <span className="font-medium text-sea">{percentage}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+              <div className="h-full rounded-full bg-sea" style={{ width: `${percentage}%` }} />
+            </div>
+          </div>
+        )}
+      </header>
+
+      <Card className="glass-card overflow-hidden rounded-2xl">
+        <div className="space-y-4 border-b p-4 sm:p-6">
+          <div className="flex flex-wrap gap-3">
+            <div className="relative min-w-0 basis-full sm:flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input
+                type="search"
+                aria-label="Search grammar, base forms or structures"
+                placeholder="Search grammar or structure"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="h-11 rounded-xl bg-card pl-10"
+              />
+            </div>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger aria-label="Learning status" className="h-11 rounded-xl bg-card sm:w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All progress</SelectItem>
+                <SelectItem value="new">Not learned</SelectItem>
+                <SelectItem value="learned">Learned</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div role="group" aria-label="JLPT levels" className="flex flex-wrap items-center gap-1 sm:gap-2">
+            <span className="mr-1 hidden text-sm text-muted-foreground sm:block">JLPT</span>
+            <Button
+              size="sm"
+              variant={levels.length === JLPT_LEVELS.length ? "default" : "ghost"}
+              className="min-w-9 rounded-full px-2 sm:px-4"
+              aria-pressed={levels.length === JLPT_LEVELS.length}
+              aria-label="Select all levels"
+              onClick={() => setChosenLevels([...JLPT_LEVELS])}
+            >
+              All
+            </Button>
+            {JLPT_LEVELS.map((level) => (
+              <Button
+                key={level}
+                size="sm"
+                variant={levels.includes(level) ? "default" : "ghost"}
+                aria-pressed={levels.includes(level)}
+                className="min-w-9 rounded-full px-2 sm:px-4"
+                onClick={() => toggleLevel(level)}
+              >
+                {level}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {error ? (
+          <p role="alert" className="flex items-center justify-center gap-2 p-8 text-vermilion">
+            <AlertCircle className="size-4 shrink-0" />
+            Grammar points couldn’t load. Please try again later.
+          </p>
+        ) : loading ? (
+          <div role="status" className="space-y-5 p-6">
+            <span className="sr-only">Loading grammar points</span>
+            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-14" />)}
+          </div>
+        ) : results.length ? (
+          <>
+            <div className="flex justify-between gap-3 border-b bg-secondary/45 px-4 py-3 text-sm text-muted-foreground sm:px-6">
+              <p role="status">{results.length} of {data.length} grammar {data.length === 1 ? "point" : "points"}</p>
+              {(search || status !== "all" || (chosenLevels && levels.length < JLPT_LEVELS.length)) && (
+                <button type="button" className="font-medium text-sea hover:underline" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              )}
+            </div>
+            <ul className="divide-y">
+              {results.map((point) => <GrammarCard key={point.id} grammarPoint={point} />)}
+            </ul>
+          </>
+        ) : (
+          <div className="space-y-3 px-4 py-14 text-center">
+            <p role="status" className="text-muted-foreground">
+              {data.length ? "No grammar points match your filters." : "No grammar points are available yet."}
+            </p>
+            {data.length > 0 && <Button variant="outline" onClick={clearFilters}>Show all grammar points</Button>}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
 }
 
 export default function GrammarPage() {
-  const { data, isLoading, error } = useGrammarList();
-  const { data: userProfile, isLoading: isLoadingProfile } = useUserProfile();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [learningStatusFilter, setLearningStatusFilter] = useState<boolean | undefined>(undefined);
-
-  // Initialize selected levels based on user's JLPT level
-  const defaultLevels = useMemo(() => {
-    const userLevel = userProfile?.settings?.current_jlpt_level;
-    if (userLevel && typeof userLevel === "number") {
-      return getLevelsForUserLevel(userLevel);
-    }
-    // Default to N5 if user level not available
-    return ["N5"];
-  }, [userProfile?.settings?.current_jlpt_level]);
-
-  const [selectedLevels, setSelectedLevels] = useState<Set<JLPTLevel>>(
-    () => new Set(defaultLevels as JLPTLevel[])
-  );
-
-  // Update selected levels when user profile loads
-  useEffect(() => {
-    if (defaultLevels.length > 0 && !isLoadingProfile) {
-      setSelectedLevels(new Set(defaultLevels as JLPTLevel[]));
-    }
-  }, [defaultLevels, isLoadingProfile]);
-
-  // Filter grammar points based on search, level, and learning status
-  const filteredData = useMemo(() => {
-    if (!data) return [];
-
-    return data.filter((grammarPoint) => {
-      // Level filter
-      if (!selectedLevels.has(grammarPoint.level as JLPTLevel)) {
-        return false;
-      }
-
-      // Learning status filter
-      if (learningStatusFilter !== undefined) {
-        const isLearned = grammarPoint.is_learned ?? false;
-        if (learningStatusFilter !== isLearned) {
-          return false;
-        }
-      }
-
-      // Search filter
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        return (
-          grammarPoint.key.toLowerCase().includes(query) ||
-          grammarPoint.base_form.toLowerCase().includes(query) ||
-          (grammarPoint.structure &&
-            grammarPoint.structure.toLowerCase().includes(query))
-        );
-      }
-
-      return true;
-    });
-  }, [data, searchQuery, selectedLevels, learningStatusFilter]);
-
-  // Calculate progress
-  const progress = useMemo(() => {
-    if (!data) return { learned: 0, total: 0, percentage: 0 };
-    const learned = data.filter((gp) => gp.is_learned).length;
-    const total = data.length;
-    return {
-      learned,
-      total,
-      percentage: total > 0 ? Math.round((learned / total) * 100) : 0,
-    };
-  }, [data]);
-
-  const toggleLevel = (level: JLPTLevel) => {
-    setSelectedLevels((prev) => {
-      const next = new Set(prev);
-      if (next.has(level)) {
-        next.delete(level);
-      } else {
-        next.add(level);
-      }
-      // Ensure at least one level is selected
-      if (next.size === 0) {
-        return new Set([level]);
-      }
-      return next;
-    });
-  };
-
-  const selectAllLevels = () => {
-    setSelectedLevels(new Set(JLPT_LEVELS));
-  };
-
-  const clearSearch = () => {
-    setSearchQuery("");
-  };
-
   return (
     <SubscriptionGate feature="Grammar Browser">
-      <div className="space-y-6">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-bold tracking-tight">Grammar Points</h1>
-          <p className="text-muted-foreground">
-            Browse grammar points. Showing your JLPT level and below by default. Select additional levels to explore more.
-          </p>
-        </div>
-
-        {/* Search and Filters */}
-        <div className="space-y-4">
-          {/* Search Input */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder="Search by grammar point, base form, or structure..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 pr-10"
-            />
-            {searchQuery && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute right-1 top-1/2 transform -translate-y-1/2 h-8 w-8"
-                onClick={clearSearch}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-
-          {/* Level Filters */}
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <label className="text-sm font-medium">Filter by Level</label>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={selectAllLevels}
-                className="h-7 text-xs"
-              >
-                Select All
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {JLPT_LEVELS.map((level) => {
-                const isSelected = selectedLevels.has(level);
-                const levelColors: Record<JLPTLevel, string> = {
-                  N5: "bg-blue-500/10 text-blue-600 border-blue-500/20 dark:bg-blue-500/20 dark:text-blue-400 hover:bg-blue-500/20",
-                  N4: "bg-green-500/10 text-green-600 border-green-500/20 dark:bg-green-500/20 dark:text-green-400 hover:bg-green-500/20",
-                  N3: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20 dark:bg-yellow-500/20 dark:text-yellow-400 hover:bg-yellow-500/20",
-                  N2: "bg-orange-500/10 text-orange-600 border-orange-500/20 dark:bg-orange-500/20 dark:text-orange-400 hover:bg-orange-500/20",
-                  N1: "bg-red-500/10 text-red-600 border-red-500/20 dark:bg-red-500/20 dark:text-red-400 hover:bg-red-500/20",
-                };
-                return (
-                  <Button
-                    key={level}
-                    variant={isSelected ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => toggleLevel(level)}
-                    className={cn(
-                      "transition-all",
-                      isSelected && levelColors[level]
-                    )}
-                  >
-                    {level}
-                    {isSelected && (
-                      <CheckCircle2 className="ml-1.5 h-3.5 w-3.5" />
-                    )}
-                  </Button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Learning Status Filter */}
-          <div className="flex flex-col gap-3">
-            <label className="text-sm font-medium">Filter by Learning Status</label>
-            <div className="grid grid-cols-3 gap-1.5">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLearningStatusFilter(undefined)}
-                className={cn(
-                  "h-7 text-xs",
-                  learningStatusFilter === undefined && "bg-accent text-accent-foreground border-2 border-primary/50"
-                )}
-              >
-                All
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLearningStatusFilter(false)}
-                className={cn(
-                  "h-7 text-xs",
-                  learningStatusFilter === false && "bg-accent text-accent-foreground border-2 border-primary/50"
-                )}
-              >
-                Not Learned
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLearningStatusFilter(true)}
-                className={cn(
-                  "h-7 text-xs",
-                  learningStatusFilter === true && "bg-accent text-accent-foreground border-2 border-primary/50"
-                )}
-              >
-                Learned
-              </Button>
-            </div>
-          </div>
-
-          {/* Progress Summary */}
-          {!isLoading && data && data.length > 0 && (
-            <div className="flex items-center gap-4 text-sm">
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="font-normal">
-                  Total: {data.length}
-                </Badge>
-                <Badge variant="outline" className="font-normal">
-                  Showing: {filteredData.length}
-                </Badge>
-                {progress.total > 0 && (
-                  <Badge
-                    variant="outline"
-                    className="font-normal bg-green-500/10 text-green-700 border-green-500/20 dark:bg-green-500/20 dark:text-green-400"
-                  >
-                    <CheckCircle2 className="h-3 w-3 mr-1" />
-                    Learned: {progress.learned}/{progress.total} ({progress.percentage}%)
-                  </Badge>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {isLoading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[...Array(6)].map((_, i) => (
-              <Skeleton key={i} className="h-32" />
-            ))}
-          </div>
-        )}
-
-        {error && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              Failed to load grammar points. Please try again later.
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {!isLoading && !error && data && (
-          <>
-            {filteredData.length === 0 ? (
-              <Alert>
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  {searchQuery || selectedLevels.size < JLPT_LEVELS.length || learningStatusFilter !== undefined
-                    ? "No grammar points match your filters. Try adjusting your search, level, or learning status filters."
-                    : "No grammar points found for your current JLPT level."}
-                </AlertDescription>
-              </Alert>
-            ) : (
-              <>
-                <div className="text-sm text-muted-foreground">
-                  Showing {filteredData.length} of {data.length} grammar point
-                  {data.length !== 1 ? "s" : ""}
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredData.map((grammarPoint) => (
-                    <GrammarCard
-                      key={grammarPoint.id}
-                      grammarPoint={grammarPoint}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </>
-        )}
-      </div>
+      <GrammarBrowser />
     </SubscriptionGate>
   );
 }
-

@@ -1,203 +1,90 @@
-@import './animations.css';
-@import './components.css';
-@import './clerk.css';
-@import './view-transitions.css';
-@import './swapy.css';
-@import './utilities.css';
 @import "tailwindcss";
+@import "./animations.css";
+@import "./components.css";
+@import "./view-transitions.css";
+@import "./swapy.css";
 
-/* Configure Tailwind to scan these directories for classes */
-@source "../app/**/*.{js,ts,jsx,tsx}";
-@source "../components/**/*.{js,ts,jsx,tsx}";
-@source "../pages/**/*.{js,ts,jsx,tsx}";
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* Map CSS variables to Tailwind theme colors for v4 compatibility */
 @theme inline {
+  --font-sans: var(--body-face), "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  --font-display: var(--title-face), "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-foreground: var(--foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-foreground: white;
   --color-border: var(--border);
   --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-ring: var(--sea);
+  --color-sea: var(--sea);
+  --color-vermilion: var(--vermilion);
+  --color-sun: #e64b29;
 }
 
-/* Define CSS layers with Clerk having higher priority than base styles */
-@layer base, clerk-styles, components, utilities;
+@theme {
+  --color-blue-50: #f0f7f8;
+  --color-blue-100: #ddeef2;
+  --color-blue-200: #b8dce7;
+  --color-blue-300: #86bfd2;
+  --color-blue-400: #5099b7;
+  --color-blue-500: #307e9d;
+  --color-blue-600: #21698a;
+  --color-blue-700: #185470;
+  --color-blue-800: #173f59;
+  --color-blue-900: #112f46;
+  --color-blue-950: #0d2134;
+}
 
 @layer base {
   :root {
-    --background: oklch(98% 0.006 242.5);
-    --foreground: oklch(9.8% 0.038 285.9);
-
-    --card: oklch(100% 0 0);
-    --card-foreground: oklch(9.8% 0.038 285.9);
-
-    --popover: oklch(100% 0 0);
-    --popover-foreground: oklch(9.8% 0.038 285.9);
-
-    --primary: oklch(59.7% 0.216 264.4);
-    --primary-foreground: oklch(98% 0.006 242.5);
-
-    --secondary: oklch(96.5% 0.006 242.5);
-    --secondary-foreground: oklch(20.9% 0.023 285.9);
-
-    --muted: oklch(96.5% 0.006 242.5);
-    --muted-foreground: oklch(56.1% 0.016 257.5);
-
-    --accent: oklch(96.5% 0.006 242.5);
-    --accent-foreground: oklch(20.9% 0.023 285.9);
-
-    --destructive: oklch(62.8% 0.257 29.2);
-    --destructive-foreground: oklch(98% 0.006 242.5);
-
-    --border: oklch(92.4% 0.003 264.5);
-    --input: oklch(92.4% 0.003 264.5);
-    --ring: oklch(59.7% 0.216 264.4);
-
-    --radius: 0.5rem;
+    color-scheme: light;
+    --background: #faf8f2;
+    --foreground: #112f46;
+    --card: #fffefa;
+    --primary: #112f46;
+    --primary-foreground: #fffdf7;
+    --secondary: #e5f0f2;
+    --muted: #efeee8;
+    --muted-foreground: #526370;
+    --accent: #e3eef0;
+    --destructive: #b33026;
+    --border: #d8dcd7;
+    --input: #a6b3b7;
+    --sea: #21698a;
+    --vermilion: #ba422c;
+    --radius: 0.75rem;
   }
 
-  .dark {
-    --background: oklch(16.35% 0.05416 283.741);
-    --foreground: oklch(98% 0.006 242.5);
-
-    --card: oklch(9.8% 0.038 285.9);
-    --card-foreground: oklch(98% 0.006 242.5);
-
-    --popover: oklch(9.8% 0.038 285.9);
-    --popover-foreground: oklch(98% 0.006 242.5);
-
-    --primary: oklch(67.5% 0.236 262.4);
-    --primary-foreground: oklch(20.9% 0.023 285.9);
-
-    --secondary: oklch(27.8% 0.034 265.8);
-    --secondary-foreground: oklch(98% 0.006 242.5);
-
-    --muted: oklch(27.8% 0.034 265.8);
-    --muted-foreground: oklch(70.1% 0.021 257.5);
-
-    --accent: oklch(27.8% 0.034 265.8);
-    --accent-foreground: oklch(98% 0.006 242.5);
-
-    --destructive: oklch(43.2% 0.165 29.2);
-    --destructive-foreground: oklch(98% 0.006 242.5);
-
-    --border: oklch(27.8% 0.034 265.8);
-    --input: oklch(27.8% 0.034 265.8);
-    --ring: oklch(58.8% 0.222 263.5);
-  }
-}
-
-@layer base {
-  * {
-    border-color: var(--border);
-  }
-
+  * { border-color: var(--border); }
   body {
     background-color: var(--background);
     color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
-
-  /* Text selection styling with animation */
-  ::selection {
-    background-color: rgb(96 165 250 / 0.3);
-    color: rgb(30 58 138);
-    animation: highlight-pulse 0.5s ease-in-out;
-  }
-
-  ::-moz-selection {
-    background-color: rgb(96 165 250 / 0.3);
-    color: rgb(30 58 138);
-    animation: highlight-pulse 0.5s ease-in-out;
-  }
-
-  .dark ::selection {
-    background-color: rgb(59 130 246 / 0.4);
-    color: rgb(239 246 255);
-  }
-
-  .dark ::-moz-selection {
-    background-color: rgb(59 130 246 / 0.4);
-    color: rgb(239 246 255);
-  }
-
-  /* Custom scrollbar styling - blue theme with transparent background */
-  /* Webkit browsers (Chrome, Safari, Edge) */
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: rgb(96 165 250 / 0.6);
-    border-radius: 5px;
-    border: 2px solid transparent;
-    background-clip: padding-box;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgb(96 165 250 / 0.8);
-    background-clip: padding-box;
-  }
-
-  /* Dark mode scrollbar */
-  .dark ::-webkit-scrollbar-thumb {
-    background: rgb(59 130 246 / 0.6);
-    background-clip: padding-box;
-  }
-
-  .dark ::-webkit-scrollbar-thumb:hover {
-    background: rgb(59 130 246 / 0.8);
-    background-clip: padding-box;
-  }
-
-  /* Firefox */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgb(96 165 250 / 0.6) transparent;
-  }
-
-  .dark * {
-    scrollbar-color: rgb(59 130 246 / 0.6) transparent;
-  }
-
-  /* Hide scrollbars on mobile devices (max-width: 767px) */
-  @media (max-width: 767px) {
-
-    /* Webkit browsers (Chrome, Safari, Edge) - hide scrollbar */
-    ::-webkit-scrollbar {
-      width: 0px;
-      height: 0px;
-      display: none;
-    }
-
-    /* Firefox - hide scrollbar */
-    * {
-      scrollbar-width: none;
-      -ms-overflow-style: none;
-      /* IE and Edge */
-    }
-
-    /* Ensure scrolling still works */
-    * {
-      -webkit-overflow-scrolling: touch;
+  button:not(:disabled), [role=button]:not([aria-disabled=true]), summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--sea); outline-offset: 4px; }
+  ::selection { background-color: #b8dce7; color: #0d2134; }
+  :lang(ja) { line-break: strict; }
+  [id] { scroll-margin-top: 1.5rem; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0s !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
     }
   }
 }

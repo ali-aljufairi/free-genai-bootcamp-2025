@@ -36,7 +36,7 @@ export const toast = (props: ToastProps) => {
 const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
-      theme="dark"
+      theme="light"
       className="toaster group"
       position="top-right"
       icons={icons}

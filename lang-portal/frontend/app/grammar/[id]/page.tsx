@@ -1,53 +1,49 @@
 "use client";
 
-import { useGrammarDetail } from "@/hooks/api/useGrammar";
-import { GrammarDetail } from "@/components/grammar/GrammarDetail";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { SubscriptionGate } from "@/components/subscription/subscription-gate";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { GrammarDetail } from "@/components/grammar/GrammarDetail";
+import { SubscriptionGate } from "@/components/subscription/subscription-gate";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useGrammarDetail } from "@/hooks/api/useGrammar";
 
-export default function GrammarDetailPage() {
-  const params = useParams();
-  const id = parseInt(params.id as string, 10);
-  const { data, isLoading, error } = useGrammarDetail(id);
+function GrammarEntry() {
+  const { id } = useParams<{ id: string }>();
+  const { data, isLoading, error } = useGrammarDetail(Number(id));
 
   return (
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <Link href="/grammar" className="inline-flex items-center gap-2 py-2 text-sm font-medium text-sea hover:underline">
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Back to grammar
+      </Link>
+      <Card className="glass-card overflow-hidden rounded-2xl">
+        {isLoading ? (
+          <div role="status" className="space-y-6 p-6 sm:p-10">
+            <span className="sr-only">Loading grammar point</span>
+            <Skeleton className="h-12 w-1/3" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-48" />
+          </div>
+        ) : error || !data ? (
+          <p role="alert" className="flex items-center justify-center gap-2 p-8 text-vermilion">
+            <AlertCircle className="size-4 shrink-0" />
+            This grammar point couldn’t load. Please try again later.
+          </p>
+        ) : (
+          <GrammarDetail key={data.id} grammarPoint={data} />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export default function GrammarDetailPage() {
+  return (
     <SubscriptionGate feature="Grammar Browser">
-      <div className="space-y-6">
-        <div className="flex items-center gap-4">
-          <Link href="/grammar">
-            <Button variant="ghost" size="icon">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </Link>
-          <div className="flex flex-col gap-2">
-            <h1 className="text-3xl font-bold tracking-tight">Grammar Detail</h1>
-          </div>
-        </div>
-
-        {isLoading && (
-          <div className="space-y-4">
-            <Skeleton className="h-12 w-64" />
-            <Skeleton className="h-32" />
-            <Skeleton className="h-64" />
-          </div>
-        )}
-
-        {error && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              Failed to load grammar point. Please try again later.
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {!isLoading && !error && data && <GrammarDetail grammarPoint={data} />}
-      </div>
+      <GrammarEntry />
     </SubscriptionGate>
   );
 }

@@ -1,218 +1,132 @@
 "use client";
 
-import { useState } from "react";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { useId, useState } from "react";
+import { ArrowUpRight, FolderPlus, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Star, FolderPlus } from "lucide-react";
-import type { UnifiedItem } from "@/hooks/api/useVocabularyBrowser";
-import { AudioPlayer } from "./audio-player";
 import { GroupMultiSelect } from "@/components/ui/group-multi-select";
+import type { UnifiedItem } from "@/hooks/api/useVocabularyBrowser";
+import type { Kanji, Word } from "@/types/api";
+import { AudioPlayer } from "./audio-player";
 
 interface VocabularyCardProps {
   item: UnifiedItem;
-  groups?: Array<{ id: number; name: string }>;
-  onAddToGroup?: (groupId: number, itemId: number, type: 'word' | 'kanji') => void;
-  onAddToFavorites?: (itemId: number, type: 'word' | 'kanji') => void;
-  favoriteGroupId?: number | null;
-  currentFilterGroupId?: number | null;
+  groups: Array<{ id: number; name: string }>;
+  onAddToGroup: (groupId: number, itemId: number, type: "word" | "kanji") => void;
+  onAddToFavorites: (itemId: number, type: "word" | "kanji") => void;
+  inFavorites: boolean;
 }
 
-export function VocabularyCard({ item, groups = [], onAddToGroup, onAddToFavorites, favoriteGroupId, currentFilterGroupId }: VocabularyCardProps) {
+function meaningPreview(value: string[] | string | undefined) {
+  const meanings = Array.isArray(value) ? value : (value ?? "").split(",");
+  return meanings.map((part) => part.trim()).filter(Boolean).slice(0, 6).join(", ");
+}
+
+export function VocabularyCard({ item, groups, onAddToGroup, onAddToFavorites, inFavorites }: VocabularyCardProps) {
+  const [choosingGroups, setChoosingGroups] = useState(false);
   const [selectedGroups, setSelectedGroups] = useState<number[]>([]);
-  
-  const isFavorited = favoriteGroupId && currentFilterGroupId === favoriteGroupId;
+  const groupPickerId = useId();
+  const word: Word | undefined = item.kind === "word" ? item.item : undefined;
+  const kanji: Kanji | undefined = item.kind === "kanji" ? item.item : undefined;
+  const term = word?.kanji || word?.japanese || word?.kana || kanji?.character || "";
+  const meaning = meaningPreview(word?.english || kanji?.meanings || kanji?.heisig_en);
+  const partOfSpeech = word?.parts?.type || word?.part_of_speech;
+  const level = item.item.jlpt;
 
-  const handleAddToSelectedGroups = () => {
-    if (!onAddToGroup || selectedGroups.length === 0) return;
-    selectedGroups.forEach((groupId) => {
-      onAddToGroup(groupId, item.item.id, item.kind);
-    });
-    setSelectedGroups([]); // Clear selection after adding
-  };
-  
-  if (item.kind === 'word') {
-    const word = item.item;
-    const englishPreview = (word.english || "")
-      .split(',')
-      .map((s: string) => s.trim())
-      .filter(Boolean)
-      .slice(0, 6)
-      .join(', ');
-
-    return (
-      <Card className="glass-card relative flex flex-col">
-        <CardHeader>
-          <CardTitle className="text-lg font-medium flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">
-                {(word as any).kanji ?? (word as any).japanese ?? (word as any).kana}
-              </span>
-              <AudioPlayer
-                audioPath={(word as any).audio_path}
-                text={(word as any).kana || (word as any).kanji || (word as any).japanese || ""}
-                className="shrink-0"
-              />
-            </div>
-            {(word as any).kana && (
-              <span className="text-base text-muted-foreground font-normal">
-                {(word as any).kana}
-              </span>
-            )}
-            {word.romaji && (
-              <span className="text-sm text-muted-foreground font-normal">{word.romaji}</span>
-            )}
-            {(word as any).jlpt != null && (
-              <div>
-                <Badge>JLPT N{(word as any).jlpt}</Badge>
-              </div>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <Button
-          aria-label="Favorite"
-          variant="ghost"
-          size="icon"
-          className="!absolute top-2 right-2 z-20 h-8 w-8"
-          onClick={() => onAddToFavorites?.(word.id, 'word')}
-        >
-          <Star className={`h-5 w-5 ${isFavorited ? 'fill-yellow-400 text-yellow-400' : ''}`} />
-        </Button>
-        <CardContent className="flex-1">
-          {englishPreview && <p className="text-base mb-2">{englishPreview}</p>}
-          <div className="flex gap-2 mt-2">
-            {word.parts?.type && <Badge variant="secondary">{word.parts.type}</Badge>}
-          </div>
-        </CardContent>
-        <CardFooter className="flex gap-2">
-          <div className="flex-1 min-w-0">
-            <GroupMultiSelect
-              groups={groups}
-              selectedGroups={selectedGroups}
-              onSelectionChange={setSelectedGroups}
-              placeholder="Add to Group"
-              variant="outline"
-              size="sm"
-              disabled={groups.length === 0}
-            />
-          </div>
-          <Button
-            variant="secondary"
-            className="flex-1 min-w-[100px] shrink-0"
-            onClick={() =>
-              window.open(
-                `https://jisho.org/search/${encodeURIComponent(
-                  (word as any).kanji ?? (word as any).japanese ?? (word as any).kana ?? ''
-                )}`,
-                '_blank'
-              )
-            }
-          >
-            Look up
-          </Button>
-          {selectedGroups.length > 0 && (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleAddToSelectedGroups}
-              className="shrink-0"
-            >
-              <FolderPlus className="h-4 w-4 mr-1" />
-              Add ({selectedGroups.length})
-            </Button>
-          )}
-        </CardFooter>
-      </Card>
-    );
+  function addToGroups() {
+    selectedGroups.forEach((id) => onAddToGroup(id, item.item.id, item.kind));
+    setSelectedGroups([]);
+    setChoosingGroups(false);
   }
 
-  // Kanji card
-  const kanji = item.item;
-  const meanings = Array.isArray(kanji.meanings)
-    ? kanji.meanings.slice(0, 6).join(', ')
-    : (kanji.meanings || '')
-        .split(',')
-        .slice(0, 6)
-        .map((s: string) => s.trim())
-        .join(', ');
-
   return (
-    <Card className="glass-card relative flex flex-col">
-      <CardHeader>
-        <CardTitle className="text-lg font-medium flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">{kanji.character}</span>
-            <AudioPlayer
-              audioPath={(kanji as any).audio_path}
-              text={kanji.character}
-              className="shrink-0"
-            />
+    <li className="px-4 py-5 transition-colors [contain-intrinsic-size:auto_7rem] [content-visibility:auto] hover:bg-secondary/30 sm:px-6">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-3 wrap-anywhere lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] lg:items-center lg:gap-x-8">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2">
+            <h2 lang="ja" className="text-2xl leading-relaxed font-medium">{term}</h2>
+            <AudioPlayer audioPath={item.item.audio_path} text={word?.kana || term} className="shrink-0" />
           </div>
-          <div className="flex items-center gap-3 flex-wrap text-sm">
-            {kanji.onyomi && (
-              <span className="text-muted-foreground">
-                <span className="font-medium">音読み:</span> {kanji.onyomi}
-              </span>
-            )}
-            {kanji.kunyomi && (
-              <span className="text-muted-foreground">
-                <span className="font-medium">訓読み:</span> {kanji.kunyomi}
-              </span>
-            )}
-          </div>
-          {kanji.jlpt != null && (
-            <div>
-              <Badge>JLPT {kanji.jlpt}</Badge>
+          {word && (
+            <div className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+              {word.kana && word.kana !== term && <span lang="ja">{word.kana}</span>}
+              {word.romaji && <span lang="ja-Latn">{word.romaji}</span>}
             </div>
           )}
-        </CardTitle>
-      </CardHeader>
-      <Button
-        aria-label="Favorite"
-        variant="ghost"
-        size="icon"
-        className="!absolute top-2 right-2 z-20 h-8 w-8"
-        onClick={() => onAddToFavorites?.(kanji.id, 'kanji')}
-      >
-        <Star className={`h-5 w-5 ${isFavorited ? 'fill-yellow-400 text-yellow-400' : ''}`} />
-      </Button>
-      <CardContent className="flex-1">
-        {meanings && <p className="text-base mb-2">{meanings}</p>}
-      </CardContent>
-      <CardFooter className="flex gap-2">
-        <div className="flex-1 min-w-0">
-          <GroupMultiSelect
-            groups={groups}
-            selectedGroups={selectedGroups}
-            onSelectionChange={setSelectedGroups}
-            placeholder="Add to Group"
-            variant="outline"
-            size="sm"
-            disabled={groups.length === 0}
-          />
+          {kanji && (
+            <div lang="ja" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              {kanji.onyomi && <span><span className="mr-1 font-medium text-sea">音</span>{kanji.onyomi}</span>}
+              {kanji.kunyomi && <span><span className="mr-1 font-medium text-sea">訓</span>{kanji.kunyomi}</span>}
+            </div>
+          )}
         </div>
-        <Button
-          variant="secondary"
-          className="flex-1 min-w-[100px] shrink-0"
-          onClick={() =>
-            window.open(`https://jisho.org/search/${encodeURIComponent(kanji.character)}`, '_blank')
-          }
-        >
-          Look up
-        </Button>
-        {selectedGroups.length > 0 && (
+        <div className="col-span-2 min-w-0 space-y-1 lg:col-span-1">
+          {meaning && <p className="leading-relaxed">{meaning}</p>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            {level != null && level > 0 && <span className="font-medium text-sea">JLPT N{level}</span>}
+            {kanji && <span>Kanji</span>}
+            {partOfSpeech && <span className="first-letter:uppercase">{partOfSpeech}</span>}
+          </div>
+        </div>
+
+        <div className="col-start-2 row-start-1 -mr-2 flex items-center text-muted-foreground lg:col-start-3">
           <Button
-            variant="default"
-            size="sm"
-            onClick={handleAddToSelectedGroups}
-            className="shrink-0"
+            aria-label={inFavorites ? `${term} is in favorites` : `Add ${term} to favorites`}
+            title={inFavorites ? "In favorites" : "Add to favorites"}
+            variant="ghost"
+            size="icon"
+            className="rounded-full disabled:opacity-100"
+            disabled={inFavorites}
+            onClick={() => onAddToFavorites(item.item.id, item.kind)}
           >
-            <FolderPlus className="h-4 w-4 mr-1" />
-            Add ({selectedGroups.length})
+            <Star aria-hidden="true" className={inFavorites ? "fill-vermilion text-vermilion" : ""} />
           </Button>
-        )}
-      </CardFooter>
-    </Card>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full aria-expanded:bg-secondary aria-expanded:text-sea"
+            aria-label={`Add ${term} to a group`}
+            title="Add to a group"
+            aria-controls={choosingGroups ? groupPickerId : undefined}
+            aria-expanded={choosingGroups}
+            onClick={() => setChoosingGroups(!choosingGroups)}
+          >
+            <FolderPlus aria-hidden="true" />
+          </Button>
+          <Button asChild variant="ghost" size="icon" className="rounded-full">
+            <a
+              href={`https://jisho.org/search/${encodeURIComponent(term)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Look up ${term} on Jisho (opens in a new tab)`}
+              title="Look up on Jisho"
+            >
+              <ArrowUpRight aria-hidden="true" />
+            </a>
+          </Button>
+        </div>
+      </div>
+
+      {choosingGroups && (
+        <div id={groupPickerId} className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          {groups.length ? (
+            <>
+              <div className="min-w-0 flex-1 sm:max-w-xs">
+                <GroupMultiSelect
+                  groups={groups}
+                  selectedGroups={selectedGroups}
+                  onSelectionChange={setSelectedGroups}
+                  placeholder="Choose groups"
+                />
+              </div>
+              <Button onClick={addToGroups} disabled={!selectedGroups.length}>
+                {selectedGroups.length ? `Add (${selectedGroups.length})` : "Add"}
+              </Button>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Use “New group” above to create your first group.</p>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
-

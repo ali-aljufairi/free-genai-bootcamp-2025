@@ -94,7 +94,7 @@ export const useStudyCardOrderStore = create<StudyCardOrderStore>()(
 export const useSortedStudyOptions = () => {
   const { cardOrder } = useStudyCardOrderStore()
   
-  return studyOptions.sort((a, b) => {
+  return [...studyOptions].sort((a, b) => {
     const aIndex = cardOrder.indexOf(a.type)
     const bIndex = cardOrder.indexOf(b.type)
     
