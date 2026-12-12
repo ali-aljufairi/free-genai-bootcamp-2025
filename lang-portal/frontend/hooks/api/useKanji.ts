@@ -23,6 +23,7 @@ interface KanjiSearchParams {
 
 export interface LibraryKanji {
   id: number
+  group_ids: number[]
   character: string
   meanings?: string[] | string | null
   heisig_en?: string | null

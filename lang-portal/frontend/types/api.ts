@@ -11,6 +11,7 @@ export interface LibraryGroup {
 
 export interface Word {
   id: number
+  group_ids: number[]
   japanese?: string
   kana?: string
   kanji?: string

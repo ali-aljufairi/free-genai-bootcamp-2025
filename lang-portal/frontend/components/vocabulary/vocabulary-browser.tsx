@@ -126,7 +126,6 @@ export function VocabularyBrowser() {
             favoritesReady={groupsReady && !!profile.data && !favoriteError}
             target={target}
             favoriteId={profile.favoriteGroupId}
-            selectedGroups={selectedGroups}
           />
           <Pagination page={page} pages={result.totalPages} />
         </>

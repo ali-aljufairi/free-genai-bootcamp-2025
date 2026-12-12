@@ -16,10 +16,12 @@ function toggle<T>(values: T[], item: T) {
 export function GroupChoices({
   groups,
   selected,
+  saved = [],
   onChange,
 }: {
   groups: LibraryGroup[]
   selected: number[]
+  saved?: number[]
   onChange: (selected: number[]) => void
 }) {
   const [search, setSearch] = useState("")
@@ -45,10 +47,12 @@ export function GroupChoices({
             <input
               type="checkbox"
               className="size-4 shrink-0 accent-primary"
-              checked={selected.includes(group.id)}
+              disabled={saved.includes(group.id)}
+              checked={saved.includes(group.id) || selected.includes(group.id)}
               onChange={() => onChange(toggle(selected, group.id))}
             />
             {group.name}
+            {saved.includes(group.id) && <span className="ml-auto text-sm text-muted-foreground">Saved</span>}
           </label>
         ))}
         {!matching.length && (

@@ -15,6 +15,7 @@ const (
 
 type Word struct {
 	ID           int64     `json:"id" gorm:"primaryKey"`
+	GroupIDs     []int64   `json:"-" gorm:"-"`
 	Kana         string    `json:"kana" gorm:"not null"`
 	Kanji        *string   `json:"kanji" gorm:"column:kanji"`
 	Romaji       string    `json:"romaji" gorm:"not null"`

@@ -30,7 +30,10 @@ function AssignGroups({
   onDone: () => void
 }) {
   const { add } = useVocabularyActions()
-  const [selected, setSelected] = useState<number[]>(destination ? [destination.id] : [])
+  const [selected, setSelected] = useState<number[]>(() =>
+    destination && !entry.item.group_ids.includes(destination.id) ? [destination.id] : [],
+  )
+  const pending = selected.filter((id) => !entry.item.group_ids.includes(id))
   const [failed, setFailed] = useState(false)
   return (
     <>
@@ -40,15 +43,20 @@ function AssignGroups({
         <strong className="text-foreground" lang="ja">
           {entryTerm(entry)}
         </strong>
-        . Existing entries won’t be duplicated.
+        .
       </DialogDescription>
       <fieldset className="min-w-0" disabled={add.isPending}>
         <legend className="sr-only">Destination groups</legend>
-        <GroupChoices groups={groups} selected={selected} onChange={setSelected} />
+        <GroupChoices
+          groups={groups}
+          selected={pending}
+          saved={entry.item.group_ids}
+          onChange={setSelected}
+        />
       </fieldset>
       {failed && (
         <p role="alert" className="text-sm text-destructive">
-          Some changes failed. Only unsaved groups are still selected.
+          Some changes failed. Only unsaved groups will be retried.
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -65,10 +73,10 @@ function AssignGroups({
           <button
             type="button"
             className={styles.button}
-            disabled={!selected.length || add.isPending}
+            disabled={!pending.length || add.isPending}
             onClick={() =>
               add.mutate(
-                { entry, groupIds: selected },
+                { entry, groupIds: pending },
                 {
                   onSuccess: (failures) => {
                     if (!failures.length) onDone()
@@ -81,7 +89,7 @@ function AssignGroups({
               )
             }
           >
-            {add.isPending ? "Saving…" : `Add (${selected.length})`}
+            {add.isPending ? "Saving…" : `Add (${pending.length})`}
           </button>
         </div>
       </div>
@@ -130,7 +138,6 @@ export function VocabularyGrid({
   groupsReady,
   favoritesReady,
   favoriteId,
-  selectedGroups,
   target,
 }: {
   target?: LibraryGroup
@@ -139,20 +146,16 @@ export function VocabularyGrid({
   groupsReady: boolean
   favoritesReady: boolean
   favoriteId: number | null
-  selectedGroups: number[]
 }) {
   const { favorite } = useVocabularyActions()
   const favoriteGroup = groups.find((group) => group.id === favoriteId)
-  const [saved, setSaved] = useState<Set<string>>(() => new Set())
   const destination = favoriteGroup?.name ?? "Favorites"
   return (
     <ul aria-label="Vocabulary">
       {items.map((entry) => {
         const term = entryTerm(entry)
         const key = `${entry.kind}-${entry.item.id}`
-        const inFavorites =
-          favoriteGroup &&
-          (selectedGroups.includes(favoriteGroup.id) || saved.has(`${favoriteGroup.id}-${key}`))
+        const inFavorites = favoriteGroup && entry.item.group_ids.includes(favoriteGroup.id)
         const saving =
           favorite.isPending &&
           favorite.variables.item.id === entry.item.id &&
@@ -166,11 +169,7 @@ export function VocabularyGrid({
               disabled={!favoritesReady || inFavorites || favorite.isPending}
               title={label}
               aria-label={`${label} · ${term}`}
-              onClick={() =>
-                favorite.mutate(entry, {
-                  onSuccess: (group) => setSaved((previous) => new Set(previous).add(`${group.id}-${key}`)),
-                })
-              }
+              onClick={() => favorite.mutate(entry)}
             >
               {saving ? (
                 <Loader2 size={19} className="motion-safe:animate-spin" aria-hidden />

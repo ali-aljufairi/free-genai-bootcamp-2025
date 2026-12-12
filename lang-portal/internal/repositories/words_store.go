@@ -163,6 +163,18 @@ func (s *WordsStore) Search(params SearchWordsParams) ([]models.Word, int64, err
 		return nil, 0, err
 	}
 
+	ids := make([]int64, len(words))
+	for i := range words {
+		ids[i] = words[i].ID
+	}
+	groups, err := groupIDsByItem(s.DB, params.UserID, "word_groups", "word_id", ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range words {
+		words[i].GroupIDs = groups[words[i].ID]
+	}
+
 	return words, total, nil
 }
 

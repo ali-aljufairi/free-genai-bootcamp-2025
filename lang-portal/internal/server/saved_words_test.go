@@ -100,3 +100,62 @@ func TestSavedWordsAcrossAllPersonalGroups(t *testing.T) {
 		t.Fatalf("ordinary search was affected: %s", dictionary)
 	}
 }
+
+func TestLibrarySearchRestoresPersonalGroupIDs(t *testing.T) {
+	db := testdb.Open(t, `
+		CREATE TEMP TABLE users(id INT PRIMARY KEY, clerk_id TEXT UNIQUE);
+		INSERT INTO users VALUES (11,'user_one'),(22,'user_two');
+		CREATE TEMP TABLE groups(id INT PRIMARY KEY, user_id INT);
+		INSERT INTO groups VALUES (1,11),(2,11),(3,22),(4,NULL);
+		CREATE TEMP TABLE words(id INT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT,
+			part_of_speech TEXT, jlpt INT, level INT, audio_path TEXT);
+		INSERT INTO words(id,kanji) VALUES (7,'空'), (8,'雲');
+		CREATE TEMP TABLE kanji(id INT PRIMARY KEY, character TEXT, heisig_en TEXT);
+		INSERT INTO kanji VALUES (7,'空','sky'), (8,'雲','cloud');
+		CREATE TEMP TABLE progress(user_id INT, item_type TEXT, item_id INT, correct_cnt INT);
+		CREATE TEMP TABLE word_groups(word_id INT, group_id INT, PRIMARY KEY(word_id, group_id));
+		CREATE TEMP TABLE kanji_groups(kanji_id INT, group_id INT, PRIMARY KEY(kanji_id, group_id));
+		INSERT INTO word_groups VALUES (7,3),(7,4),(8,1);
+		INSERT INTO kanji_groups VALUES (7,3),(7,4),(8,2);
+	`)
+	f := signedAccessFixture(t, db)
+	first := f.bearer(t, "user_one", jwt.MapClaims{"pla": "u:pro"})
+	second := f.bearer(t, "user_two", jwt.MapClaims{"pla": "u:pro"})
+	for _, tc := range []struct {
+		search, items, body string
+		nextGroup           int64
+	}{
+		{"/words/search", "/words", `{"word_id":7}`, 1},
+		{"/kanji", "/kanji", `{"kanji_id":7}`, 2},
+	} {
+		check := func(token, query string, id int, groups ...int64) {
+			t.Helper()
+			var page struct {
+				Items []struct {
+					ID     int     `json:"id"`
+					Groups []int64 `json:"group_ids"`
+				} `json:"items"`
+			}
+			data := f.request(t, token, "GET", tc.search+"?limit=1"+query, "", 200)
+			if err := json.Unmarshal(data, &page); err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Items) != 1 || page.Items[0].ID != id || page.Items[0].Groups == nil ||
+				!slices.Equal(page.Items[0].Groups, groups) {
+				t.Fatalf("%s%s: got %s, expected item %d with groups %v", tc.search, query, data, id, groups)
+			}
+		}
+		check(first, "&user_id=22", 7)
+		check(second, "", 7, 3)
+		f.request(t, first, "POST", "/groups/2"+tc.items, tc.body, 200)
+		f.request(t, first, "POST", "/groups/1"+tc.items, tc.body, 200)
+		check(first, "", 7, 1, 2)
+		check(first, "&group_id=2", 7, 1, 2)
+		check(first, "&offset=1", 8, tc.nextGroup)
+		f.request(t, first, "DELETE", "/groups/1"+tc.items+"/7", "", 200)
+		check(first, "", 7, 2)
+		f.request(t, first, "DELETE", "/groups/2"+tc.items+"/7", "", 200)
+		check(first, "", 7)
+		check(second, "&user_id=11", 7, 3)
+	}
+}

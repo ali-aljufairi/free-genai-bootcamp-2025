@@ -46,6 +46,7 @@ func (s StringSlice) Value() (driver.Value, error) {
 
 type KanjiModel struct {
 	ID          int         `json:"id" gorm:"primaryKey"`
+	GroupIDs    []int64     `json:"-" gorm:"-"`
 	Character   string      `json:"character" gorm:"not null"`
 	HeisigEn    *string     `json:"heisig_en" gorm:"column:heisig_en"`
 	Meanings    StringSlice `json:"meanings" gorm:"type:jsonb"`

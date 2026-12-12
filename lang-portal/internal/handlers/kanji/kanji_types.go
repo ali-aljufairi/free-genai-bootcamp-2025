@@ -30,6 +30,7 @@ type KanjiResponse struct {
 
 type Kanji struct {
 	ID          int      `json:"id"`
+	GroupIDs    []int64  `json:"group_ids,omitzero"`
 	Character   string   `json:"character"`
 	HeisigEn    *string  `json:"heisig_en"`
 	Meanings    []string `json:"meanings"`

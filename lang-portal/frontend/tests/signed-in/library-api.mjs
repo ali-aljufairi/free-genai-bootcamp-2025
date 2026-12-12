@@ -23,7 +23,7 @@ export function library(user, created_at) {
           description: null,
           user_id: user.id,
           word_count: 1,
-          kanji_count: 1,
+          kanji_count: window.scenario.emptyFavoriteKanji ? 0 : 1,
           created_at,
         },
       ]
@@ -82,7 +82,9 @@ export function library(user, created_at) {
       const field = isWord ? "word_count" : "kanji_count"
       const ids = searchParams.get("group_id")?.split(",") ?? []
       const matches = ids.every((id) => groups.find((group) => group.id === Number(id))?.[field])
-      const items = matches && searchParams.get("q") !== "empty" ? [isWord ? words : kanji] : []
+      const group_ids = groups.filter((group) => group[field]).map((group) => group.id)
+      const items =
+        matches && searchParams.get("q") !== "empty" ? [{ ...(isWord ? words : kanji), group_ids }] : []
       const result = { items: structuredClone(items), total: items.length }
       return isWord
         ? result

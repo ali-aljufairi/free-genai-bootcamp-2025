@@ -29,8 +29,8 @@ export function useVocabularyActions() {
   async function refresh() {
     await Promise.all([
       cache.invalidateQueries({ queryKey: groupsKey }),
-      cache.invalidateQueries({ queryKey: ["words", userId, "group"] }),
-      cache.invalidateQueries({ queryKey: ["kanji", userId, "group"] }),
+      cache.invalidateQueries({ queryKey: ["words", userId] }),
+      cache.invalidateQueries({ queryKey: ["kanji", userId] }),
     ])
   }
 

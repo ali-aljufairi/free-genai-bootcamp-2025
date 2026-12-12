@@ -102,7 +102,16 @@ func (s *KanjiStore) Search(params kanji.KanjiSearchParams) ([]kanji.KanjiModel,
 		return nil, 0, err
 	}
 
+	ids := make([]int64, len(kanjiModels))
 	for i := range kanjiModels {
+		ids[i] = int64(kanjiModels[i].ID)
+	}
+	groups, err := groupIDsByItem(s.DB, params.UserID, "kanji_groups", "kanji_id", ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range kanjiModels {
+		kanjiModels[i].GroupIDs = groups[ids[i]]
 		if len(kanjiModels[i].Meanings) == 0 {
 			if kanjiModels[i].HeisigEn != nil && *kanjiModels[i].HeisigEn != "" {
 				kanjiModels[i].Meanings = kanji.StringSlice{*kanjiModels[i].HeisigEn}

@@ -22,6 +22,31 @@ func (s *GroupsStore) ListByUser(userID int64) ([]models.Group, error) {
 	return groups, err
 }
 
+func groupIDsByItem(db *gorm.DB, userID int64, table, itemColumn string, itemIDs []int64) (map[int64][]int64, error) {
+	if len(itemIDs) == 0 {
+		return nil, nil
+	}
+	var memberships []struct {
+		ItemID  int64
+		GroupID int64
+	}
+	err := db.Table(table).Select(itemColumn+" AS item_id, group_id").
+		Joins("JOIN groups AS g ON g.id = group_id").
+		Where("g.user_id = ? AND "+itemColumn+" IN ?", userID, itemIDs).
+		Order("group_id").Find(&memberships).Error
+	if err != nil {
+		return nil, err
+	}
+	groups := make(map[int64][]int64, len(itemIDs))
+	for _, id := range itemIDs {
+		groups[id] = []int64{}
+	}
+	for _, row := range memberships {
+		groups[row.ItemID] = append(groups[row.ItemID], row.GroupID)
+	}
+	return groups, nil
+}
+
 func (s *GroupsStore) GetOrCreate(name string, description *string, userID int64) (*models.Group, error) {
 	var group models.Group
 	err := s.DB.Raw(`

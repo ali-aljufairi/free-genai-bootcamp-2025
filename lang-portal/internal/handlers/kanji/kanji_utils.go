@@ -8,6 +8,7 @@ func convertModelToKanji(k KanjiModel) Kanji {
 
 	return Kanji{
 		ID:          k.ID,
+		GroupIDs:    k.GroupIDs,
 		Character:   k.Character,
 		HeisigEn:    k.HeisigEn,
 		Meanings:    meanings,

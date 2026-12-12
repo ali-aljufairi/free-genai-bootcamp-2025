@@ -82,10 +82,12 @@ async function groupEditor(page) {
   await choice("Favorites").check()
   await button(page, "Add (2)").click()
   await expect(dialog.getByRole("alert")).toContainText("Only unsaved groups")
-  await expect(choice("Favorites")).not.toBeChecked()
+  await expect(choice("Favorites")).toBeChecked()
+  await expect(choice("Favorites")).toBeDisabled()
   await expect(choice("Travel")).toBeChecked()
   await button(page, "Add (1)").click()
   await expect(dialog).toHaveCount(0)
+  await expect(button(page, "Saved to Travel · 山")).toBeDisabled()
   await link(page, "Done").click()
   await expect(button(page, "Remove 空 from Travel")).toBeVisible()
   await expect(button(page, "Remove 山 from Travel")).toBeVisible()
@@ -125,6 +127,23 @@ async function firstFavorite(page) {
     writes.map((row) => row.body ?? row.patch),
     [{ name: "Favorites" }, { group_id: 111 }, { word_id: 44 }, { word_id: 44 }],
   )
+}
+
+async function storedMemberships(page) {
+  await visit(page, "/vocabulary?type=both")
+  for (const term of ["空", "山"]) {
+    await expect(button(page, "Saved to Favorites · " + term)).toBeDisabled()
+    await button(page, "Add " + term + " to groups").click()
+    const dialog = page.getByRole("dialog")
+    const saved = dialog.getByRole("checkbox", { name: /Favorites/ })
+    await expect(saved).toBeChecked()
+    await expect(saved).toBeDisabled()
+    await expect(button(dialog, "Add (0)")).toBeDisabled()
+    await button(dialog, "Cancel").click()
+    await page.reload()
+    await expect(button(page, "Saved to Favorites · " + term)).toBeDisabled()
+  }
+  assert.ok((await calls(page)).every((row) => row.method === "get"))
 }
 
 async function unavailable(page) {
@@ -264,9 +283,10 @@ export const libraryCases = [
   ],
   [
     "create, edit, favorite and retry only unsaved groups",
-    { failOnce: ["post groups/112/kanji"] },
+    { emptyFavoriteKanji: true, failOnce: ["post groups/112/kanji"] },
     groupEditor,
   ],
+  ["word and kanji group membership after reload", {}, storedMemberships],
   [
     "automatic Favorites group and failed first save",
     {

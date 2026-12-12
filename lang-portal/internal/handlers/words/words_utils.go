@@ -5,6 +5,7 @@ import "lang-portal/internal/database/models"
 func convertModelToWord(w models.Word) Word {
 	return Word{
 		ID:           w.ID,
+		GroupIDs:     w.GroupIDs,
 		Kana:         w.Kana,
 		Kanji:        w.Kanji,
 		Romaji:       w.Romaji,

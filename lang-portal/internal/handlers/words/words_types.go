@@ -12,6 +12,7 @@ type WordResponse struct {
 
 type Word struct {
 	ID           int64     `json:"id"`
+	GroupIDs     []int64   `json:"group_ids"`
 	Kana         string    `json:"kana"`
 	Kanji        *string   `json:"kanji"`
 	Romaji       string    `json:"romaji"`
