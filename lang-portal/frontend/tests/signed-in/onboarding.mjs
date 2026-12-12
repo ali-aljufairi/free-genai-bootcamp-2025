@@ -198,6 +198,14 @@ async function tour(page, { plan }) {
     if (target === "pricing-table-section") {
       await expect(highlighted.getByRole("heading", { name: "Compare plans" })).toBeInViewport({ ratio: 1 })
       await expect(highlighted.getByRole("heading", { name: "Basic" })).toBeInViewport({ ratio: 1 })
+      const frame = await highlighted.evaluate((section) => {
+        const { outlineOffset, outlineWidth } = getComputedStyle(section)
+        const { left, right } = section.getBoundingClientRect()
+        const gap = parseFloat(outlineOffset)
+        const edge = gap + parseFloat(outlineWidth)
+        return { gap, left: left - edge, right: document.documentElement.clientWidth - right - edge }
+      })
+      assert.ok(frame.gap > 0 && frame.left >= 0 && frame.right >= 0, JSON.stringify(frame))
       await expect(highlighted).toContainText("Limited conversation practice")
       await expect(highlighted).toContainText("Vocabulary and kanji flashcards")
       await expect(highlighted).toContainText("Additional lessons")

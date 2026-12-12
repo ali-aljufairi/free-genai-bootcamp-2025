@@ -53,6 +53,10 @@
   padding-block: clamp(2.5rem, 4.5vw, 4.75rem) clamp(4rem, 7vw, 7rem);
 }
 
+.body > section[data-touring="true"] {
+  outline-offset: 8px;
+}
+
 .consent a,
 .billing a {
   display: inline-flex;
