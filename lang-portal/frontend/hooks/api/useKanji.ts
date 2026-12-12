@@ -1,59 +1,61 @@
-"use client";
+"use client"
 
-import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { useMemo } from "react";
-import { createApiService } from "@/services/api";
-import { useApiClient } from "@/hooks/useApiClient";
+import { useQuery } from "@tanstack/react-query"
+import { useAuth } from "@clerk/nextjs"
+import { useApiClient } from "@/hooks/useApiClient"
+import { PAGE_SIZE } from "./useWord"
 
-const ITEMS_PER_PAGE = 20;
-
-function useKanjiApi() {
-  const apiClient = useApiClient();
-  const api = useMemo(() => createApiService(apiClient), [apiClient]);
-  return api.kanji;
+interface KanjiSearchParams {
+  q?: string
+  jlpt?: number
+  strokes_min?: number
+  strokes_max?: number
+  has_svg?: boolean
+  frequency_min?: number
+  frequency_max?: number
+  onyomi?: boolean
+  kunyomi?: boolean
+  components?: string
+  group_id?: number | string
+  sort_by?: "frequency"
+  page?: number
 }
 
-export interface KanjiSearchParams {
-  q?: string;
-  jlpt?: number;
-  strokes_min?: number;
-  strokes_max?: number;
-  has_svg?: boolean;
-  frequency_min?: number;
-  frequency_max?: number;
-  onyomi?: boolean;
-  kunyomi?: boolean;
-  components?: string;
-  group_id?: number | string; // Support single ID or comma-separated IDs
-  page?: number;
+export interface LibraryKanji {
+  id: number
+  character: string
+  meanings?: string[] | string | null
+  heisig_en?: string | null
+  onyomi?: string | null
+  kunyomi?: string | null
+  frequency?: number | null
+  stroke_count?: number | null
+  audio_path?: string | null
+  jlpt?: number | null
 }
 
-export function useKanji(params: KanjiSearchParams = {}) {
-  const { isLoaded, isSignedIn } = useAuth();
-  const kanjiApi = useKanjiApi();
-  const isAuthReady = isLoaded && isSignedIn;
-  const page = params.page || 1;
-
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["kanji", params],
-    queryFn: () =>
-      kanjiApi.search({ ...params, page, pageSize: ITEMS_PER_PAGE }),
-    enabled: isAuthReady,
-  });
-
-  return {
-    data: data || {
-      items: [],
-      total: 0,
-      page: 1,
-      pageSize: ITEMS_PER_PAGE,
-      totalPages: 0,
+export function useKanji({ page = 1, ...filters }: KanjiSearchParams = {}, enabled = true) {
+  const { userId, isLoaded, isSignedIn } = useAuth()
+  const client = useApiClient()
+  const query = useQuery({
+    queryKey: ["kanji", userId, filters.group_id ? "group" : "catalog", filters, page],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })
+      for (const [key, value] of Object.entries(filters)) {
+        if (value != null && value !== "") params.set(key, String(value))
+      }
+      const data = await client.get<{ items: LibraryKanji[]; total: number }>(
+        `/api/langportal/kanji?${params}`,
+        { signal },
+      )
+      if (!Array.isArray(data.items) || !Number.isSafeInteger(data.total) || data.total < 0) {
+        throw new Error("Invalid kanji page")
+      }
+      return { ...data, page, pageSize: PAGE_SIZE, totalPages: Math.ceil(data.total / PAGE_SIZE) }
     },
-    isLoading: !isLoaded || (isAuthReady && isLoading),
-    error,
-  };
+    enabled: enabled && !!isSignedIn,
+    retry: false,
+    staleTime: 60_000,
+  })
+  return { ...query, isLoading: enabled && (!isLoaded || query.isLoading) }
 }
-
-export default { useKanji };
-

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"flag"
 	"fmt"
+	"lang-portal/internal/config"
 	"log"
 	"os"
 	"path/filepath"
@@ -16,7 +17,7 @@ import (
 
 const (
 	defaultBatchSize = 1000
-	maxScanTokenSize = 50 * 1024 * 1024 // 50MB
+	maxScanTokenSize = 50 * 1024 * 1024
 )
 
 type seedTask struct {
@@ -33,7 +34,7 @@ func main() {
 	envFile := flag.String("env", ".env", "Path to .env file")
 	flag.Parse()
 
-	if err := loadEnvFile(*envFile); err != nil {
+	if err := config.LoadEnvFile(*envFile); err != nil {
 		log.Printf("Warning: Could not load .env file: %v", err)
 	}
 
@@ -199,14 +200,23 @@ func main() {
 	}
 	defer db.Close()
 
-	ctx := context.Background()
-	for _, task := range seedTasks {
+	if err := seedBundle(context.Background(), db, seedPath, batchSize, seedTasks); err != nil {
+		log.Fatalf("Seeding failed: %v", err)
+	}
+	log.Println("✅ Database seeding completed successfully")
+}
+
+func seedBundle(ctx context.Context, db *sql.DB, seedPath string, batchSize int, tasks []seedTask) error {
+	for _, task := range tasks {
 		if err := seedFile(ctx, db, seedPath, batchSize, task); err != nil {
-			log.Fatalf("Seeding failed for %s: %v", task.name, err)
+			return fmt.Errorf("%s: %w", task.name, err)
 		}
 	}
 
-	log.Println("✅ Database seeding completed successfully")
+	if _, err := db.ExecContext(ctx, "REFRESH MATERIALIZED VIEW CONCURRENTLY kanji_adjacency_map"); err != nil {
+		return fmt.Errorf("refresh Word Builder after importing the curriculum: %w", err)
+	}
+	return nil
 }
 
 func insertSQL(table string) string {

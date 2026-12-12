@@ -3,12 +3,12 @@ Configuration settings for Agent application.
 """
 
 import os
+
 from dotenv import load_dotenv
+from googleapiclient.discovery import build
 from langchain_groq import ChatGroq
 from tavily import TavilyClient
-from googleapiclient.discovery import build
 
-# Load environment variables from .env file
 load_dotenv()
 
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
@@ -17,31 +17,30 @@ YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY")
 GMAIL_USER = os.environ.get("GMAIL_USER")
 GMAIL_PASSWORD = os.environ.get("GMAIL_PASS")
 
-# Go Backend URL (for user management and data fetching)
-GO_BACKEND_URL = os.environ.get("GO_BACKEND_URL", "http://localhost:8080")
-
-# PostgreSQL database configuration (optional - only needed if not using Go backend)
-POSTGRES_HOST = os.environ.get("POSTGRES_HOST", "localhost")
-POSTGRES_PORT = os.environ.get("POSTGRES_PORT", "5432")
-POSTGRES_USER = os.environ.get("POSTGRES_USER", "postgres")
-POSTGRES_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "")
-POSTGRES_DB = os.environ.get("POSTGRES_DB", "sorami")
-
-# Email server settings
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 587
 
-# Debug settings
-# Set to False to disable logging via print statements
 DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
-# Initialize services
+LLM_MODEL = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
+LLM_MAX_TOKENS = int(os.environ.get("LLM_MAX_TOKENS", "8192"))
+
+completion_options: dict[str, object] = {"max_completion_tokens": LLM_MAX_TOKENS}
+if LLM_MODEL in {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}:
+    completion_options.update(
+        response_format={"type": "json_object"},
+        extra_body={"reasoning_effort": "low", "include_reasoning": False},
+    )
+
 llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    model=LLM_MODEL,
     api_key=GROQ_API_KEY,
     temperature=0.6,
+    model_kwargs=completion_options,
 )
 
 tavily_client = TavilyClient(api_key=TAVILY_API_KEY) if TAVILY_API_KEY else None
 
-youtube = build("youtube", "v3", developerKey=YOUTUBE_API_KEY) if YOUTUBE_API_KEY else None
+youtube = (
+    build("youtube", "v3", developerKey=YOUTUBE_API_KEY) if YOUTUBE_API_KEY else None
+)

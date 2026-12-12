@@ -1,6 +1,5 @@
 package kanji
 
-// searchKanjiFromStore searches kanji from the store and converts them
 func (h *KanjiHandler) searchKanjiFromStore(params KanjiSearchParams) ([]Kanji, int64, error) {
 	kanjiModels, total, err := h.Store.Search(params)
 	if err != nil {
@@ -10,4 +9,3 @@ func (h *KanjiHandler) searchKanjiFromStore(params KanjiSearchParams) ([]Kanji, 
 	converted := convertModelsToKanji(kanjiModels)
 	return converted, total, nil
 }
-

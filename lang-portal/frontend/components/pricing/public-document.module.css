@@ -1,0 +1,235 @@
+.document {
+  padding-block: clamp(3rem, 5.6vw, 6rem) 5rem;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding-bottom: clamp(1.8rem, 3.6vw, 3.75rem);
+  border-bottom: 1px solid var(--border);
+}
+
+.header h1 {
+  font-size: clamp(2.65rem, 5.8vw, 5.25rem);
+  font-weight: 660;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+  text-wrap: balance;
+  color: var(--primary);
+}
+
+.header p {
+  color: var(--muted-foreground);
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+.header h1 + p {
+  margin-top: 1rem;
+  text-wrap: pretty;
+}
+
+.header .date {
+  font-size: 0.95rem;
+  padding-bottom: 0.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.45fr);
+  align-items: start;
+  gap: clamp(2.5rem, 6.5vw, 7.25rem);
+  padding-top: clamp(2rem, 3.8vw, 4rem);
+}
+
+.sidebar {
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100dvh - var(--header-height) - 3rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-inline: 0.375rem;
+  margin-inline: -0.375rem;
+}
+
+.sidebar h2,
+.menu summary {
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.5;
+}
+
+.sidebar h2 {
+  margin-bottom: 0.75rem;
+}
+
+.links {
+  list-style: none;
+}
+
+.links a {
+  display: grid;
+  grid-template-columns: 1.95rem 1fr;
+  align-items: baseline;
+  padding-block: 0.5rem;
+  line-height: 1.38;
+  font-weight: 480;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  text-underline-offset: 0.22em;
+}
+
+.links a span {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+}
+
+.links a:hover,
+.links a:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.menu {
+  display: none;
+}
+
+.content {
+  max-width: 44rem;
+  font-size: clamp(1.0625rem, 1.34vw, 1.1875rem);
+  line-height: 1.72;
+  letter-spacing: -0.006em;
+  color: color-mix(in srgb, var(--foreground) 62%, var(--muted-foreground));
+}
+
+.content section + section {
+  border-top: 1px solid var(--border);
+  margin-top: clamp(1.9rem, 3vw, 3rem);
+  padding-top: clamp(1.9rem, 3vw, 3rem);
+}
+
+.content :is(h2, h3, strong) {
+  color: var(--foreground);
+  font-weight: 640;
+}
+
+.content h2 {
+  font-size: clamp(1.5rem, 2.3vw, 2.06rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  margin-bottom: 0.65em;
+  text-wrap: pretty;
+}
+
+.content h2 span,
+.content section:target h2 {
+  color: var(--primary);
+}
+
+.content h3 {
+  font-size: 1.18em;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  margin-block: 1.25em 0.44em;
+}
+
+.content ul {
+  list-style: disc outside;
+  padding-left: 1.3em;
+}
+
+.content li + li {
+  margin-top: 0.3em;
+}
+
+.content li::marker {
+  color: var(--primary);
+}
+
+.content :is(p, ul, div) + :is(p, ul, div) {
+  margin-top: 0.75em;
+}
+
+.content a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.content a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.content aside {
+  border-left: 3px solid var(--primary);
+  margin-top: 2rem;
+  padding-left: 1.2rem;
+}
+
+.content .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 610;
+  margin-top: 2rem;
+}
+
+@media (max-width: 54rem) {
+  .header {
+    gap: 1rem;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .layout {
+    display: block;
+    padding-top: 0;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .menu {
+    display: block;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 2rem;
+  }
+
+  .menu summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--primary);
+    min-height: 3.75rem;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .menu summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .menu[open] svg {
+    transform: rotate(180deg);
+  }
+
+  .links {
+    padding-bottom: 1rem;
+  }
+
+  .links a {
+    min-height: 44px;
+  }
+}

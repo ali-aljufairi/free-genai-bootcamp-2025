@@ -1,5 +1,0 @@
-# Email templates package
-
-
-
-

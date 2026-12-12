@@ -1,500 +1,235 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useUser, useClerk } from "@clerk/nextjs"
-import { useSubscription as useClerkSubscription } from "@clerk/nextjs/experimental"
-import { useUserProfile } from "@/hooks/api/useGroup"
-import { User, Shield, CreditCard, Mail, UserCircle, Save, Loader2, Link2, Trash2, Calendar, DollarSign, LogOut } from "lucide-react"
-import { Separator } from "@/components/ui/separator"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
-import { toast } from "sonner"
-import { userApi } from "@/services/api"
-import { useSubscription } from "@/components/subscription/subscription-gate"
+import { useState } from "react"
+import { useClerk, useUser } from "@clerk/nextjs"
+import {
+  SubscriptionDetailsButton,
+  useSubscription as useClerkSubscription,
+} from "@clerk/nextjs/experimental"
+import { useQueryClient } from "@tanstack/react-query"
+import { ArrowRight, LogOut } from "lucide-react"
 import Link from "next/link"
-import { clearTokenCache } from "@/lib/token-cache"
+import { toast } from "sonner"
+import { useSubscription } from "@/components/subscription/subscription-gate"
+import { useAccountProfile, useUpdateDisplayName } from "@/hooks/api/useUserSettings"
+import styles from "./settings.module.css"
+
+function DisplayName({ fallback }: { fallback: string }) {
+  const profile = useAccountProfile()
+  const save = useUpdateDisplayName()
+  const [draft, setDraft] = useState<string | null>(null)
+
+  if (!profile.data) {
+    return profile.isError || profile.isPaused ? (
+      <p role="alert" className={styles.status}>
+        Couldn’t load your display name.{" "}
+        <button className="text-link" onClick={() => profile.refetch()}>
+          Try again
+        </button>
+      </p>
+    ) : (
+      <p role="status" className={styles.status}>
+        Loading your profile…
+      </p>
+    )
+  }
+
+  const saved = profile.data.user.display_name ?? ""
+  const value = draft ?? (saved || fallback)
+  const length = Array.from(value.trim()).length
+  const valid = length > 0 && length <= 100
+  const changed = draft !== null && value.trim() !== saved
+
+  return (
+    <form
+      className={styles.row}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (changed && valid && !save.isPending) {
+          save.mutate(value, { onSuccess: () => setDraft(null) })
+        }
+      }}
+    >
+      <div>
+        <label htmlFor="display-name">Display name</label>
+        <p>The name you see in Sorami.</p>
+      </div>
+      <div>
+        <div className={styles.inline}>
+          <input
+            className={styles.input}
+            required
+            id="display-name"
+            autoComplete="nickname"
+            placeholder="Your name"
+            value={value}
+            disabled={save.isPending}
+            aria-describedby="name-status"
+            aria-invalid={changed && !valid}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              save.reset()
+            }}
+          />
+          <button type="submit" className="action" disabled={!changed || !valid || save.isPending}>
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+        <p id="name-status" role="status">
+          {changed && !valid
+            ? "Enter a name between 1 and 100 characters."
+            : save.isPaused
+              ? "Waiting for a connection…"
+              : save.isError
+                ? "Couldn’t save your name. Please try again."
+                : save.isSuccess
+                  ? "Name saved."
+                  : null}
+        </p>
+      </div>
+    </form>
+  )
+}
 
 export function AccountTab() {
-    const { user: clerkUser, isLoaded: clerkLoaded } = useUser()
-    const { signOut } = useClerk()
-    const { data: userProfile, isLoading: profileLoading, refetch } = useUserProfile()
-    const { hasActiveSubscription, isBasic, isPro, isFree, plan } = useSubscription()
-    // Use Clerk's experimental useSubscription hook for detailed subscription data
-    const { data: clerkSubscription, isLoading: subscriptionLoading, revalidate: revalidateSubscription } = useClerkSubscription()
-    const [isSaving, setIsSaving] = useState(false)
-    const [displayName, setDisplayName] = useState("")
-    const [isCanceling, setIsCanceling] = useState(false)
-    const [isSigningOut, setIsSigningOut] = useState(false)
+  const { user } = useUser()
+  const { openUserProfile, signOut } = useClerk()
+  const cache = useQueryClient()
+  const [signingOut, setSigningOut] = useState(false)
+  if (!user) return null
 
-    // Initialize display name from user profile
-    useEffect(() => {
-        if (userProfile?.user?.display_name) {
-            setDisplayName(userProfile.user.display_name)
-        } else if (clerkUser?.fullName) {
-            setDisplayName(clerkUser.fullName)
-        }
-    }, [userProfile?.user?.display_name, clerkUser?.fullName])
-
-    const handleSaveProfile = async () => {
-        if (!userProfile?.user?.id) {
-            toast.error("User ID not found")
-            return
-        }
-
-        setIsSaving(true)
-        try {
-            await userApi.updateUser(userProfile.user.id.toString(), {
-                display_name: displayName || null,
-            })
-            toast.success("Profile updated successfully")
-            refetch()
-        } catch (error) {
-            toast.error("Failed to update profile", {
-                description: error instanceof Error ? error.message : "Unknown error"
-            })
-        } finally {
-            setIsSaving(false)
-        }
+  async function handleSignOut() {
+    setSigningOut(true)
+    try {
+      await signOut({ redirectUrl: "/" })
+      cache.clear()
+    } catch {
+      toast.error("Couldn’t sign out. Please try again.")
+      setSigningOut(false)
     }
+  }
 
-    const primaryEmail = clerkUser?.emailAddresses?.find(e => e.id === clerkUser.primaryEmailAddressId)?.emailAddress ||
-        clerkUser?.emailAddresses?.[0]?.emailAddress ||
-        "No email"
-
-    if (!clerkLoaded || profileLoading) {
-        return (
-            <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-            </div>
-        )
-    }
-
-    return (
-        <div className="space-y-6">
-            {/* Billing Section */}
-            <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <CreditCard className="w-6 h-6 text-primary" />
-                    <div>
-                        <h3 className="text-lg font-medium">Billing</h3>
-                        <p className="text-sm text-muted-foreground">Manage your subscription and payment methods</p>
-                    </div>
-                </div>
-
-                <div className="space-y-4">
-                    {subscriptionLoading ? (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
-                            <div className="flex items-center gap-2">
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                <span className="text-sm text-muted-foreground">Loading subscription...</span>
-                            </div>
-                        </div>
-                    ) : clerkSubscription || hasActiveSubscription ? (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
-                            <div className="space-y-4">
-                                {/* Status and Plan */}
-                                <div className="flex items-center justify-between">
-                                    <h4 className="text-sm font-medium">Subscription Status</h4>
-                                    <span
-                                        className={`text-xs px-2 py-1 rounded ${clerkSubscription?.status === "active"
-                                            ? "bg-green-500/10 text-green-600 dark:text-green-400"
-                                            : clerkSubscription?.status === "past_due"
-                                                ? "bg-red-500/10 text-red-600 dark:text-red-400"
-                                                : "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400"
-                                            }`}
-                                    >
-                                        {clerkSubscription?.status ?? "active"}
-                                    </span>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4 text-sm">
-                                    <div className="space-y-1">
-                                        <p className="text-xs text-muted-foreground">Current Plan</p>
-                                        <p className="font-medium">
-                                            {isPro ? "Pro" : isBasic ? "Basic" : isFree ? "Free" : plan ?? "Unknown"}
-                                        </p>
-                                    </div>
-
-                                    {clerkSubscription?.activeAt && (
-                                        <div className="space-y-1">
-                                            <p className="text-xs text-muted-foreground flex items-center gap-1">
-                                                <Calendar className="w-3 h-3" /> Active Since
-                                            </p>
-                                            <p className="font-medium">
-                                                {clerkSubscription.activeAt.toLocaleDateString()}
-                                            </p>
-                                        </div>
-                                    )}
-
-                                    {clerkSubscription?.nextPayment && (
-                                        <>
-                                            <div className="space-y-1">
-                                                <p className="text-xs text-muted-foreground flex items-center gap-1">
-                                                    <DollarSign className="w-3 h-3" /> Next Payment
-                                                </p>
-                                                <p className="font-medium">
-                                                    {clerkSubscription.nextPayment.amount.amountFormatted}
-                                                </p>
-                                            </div>
-                                            <div className="space-y-1">
-                                                <p className="text-xs text-muted-foreground flex items-center gap-1">
-                                                    <Calendar className="w-3 h-3" /> Next Billing Date
-                                                </p>
-                                                <p className="font-medium">
-                                                    {clerkSubscription.nextPayment.date.toLocaleDateString()}
-                                                </p>
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-
-                                {clerkSubscription?.pastDueAt && (
-                                    <div className="p-3 rounded-md bg-red-500/10 border border-red-500/20">
-                                        <p className="text-xs text-red-600 dark:text-red-400">
-                                            ⚠️ Payment past due since {clerkSubscription.pastDueAt.toLocaleDateString()}.
-                                            Please update your payment method.
-                                        </p>
-                                    </div>
-                                )}
-
-                                {/* Business Information Link */}
-                                <div className="pt-2 border-t border-border/50">
-                                    <p className="text-xs text-muted-foreground">
-                                        For business information and transaction details in accordance with the Specified Commercial Transactions Act (特定商取引法), please see{" "}
-                                        <Link
-                                            href="/terms#commercial-transactions-act"
-                                            className="text-blue-600 dark:text-blue-400 hover:underline"
-                                        >
-                                            Section 12 of our Terms of Service
-                                        </Link>
-                                        .
-                                    </p>
-                                </div>
-
-                                {/* Action Buttons */}
-                                <div className="flex flex-wrap gap-2 pt-2 border-t border-border/50">
-                                    <Button variant="outline" size="sm" asChild>
-                                        <a href="/pricing">Change Plan</a>
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
-                                        onClick={async () => {
-                                            if (!clerkSubscription?.subscriptionItems?.[0]?.id) {
-                                                toast.error("Could not find subscription to cancel")
-                                                return
-                                            }
-
-                                            const confirmed = window.confirm(
-                                                "Are you sure you want to cancel your subscription? You will lose access to premium features at the end of your billing period."
-                                            )
-                                            if (!confirmed) return
-
-                                            setIsCanceling(true)
-                                            try {
-                                                // Call backend API to cancel subscription
-                                                const response = await fetch('/api/subscription/cancel', {
-                                                    method: 'POST',
-                                                    headers: { 'Content-Type': 'application/json' },
-                                                    body: JSON.stringify({
-                                                        subscriptionItemId: clerkSubscription.subscriptionItems[0].id,
-                                                        endNow: false // Cancel at end of billing period
-                                                    })
-                                                })
-
-                                                if (!response.ok) {
-                                                    throw new Error('Failed to cancel subscription')
-                                                }
-
-                                                toast.success("Subscription canceled", {
-                                                    description: "Your subscription will end at the end of your current billing period."
-                                                })
-                                                revalidateSubscription()
-                                            } catch (error) {
-                                                toast.error("Failed to cancel subscription", {
-                                                    description: error instanceof Error ? error.message : "Please try again or contact support."
-                                                })
-                                            } finally {
-                                                setIsCanceling(false)
-                                            }
-                                        }}
-                                        disabled={isCanceling}
-                                    >
-                                        {isCanceling ? (
-                                            <>
-                                                <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                                                Canceling...
-                                            </>
-                                        ) : (
-                                            "Cancel Subscription"
-                                        )}
-                                    </Button>
-                                </div>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
-                            <div className="space-y-2">
-                                <h4 className="text-sm font-medium">No Active Subscription</h4>
-                                <p className="text-xs text-muted-foreground">
-                                    Subscribe to unlock all AI-powered learning features.
-                                </p>
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href="/pricing">View Plans</a>
-                                </Button>
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            <Separator className="my-6" />
-
-            {/* Connected Accounts Section */}
-            <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Link2 className="w-6 h-6 text-primary" />
-                    <div>
-                        <h3 className="text-lg font-medium">Connected Accounts</h3>
-                        <p className="text-sm text-muted-foreground">Manage your social login connections</p>
-                    </div>
-                </div>
-
-                <div className="space-y-3">
-                    {clerkUser?.externalAccounts && clerkUser.externalAccounts.length > 0 ? (
-                        clerkUser.externalAccounts.map((account) => (
-                            <div
-                                key={account.id}
-                                className="flex items-center justify-between p-3 rounded-lg border border-border/50 bg-muted/50"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                                        <span className="text-xs font-semibold text-primary">
-                                            {account.provider.charAt(0).toUpperCase()}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium capitalize">{account.provider}</p>
-                                        {account.emailAddress && (
-                                            <p className="text-xs text-muted-foreground">{account.emailAddress}</p>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    {account.verification?.status === "verified" && (
-                                        <span className="text-xs text-green-600 dark:text-green-400">Verified</span>
-                                    )}
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={async () => {
-                                            try {
-                                                await account.destroy()
-                                                toast.success("Account disconnected")
-                                                await clerkUser.reload()
-                                            } catch (error) {
-                                                toast.error("Failed to disconnect account", {
-                                                    description: error instanceof Error ? error.message : "Unknown error"
-                                                })
-                                            }
-                                        }}
-                                    >
-                                        <Trash2 className="w-4 h-4" />
-                                    </Button>
-                                </div>
-                            </div>
-                        ))
-                    ) : (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
-                            <p className="text-sm text-muted-foreground">
-                                No connected accounts. Connect your social accounts for easier sign-in.
-                            </p>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            <Separator className="my-6" />
-
-            {/* Profile Section */}
-            <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <User className="w-6 h-6 text-primary" />
-                    <div>
-                        <h3 className="text-lg font-medium">Profile</h3>
-                        <p className="text-sm text-muted-foreground">Manage your profile information</p>
-                    </div>
-                </div>
-
-                <div className="space-y-4">
-                    <div className="space-y-2">
-                        <Label htmlFor="display-name">Display Name</Label>
-                        <div className="flex gap-2">
-                            <div className="relative flex-1">
-                                <UserCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                                <Input
-                                    id="display-name"
-                                    value={displayName}
-                                    onChange={(e) => setDisplayName(e.target.value)}
-                                    placeholder="Enter your display name"
-                                    className="pl-9"
-                                />
-                            </div>
-                            <Button
-                                onClick={handleSaveProfile}
-                                disabled={isSaving}
-                                className="shrink-0"
-                            >
-                                {isSaving ? (
-                                    <>
-                                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                        Saving...
-                                    </>
-                                ) : (
-                                    <>
-                                        <Save className="w-4 h-4 mr-2" />
-                                        Save
-                                    </>
-                                )}
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label>Email Address</Label>
-                        <div className="flex items-center gap-2 p-3 rounded-lg border border-border/50 bg-muted/50">
-                            <Mail className="w-4 h-4 text-muted-foreground" />
-                            <span className="text-sm">{primaryEmail}</span>
-                            {clerkUser?.primaryEmailAddressId && (
-                                <span className="ml-auto text-xs text-muted-foreground">Primary</span>
-                            )}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Email is managed through your Clerk account. To change it, please use the account management portal.
-                        </p>
-                    </div>
-
-                    {clerkUser?.emailAddresses && clerkUser.emailAddresses.length > 1 && (
-                        <div className="space-y-2">
-                            <Label>Additional Email Addresses</Label>
-                            <div className="space-y-2">
-                                {clerkUser.emailAddresses
-                                    .filter(e => e.id !== clerkUser.primaryEmailAddressId)
-                                    .map((email) => (
-                                        <div
-                                            key={email.id}
-                                            className="flex items-center gap-2 p-3 rounded-lg border border-border/50 bg-muted/50"
-                                        >
-                                            <Mail className="w-4 h-4 text-muted-foreground" />
-                                            <span className="text-sm">{email.emailAddress}</span>
-                                            {email.verification?.status === "verified" && (
-                                                <span className="ml-auto text-xs text-green-600 dark:text-green-400">Verified</span>
-                                            )}
-                                        </div>
-                                    ))}
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            <Separator className="my-6" />
-
-            {/* Security Section */}
-            <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Shield className="w-6 h-6 text-primary" />
-                    <div>
-                        <h3 className="text-lg font-medium">Security</h3>
-                        <p className="text-sm text-muted-foreground">Manage your account security settings</p>
-                    </div>
-                </div>
-
-                <div className="space-y-4">
-                    <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
-                        <div className="space-y-2">
-                            <h4 className="text-sm font-medium">Password</h4>
-                            <p className="text-xs text-muted-foreground">
-                                Change your password to keep your account secure. Password management is handled through Clerk.
-                            </p>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    // Redirect to Clerk's password reset page
-                                    window.location.href = '/sign-in?redirect_url=/settings'
-                                }}
-                            >
-                                Reset Password
-                            </Button>
-                        </div>
-                    </div>
-
-                    {clerkUser?.twoFactorEnabled && (
-                        <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
-                            <div className="space-y-2">
-                                <h4 className="text-sm font-medium">Two-Factor Authentication</h4>
-                                <p className="text-xs text-muted-foreground">
-                                    Two-factor authentication is enabled for your account.
-                                </p>
-                            </div>
-                        </div>
-                    )}
-                </div>
-            </div>
-
-            <Separator className="my-6" />
-
-            {/* Logout Section */}
-            <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <LogOut className="w-6 h-6 text-primary" />
-                    <div>
-                        <h3 className="text-lg font-medium">Logout</h3>
-                        <p className="text-sm text-muted-foreground">Sign out of your account</p>
-                    </div>
-                </div>
-
-                <div className="p-4 rounded-lg border border-border/50 bg-muted/50">
-                    <div className="space-y-2">
-                        <p className="text-xs text-muted-foreground">
-                            Sign out of your account. You will need to sign in again to access your account.
-                        </p>
-                        <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={async () => {
-                                setIsSigningOut(true)
-                                try {
-                                    clearTokenCache()
-                                    await signOut({ redirectUrl: "/" })
-                                } catch (error) {
-                                    toast.error("Failed to sign out", {
-                                        description: error instanceof Error ? error.message : "Unknown error"
-                                    })
-                                    setIsSigningOut(false)
-                                }
-                            }}
-                            disabled={isSigningOut}
-                        >
-                            {isSigningOut ? (
-                                <>
-                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    Signing out...
-                                </>
-                            ) : (
-                                <>
-                                    <LogOut className="w-4 h-4 mr-2" />
-                                    Sign Out
-                                </>
-                            )}
-                        </Button>
-                    </div>
-                </div>
-            </div>
-
+  return (
+    <>
+      <h2 className={styles.heading}>Your profile</h2>
+      <DisplayName fallback={user.fullName ?? user.username ?? ""} />
+      <div className={styles.row}>
+        <div>
+          <h3>Email addresses</h3>
+          {user.emailAddresses.map((email) => (
+            <p key={email.id}>
+              {email.emailAddress}
+              {email.id === user.primaryEmailAddressId && " · Primary"}
+            </p>
+          ))}
         </div>
-    )
+        <button className={styles.link} onClick={() => openUserProfile()}>
+          Manage email <ArrowRight aria-hidden />
+        </button>
+      </div>
+      <h2 className={styles.heading}>Sign-in and security</h2>
+      <div className={styles.row}>
+        <div>
+          <h3>Connected accounts</h3>
+          {user.externalAccounts.length ? (
+            user.externalAccounts.map((account) => (
+              <p key={account.id}>
+                <span className="capitalize">{account.provider}</span>
+                {account.emailAddress && ` · ${account.emailAddress}`}
+                {account.verification?.status === "verified" && " · Verified"}
+              </p>
+            ))
+          ) : (
+            <p>No accounts connected.</p>
+          )}
+        </div>
+        <button className={styles.link} onClick={() => openUserProfile()}>
+          {user.externalAccounts.length ? "Connect or disconnect" : "Connect an account"}{" "}
+          <ArrowRight aria-hidden />
+        </button>
+      </div>
+      <div className={styles.row}>
+        <div>
+          <h3>Password and verification</h3>
+          <p>
+            {user.twoFactorEnabled
+              ? "Two-step verification is on."
+              : "Manage your password and signed-in devices in Security."}
+          </p>
+        </div>
+        <button
+          className={styles.link}
+          onClick={() => openUserProfile({ __experimental_startPath: "/security" })}
+        >
+          Manage security <ArrowRight aria-hidden />
+        </button>
+      </div>
+      <div className={styles.row}>
+        <h3>Current session</h3>
+        <button className={styles.link} onClick={handleSignOut} disabled={signingOut}>
+          {signingOut ? "Signing out…" : "Sign out"} <LogOut aria-hidden />
+        </button>
+      </div>
+    </>
+  )
+}
+
+export function BillingTab() {
+  const { isPro, isBasic } = useSubscription()
+  const { data, isLoading, error, revalidate } = useClerkSubscription()
+  const plan = isPro ? "Pro" : isBasic ? "Basic" : "Free"
+  const next = data?.nextPayment
+
+  return (
+    <>
+      <h2 className={styles.heading}>Plan and billing</h2>
+      <div className={styles.row}>
+        <div>
+          <h3>{plan} plan</h3>
+          {isLoading && <p role="status">Loading billing details…</p>}
+          {error && (
+            <p role="alert">
+              Couldn’t load billing details.{" "}
+              <button className="text-link" onClick={() => revalidate()}>
+                Try again
+              </button>
+            </p>
+          )}
+          {data?.activeAt && <p>Active since {data.activeAt.toLocaleDateString()}</p>}
+        </div>
+        <Link href="/pricing" className={styles.link}>
+          {isPro || isBasic ? "Change plan" : "View plans"} <ArrowRight aria-hidden />
+        </Link>
+      </div>
+      {(data || isPro || isBasic) && (
+        <div className={styles.row}>
+          <div>
+            <h3>Subscription details</h3>
+            {data?.pastDueAt && (
+              <p className={styles.error}>
+                Payment overdue since {data.pastDueAt.toLocaleDateString()}. Check your payment method.
+              </p>
+            )}
+            {next && (
+              <p>
+                Next payment of {next.amount.currency} {next.amount.amountFormatted} on{" "}
+                {next.date.toLocaleDateString()}.
+              </p>
+            )}
+            {(isPro || isBasic) && <p>Review payments or cancel your subscription in Clerk.</p>}
+          </div>
+          <SubscriptionDetailsButton for="user" onSubscriptionCancel={() => void revalidate()}>
+            <button className={styles.link}>
+              Manage subscription <ArrowRight aria-hidden />
+            </button>
+          </SubscriptionDetailsButton>
+        </div>
+      )}
+      <p className={styles.status}>
+        <Link className="text-link" href="/terms#commercial-transactions-act">
+          Specified Commercial Transactions Act disclosure
+        </Link>
+      </p>
+    </>
+  )
 }

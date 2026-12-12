@@ -54,7 +54,7 @@ export function SessionRestartDialog({
             checked={dontShowAgain}
             onCheckedChange={(checked) => onDontShowAgainChange(checked === true)}
           />
-          <Label htmlFor={checkboxId}>Don't show again</Label>
+          <Label htmlFor={checkboxId}>Don&apos;t show again</Label>
         </div>
 
         <AlertDialogFooter>

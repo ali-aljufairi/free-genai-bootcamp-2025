@@ -1,61 +1,55 @@
-from fastapi import FastAPI, HTTPException, Depends, Header
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
 import base64
 import binascii
-import random
-from PIL import Image, UnidentifiedImageError
 import io
 import logging
+import random
+from typing import Annotated
+
 import requests
-from core import JapaneseApp
-from models import WordFeedback, SentenceFeedback, KanjiResponse, KanjiFeedback
 import uvicorn
-from auth import verify_bearer, get_user_id_from_claims
-from utils.go_backend_client import get_random_kanji, save_kanji_trace
+from auth import get_user_id_from_claims, verify_bearer
+from core import JapaneseApp
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from models import KanjiFeedback, KanjiResponse
+from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel
+from utils.go_backend_client import get_random_kanji, get_user_profile
 
 logger = logging.getLogger("fastapi_app")
-logger.setLevel(logging.DEBUG)
-fh = logging.FileHandler("app.log")
-fh.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-logger.addHandler(fh)
+Claims = Annotated[dict, Depends(verify_bearer)]
 
-# Create FastAPI app
 api = FastAPI(title="Japanese Writing Practice API")
 
-# Add CORS middleware
 api.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # For development; restrict in production
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Initialize Japanese app
 japanese_app = JapaneseApp()
 
 
-# Define request models
 class ImageSubmission(BaseModel):
-    image: str  # Base64 encoded image
-    target_word: str = None  # Optional target word for word feedback
-    target_sentence: str = None  # Optional target sentence for sentence feedback
+    image: str
+    target_word: str | None = None
+    target_sentence: str | None = None
 
 
-# Define response models
 class RandomSentenceResponse(BaseModel):
     sentence: str
     english: str
     romaji: str
-    word: str  # The word used to generate the sentence
+    word: str
 
 
 class FeedbackResponse(BaseModel):
-    transcription: str  # The OCR result of what was written
-    target: str  # The target word/sentence
-    grade: str  # The grade (S, A, B, C)
-    feedback: str  # Detailed feedback
+    transcription: str
+    target: str
+    grade: str
+    feedback: str
 
 
 FALLBACK_SENTENCE_POOL = [
@@ -87,44 +81,28 @@ def _extract_bearer_token(authorization: str | None) -> str | None:
 
 
 def _build_random_sentence_response(token: str | None) -> RandomSentenceResponse:
-    japanese, english, romaji, _ = japanese_app.get_random_word(token)
-
-    word_data = japanese_app.current_word
-    sentence = japanese_app.generate_sentence(word_data)
-
-    sentence_data = (
-        japanese_app.current_sentence_data
-        if hasattr(japanese_app, "current_sentence_data")
-        else None
-    )
-
-    if sentence_data:
-        return RandomSentenceResponse(
-            sentence=sentence_data.sentence,
-            english=sentence_data.english,
-            romaji=sentence_data.romaji,
-            word=japanese,
-        )
-
+    japanese, _, _, _ = japanese_app.get_random_word(token)
+    japanese_app.generate_sentence(japanese_app.current_word)
+    sentence = japanese_app.current_sentence_data
     return RandomSentenceResponse(
-        sentence=sentence,
-        english=f"Sentence with {english}",
-        romaji=romaji,
+        sentence=sentence.sentence,
+        english=sentence.english,
+        romaji=sentence.romaji,
         word=japanese,
     )
 
 
-def _build_fallback_random_sentence_response(
-    context: str,
-    error: Exception,
+def _random_sentence(
+    authorization: str | None, error_message: str
 ) -> RandomSentenceResponse:
-    fallback = random.choice(FALLBACK_SENTENCE_POOL)
-    logger.warning(
-        "%s. Serving fallback sentence instead. Error: %s",
-        context,
-        str(error),
-    )
-    return RandomSentenceResponse(**fallback)
+    try:
+        return _build_random_sentence_response(_extract_bearer_token(authorization))
+    except (requests.Timeout, requests.ConnectionError, ValueError) as exc:
+        logger.warning("Serving a fallback practice sentence (%s)", type(exc).__name__)
+        return RandomSentenceResponse(**random.choice(FALLBACK_SENTENCE_POOL))
+    except (requests.RequestException, RuntimeError) as exc:
+        logger.error("Practice sentence failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=500, detail=error_message) from None
 
 
 @api.get("/")
@@ -134,177 +112,95 @@ async def root():
 
 @api.get("/api/writing/random-sentence", response_model=RandomSentenceResponse)
 async def get_random_sentence(
-    authorization: str = Header(None),
-    claims=Depends(verify_bearer),
+    claims: Claims,
+    authorization: str | None = Header(None),
 ):
     """Generate a random sentence using a random Japanese word"""
-    try:
-        token = _extract_bearer_token(authorization)
-        return _build_random_sentence_response(token)
-    except requests.exceptions.Timeout as e:
-        return _build_fallback_random_sentence_response(
-            "Request to word service timed out while generating random sentence",
-            e,
-        )
-    except requests.exceptions.ConnectionError as e:
-        return _build_fallback_random_sentence_response(
-            "Unable to connect to word service while generating random sentence",
-            e,
-        )
-    except ValueError as e:
-        return _build_fallback_random_sentence_response(
-            "Random word API returned invalid data while generating random sentence",
-            e,
-        )
-    except Exception as e:
-        error_msg = f"Error generating random sentence: {str(e)}"
-        logger.error(error_msg, exc_info=True)
-        raise HTTPException(status_code=500, detail=error_msg)
+    return _random_sentence(authorization, "Error generating random sentence")
 
 
 @api.get("/api/writing/random-word-sentence", response_model=RandomSentenceResponse)
 async def get_random_word_sentence(
-    authorization: str = Header(None),
-    claims=Depends(verify_bearer),
+    claims: Claims,
+    authorization: str | None = Header(None),
 ):
     """Get a random word and generate a sentence using that word"""
-    try:
-        token = _extract_bearer_token(authorization)
-        return _build_random_sentence_response(token)
-    except requests.exceptions.Timeout as e:
-        return _build_fallback_random_sentence_response(
-            "Request to word service timed out while generating random word sentence",
-            e,
-        )
-    except requests.exceptions.ConnectionError as e:
-        return _build_fallback_random_sentence_response(
-            "Unable to connect to word service while generating random word sentence",
-            e,
-        )
-    except ValueError as e:
-        return _build_fallback_random_sentence_response(
-            "Random word API returned invalid data while generating random word sentence",
-            e,
-        )
-    except Exception as e:
-        error_msg = f"Error generating word and sentence: {str(e)}"
-        logger.error(error_msg, exc_info=True)
-        raise HTTPException(status_code=500, detail=error_msg)
+    return _random_sentence(authorization, "Error generating word and sentence")
 
 
 @api.post("/api/writing/feedback-word", response_model=FeedbackResponse)
 async def get_word_feedback(
     submission: ImageSubmission,
-    authorization: str = Header(None),
-    claims=Depends(verify_bearer),
+    claims: Claims,
+    authorization: str | None = Header(None),
 ):
     """Get feedback on a word writing submission"""
+    if not submission.target_word or not submission.target_word.strip():
+        raise HTTPException(status_code=400, detail="target_word is required.")
     try:
-        # Extract token for Go backend calls (if needed in future)
-        token = None
-        if authorization and authorization.lower().startswith("bearer "):
-            token = authorization.split(" ", 1)[1]
-
-        # Decode base64 image
         image_data = base64.b64decode(submission.image)
-        image = Image.open(io.BytesIO(image_data))
-
-        # Process the image with the target word if provided
-        transcription, target, grade, feedback = japanese_app.process_word_image(
-            image, submission.target_word
-        )
+        with Image.open(io.BytesIO(image_data)) as image:
+            transcription, target, grade, feedback = japanese_app.process_word_image(
+                image, submission.target_word
+            )
 
         return FeedbackResponse(
             transcription=transcription, target=target, grade=grade, feedback=feedback
         )
-    except Exception as e:
-        logger.error(f"Error processing word submission: {str(e)}")
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
+        logger.error("Could not process word submission (%s)", type(exc).__name__)
         raise HTTPException(
-            status_code=500, detail=f"Error processing submission: {str(e)}"
-        )
+            status_code=500, detail="Error processing submission"
+        ) from None
 
 
 @api.post("/api/writing/feedback-sentence", response_model=FeedbackResponse)
 async def get_sentence_feedback(
     submission: ImageSubmission,
-    authorization: str = Header(None),
-    claims=Depends(verify_bearer),
+    claims: Claims,
+    authorization: str | None = Header(None),
 ):
     """Get feedback on a sentence writing submission"""
+    if not submission.target_sentence or not submission.target_sentence.strip():
+        raise HTTPException(status_code=400, detail="target_sentence is required.")
     try:
-        # Extract token for Go backend calls
-        token = None
-        if authorization and authorization.lower().startswith("bearer "):
-            token = authorization.split(" ", 1)[1]
-
-        # Get user_id from Go backend
-        user_id = get_user_id_from_claims(claims, token) if token else None
-
-        # Decode base64 image
         image_data = base64.b64decode(submission.image)
-        image = Image.open(io.BytesIO(image_data))
+        with Image.open(io.BytesIO(image_data)) as image:
+            transcription, target, grade, feedback = (
+                japanese_app.process_sentence_image(image, submission.target_sentence)
+            )
 
-        # Process the image with the target sentence if providd
-        result = japanese_app.process_sentence_image(image, submission.target_sentence)
-
-        # Check if we're receiving the newer 5-tuple result or the older 4-tuple result
-        if len(result) == 5:
-            transcription, translation, grade, feedback, target = result
-        else:
-            transcription, translation, grade, feedback = result
-            target = (
-                submission.target_sentence or japanese_app.current_sentence
-            )  # Use provided target if available
-
-        # For sentence feedback, return the response with the target sentence
         return FeedbackResponse(
-            transcription=transcription,
-            target=target,  # The target sentence
-            grade=grade,
-            feedback=feedback,
+            transcription=transcription, target=target, grade=grade, feedback=feedback
         )
-    except Exception as e:
-        logger.error(f"Error processing sentence submission: {str(e)}")
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
+        logger.error("Could not process sentence submission (%s)", type(exc).__name__)
         raise HTTPException(
-            status_code=500, detail=f"Error processing submission: {str(e)}"
-        )
+            status_code=500, detail="Error processing submission"
+        ) from None
 
 
 @api.get("/api/writing/kanji/random", response_model=KanjiResponse)
 async def get_random_kanji_for_practice(
-    authorization: str = Header(None),
-    claims=Depends(verify_bearer),
+    claims: Claims,
+    authorization: str | None = Header(None),
 ):
     """Get a random kanji with SVG stroke data for practice"""
     try:
-        # Extract token for Go backend calls
-        token = None
-        if authorization and authorization.lower().startswith("bearer "):
-            token = authorization.split(" ", 1)[1]
+        token = _extract_bearer_token(authorization)
 
         if not token:
             raise HTTPException(status_code=401, detail="Missing bearer token")
 
-        # Get user_id from Go backend (to potentially filter by user level)
-        # This is optional - if Go backend is unavailable, we'll proceed without user filtering
-        user_id = None
         jlpt_level = None
-
         try:
-            user_id = get_user_id_from_claims(claims, token)
-
-            # Get user profile to determine JLPT level (optional)
-            from utils.go_backend_client import get_user_profile
-
             user_profile = get_user_profile(token)
-            if user_profile and "settings" in user_profile:
-                settings = user_profile.get("settings", {})
+            settings = (user_profile or {}).get("settings")
+            if isinstance(settings, dict):
                 jlpt_level = settings.get("current_jlpt_level")
-        except Exception as e:
-            # Log but don't fail - we can still get random kanji without user filtering
-            logger.warning(f"Could not fetch user profile (non-critical): {e}")
+        except (requests.RequestException, ValueError) as exc:
+            logger.warning("Could not fetch practice level (%s)", type(exc).__name__)
 
-        # Get random kanji from Go backend
         kanji_data = get_random_kanji(token, jlpt_level)
 
         if not kanji_data:
@@ -313,7 +209,6 @@ async def get_random_kanji_for_practice(
                 detail="Kanji service is temporarily unavailable. Please ensure the Go backend is running on port 8080.",
             )
 
-        # Convert to response model (KanjiResponse is the same as Kanji in models.py)
         return KanjiResponse(
             id=kanji_data.get("id"),
             character=kanji_data.get("character", ""),
@@ -330,26 +225,24 @@ async def get_random_kanji_for_practice(
             strokes_svg=kanji_data.get("strokes_svg"),
             audio_path=kanji_data.get("audio_path"),
         )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error getting random kanji: {str(e)}")
+    except (requests.RequestException, ValueError, RuntimeError) as exc:
+        logger.error("Kanji selection failed (%s)", type(exc).__name__)
         raise HTTPException(
-            status_code=500, detail=f"Error getting random kanji: {str(e)}"
-        )
+            status_code=500, detail="Error getting random kanji"
+        ) from None
 
 
 class KanjiImageSubmission(BaseModel):
-    image: str  # Base64 encoded image
-    kanji_id: int  # The kanji ID being practiced
-    character: str  # The kanji character for verification
+    image: str
+    kanji_id: int
+    character: str
 
 
 @api.post("/api/writing/kanji/feedback", response_model=KanjiFeedback)
 async def get_kanji_feedback(
     submission: KanjiImageSubmission,
-    authorization: str = Header(None),
-    claims=Depends(verify_bearer),
+    claims: Claims,
+    authorization: str | None = Header(None),
 ):
     """Get feedback on a kanji drawing submission"""
     try:
@@ -359,26 +252,19 @@ async def get_kanji_feedback(
                 status_code=400, detail="Kanji character is required for verification."
             )
 
-        # Extract token for Go backend calls
-        token = None
-        if authorization and authorization.lower().startswith("bearer "):
-            token = authorization.split(" ", 1)[1]
+        token = _extract_bearer_token(authorization)
 
         if not token:
             raise HTTPException(status_code=401, detail="Missing bearer token")
 
-        # Get user_id from Go backend
         user_id = get_user_id_from_claims(claims, token)
         if not user_id:
             raise HTTPException(status_code=401, detail="Unable to identify user")
 
-        # Decode base64 image
         try:
             image_data = base64.b64decode(submission.image, validate=True)
-        except binascii.Error as e:
-            raise HTTPException(
-                status_code=400, detail=f"Invalid base64 image payload: {str(e)}"
-            )
+        except (binascii.Error, ValueError):
+            raise HTTPException(status_code=400, detail="Invalid base64 image payload")
         try:
             image = Image.open(io.BytesIO(image_data))
         except UnidentifiedImageError:
@@ -386,11 +272,7 @@ async def get_kanji_feedback(
                 status_code=400, detail="Decoded payload is not a valid image."
             )
 
-        # Process kanji drawing verification
-        result = japanese_app.process_kanji_image(
-            image, submission.kanji_id, target_character
-        )
-        if len(result) == 7:
+        with image:
             (
                 accuracy,
                 grade,
@@ -399,19 +281,9 @@ async def get_kanji_feedback(
                 recognized_text,
                 ocr_confidence,
                 detection_mode,
-            ) = result
-        else:
-            accuracy, grade, feedback, stroke_order_correct = result
-            recognized_text = None
-            ocr_confidence = None
-            detection_mode = None
-
-        # Save practice attempt to database via Go backend
-        # Convert image to SVG string for storage (simplified - in production, might want actual SVG trace)
-        trace_svg = (
-            f"<svg><image href='data:image/png;base64,{submission.image}'/></svg>"
-        )
-        save_kanji_trace(token, submission.kanji_id, trace_svg, accuracy)
+            ) = japanese_app.process_kanji_image(
+                image, submission.kanji_id, target_character
+            )
 
         return KanjiFeedback(
             kanji_id=submission.kanji_id,
@@ -424,15 +296,12 @@ async def get_kanji_feedback(
             ocr_confidence=ocr_confidence,
             detection_mode=detection_mode,
         )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error processing kanji submission: {str(e)}")
+    except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
+        logger.error("Kanji submission failed (%s)", type(exc).__name__)
         raise HTTPException(
-            status_code=500, detail=f"Error processing submission: {str(e)}"
-        )
+            status_code=500, detail="Error processing submission"
+        ) from None
 
 
-# For direct execution
 if __name__ == "__main__":
     uvicorn.run("api:api", host="0.0.0.0", port=8001, reload=True)

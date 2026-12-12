@@ -20,7 +20,6 @@ func NewGroupHandler(store *repositories.GroupsStore, service *services.GroupsSe
 	}
 }
 
-// GetGroups returns groups for the current user
 func (h *GroupHandler) GetGroups(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID == 0 {
@@ -35,31 +34,29 @@ func (h *GroupHandler) GetGroups(c *fiber.Ctx) error {
 	return c.JSON(groups)
 }
 
-// CreateGroup creates a new group
 func (h *GroupHandler) CreateGroup(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID == 0 {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
-	var req GroupCreateRequest
+	var req GroupRequest
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	if err := h.validateGroupCreateRequest(&req); err != nil {
+	if err := req.validate(); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	group, err := h.createGroupInStore(req.Name, req.Description, userID)
 	if err != nil {
-		return c.Status(500).JSON(fiber.Map{"error": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to create group"})
 	}
 
 	return c.Status(201).JSON(group)
 }
 
-// UpdateGroup updates an existing group
 func (h *GroupHandler) UpdateGroup(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID == 0 {
@@ -71,18 +68,17 @@ func (h *GroupHandler) UpdateGroup(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid group ID"})
 	}
 
-	var req GroupUpdateRequest
+	var req GroupRequest
 	if err := c.BodyParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	if err := h.validateGroupUpdateRequest(&req); err != nil {
+	if err := req.validate(); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	group, err := h.updateGroupInStore(groupID, req.Name, req.Description, userID)
 	if err != nil {
-		// Check for specific error types
 		if err.Error() == "group not found" {
 			return c.Status(404).JSON(fiber.Map{"error": err.Error()})
 		}
@@ -98,7 +94,6 @@ func (h *GroupHandler) UpdateGroup(c *fiber.Ctx) error {
 	return c.JSON(group)
 }
 
-// AddWord adds a word to a group
 func (h *GroupHandler) AddWord(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID == 0 {
@@ -130,7 +125,6 @@ func (h *GroupHandler) AddWord(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"success": true})
 }
 
-// RemoveWord removes a word from a group
 func (h *GroupHandler) RemoveWord(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID == 0 {
@@ -158,7 +152,6 @@ func (h *GroupHandler) RemoveWord(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"success": true})
 }
 
-// AddKanji adds a kanji to a group
 func (h *GroupHandler) AddKanji(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID == 0 {
@@ -190,7 +183,6 @@ func (h *GroupHandler) AddKanji(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{"success": true})
 }
 
-// RemoveKanji removes a kanji from a group
 func (h *GroupHandler) RemoveKanji(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID == 0 {
@@ -217,4 +209,3 @@ func (h *GroupHandler) RemoveKanji(c *fiber.Ctx) error {
 
 	return c.JSON(fiber.Map{"success": true})
 }
-

@@ -1,103 +1,58 @@
 "use client"
 
-import { useRouter } from "next/navigation"
-import { UnifiedFlashcard } from "@/components/study/unified-flashcard"
-import { KanjiFlashcard } from "@/components/study/kanji-flashcard"
-import { WordsFlashcard } from "@/components/study/words-flashcard"
-import { QuizStudy } from "@/components/study/quiz-study"
-import { DrawingStudy } from "@/components/study/drawing-study"
-import { AgentStudy } from "@/components/study/agent-study"
-import { Chat } from "@/components/study/chat-study"
-import { SpeechStudy } from "@/components/study/speech-study"
-import React from "react"
-import { navigateWithTransition } from "@/lib/view-transitions"
-import { SubscriptionGate } from "@/components/subscription/subscription-gate"
-import { Button } from "@/components/ui/button"
+import { use, useCallback } from "react"
+import dynamic from "next/dynamic"
+import { notFound, redirect, useRouter } from "next/navigation"
+import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
+import { SubscriptionGate } from "@/components/subscription/subscription-gate"
 
-export default function StudySessionPage({
-    params
-}: {
-    params: Promise<{ type: string; id: string }>
-}) {
-    // Use React.use to unwrap the params promise
-    const { type, id } = React.use(params)
+const Quiz = dynamic(() => import("@/components/study/quiz-study").then((module) => module.QuizStudy))
+const Drawing = dynamic(() =>
+  import("@/components/study/drawing-study").then((module) => module.DrawingStudy),
+)
+const Planner = dynamic(() => import("@/components/study/agent-study").then((module) => module.AgentStudy))
+const Chat = dynamic(() => import("@/components/study/chat-study").then((module) => module.Chat))
+const Speech = dynamic(() => import("@/components/study/speech-study").then((module) => module.SpeechStudy))
 
-    const router = useRouter()
+const labels = {
+  quiz: "Quiz",
+  drawing: "Handwriting",
+  agent: "Study planner",
+  chat: "Chat tutor",
+  speech: "Speak and describe",
+}
 
-    const handleComplete = async () => {
-        await navigateWithTransition(router, "/dashboard", {
-            transitionName: 'page',
-        })
-    }
-
-    // Get feature name for display
-    const featureName = {
-        flashcards: "Flashcards",
-        kanji: "Kanji Flashcards",
-        words: "Word Flashcards",
-        quiz: "Quiz",
-        drawing: "Writing Practice",
-        agent: "AI Learning Agent",
-        chat: "AI Chat",
-        speech: "Speech-to-Image",
-    }[type] || "Study Session"
-
-    const handleBack = async () => {
-        await navigateWithTransition(router, "/study", {
-            transitionName: 'page',
-        })
-    }
-
-    return (
-        <SubscriptionGate feature={featureName}>
-            <div className="space-y-5">
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleBack}
-                        className="h-9 w-9 p-0"
-                    >
-                        <ArrowLeft className="h-5 w-5" />
-                    </Button>
-                    <div className="flex flex-col gap-3 flex-1">
-                        <h1 className="text-3xl font-bold tracking-tight">Study Session</h1>
-                    </div>
-                </div>
-
-                {type === "flashcards" && (
-                    <UnifiedFlashcard />
-                )}
-
-                {type === "kanji" && (
-                    <KanjiFlashcard />
-                )}
-
-                {type === "words" && (
-                    <WordsFlashcard />
-                )}
-
-                {type === "quiz" && (
-                    <QuizStudy sessionId={id} onComplete={handleComplete} />
-                )}
-
-                {type === "drawing" && (
-                    <DrawingStudy />
-                )}
-
-                {type === "agent" && (
-                    <AgentStudy sessionId={id} onComplete={handleComplete} />
-                )}
-
-                {type === "chat" && (
-                    <Chat sessionId={id} onComplete={handleComplete} />
-                )}
-
-                {type === "speech" && (
-                    <SpeechStudy sessionId={id} onComplete={handleComplete} />
-                )}
-            </div>
-        </SubscriptionGate>
-    )
+export default function StudySessionPage({ params }: { params: Promise<{ type: string; id: string }> }) {
+  const { type, id } = use(params)
+  const router = useRouter()
+  const onComplete = useCallback(async () => {
+    router.push("/dashboard")
+  }, [router])
+  if (type === "flashcards") redirect("/study/flashcards")
+  if (type === "words" || type === "kanji") redirect(`/study/${type}`)
+  if (!Object.hasOwn(labels, type)) notFound()
+  const title = labels[type as keyof typeof labels]
+  const sessionProps = { sessionId: id, onComplete }
+  return (
+    <SubscriptionGate feature={title}>
+      <div className="mx-auto max-w-6xl">
+        <div className="mb-5 flex min-h-11 items-center gap-4">
+          <Link
+            href="/study"
+            aria-label="Study activities"
+            className="grid size-11 place-items-center text-primary hover:bg-muted"
+          >
+            <ArrowLeft className="size-5" />
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+        </div>
+        {type === "quiz" && <Quiz {...sessionProps} />}
+        {type === "drawing" && <Drawing />}
+        {type === "agent" && <Planner {...sessionProps} />}
+        {type === "chat" && <Chat {...sessionProps} />}
+        {type === "speech" && <Speech {...sessionProps} />}
+      </div>
+    </SubscriptionGate>
+  )
 }

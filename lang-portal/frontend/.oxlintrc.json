@@ -1,0 +1,11 @@
+{
+  "ignorePatterns": [
+    ".next/**",
+    "node_modules/**",
+    "out/**",
+    "public/**",
+    "test-results/**",
+    "playwright-report/**",
+    "next-env.d.ts"
+  ]
+}

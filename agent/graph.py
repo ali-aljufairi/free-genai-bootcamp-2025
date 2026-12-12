@@ -2,17 +2,23 @@
 LangGraph workflow definition for Learning Plan Generator.
 """
 
-from langgraph.graph import StateGraph, START, END
-
+from langgraph.graph import END, START, StateGraph
 from models.schemas import State
+from nodes.learning_plan_email_node import send_learning_plan_email_node
+from nodes.learning_resources_search_node import learning_resources_search_node
+from nodes.plan_generation_node import plan_generation_node
+from nodes.plan_optimization_node import plan_optimization_node
+from nodes.resource_recommendation_node import resource_recommendation_node
 from nodes.user_analysis_node import user_analysis_node
 from nodes.weakness_identification_node import weakness_identification_node
-from nodes.learning_resources_search_node import learning_resources_search_node
 from nodes.youtube_learning_videos_node import youtube_learning_videos_node
-from nodes.plan_generation_node import plan_generation_node
-from nodes.resource_recommendation_node import resource_recommendation_node
-from nodes.plan_optimization_node import plan_optimization_node
-from nodes.learning_plan_email_node import send_learning_plan_email_node
+
+
+class PlanState(State, total=False):
+    """Delivery fields are graph channels, just like the plan and recommendations."""
+
+    email_sent: bool
+    email_recipient: str
 
 
 def create_learning_plan_graph():
@@ -22,10 +28,8 @@ def create_learning_plan_graph():
     Returns:
         object: The compiled LangGraph workflow
     """
-    # Build the LangGraph
-    builder = StateGraph(State)
+    builder = StateGraph(PlanState)
 
-    # Add nodes
     builder.add_node("user_analysis", user_analysis_node)
     builder.add_node("weakness_identification", weakness_identification_node)
     builder.add_node("learning_resources_search", learning_resources_search_node)
@@ -35,7 +39,6 @@ def create_learning_plan_graph():
     builder.add_node("plan_optimization", plan_optimization_node)
     builder.add_node("send_email", send_learning_plan_email_node)
 
-    # Define edges to control flow between nodes
     builder.add_edge(START, "user_analysis")
     builder.add_edge("user_analysis", "weakness_identification")
     builder.add_edge("weakness_identification", "learning_resources_search")
@@ -47,7 +50,6 @@ def create_learning_plan_graph():
     builder.add_edge("plan_optimization", "send_email")
     builder.add_edge("send_email", END)
 
-    # Compile the graph
     graph = builder.compile()
     return graph
 
@@ -68,93 +70,49 @@ def run_learning_plan_generator(
     """
     graph = create_learning_plan_graph()
 
-    # Initialize state
     initial_state = {
         "user_id": user_id,
         "learning_goal": learning_goal,
         "token": token,
     }
 
-    # Track all state updates
-    complete_data = {}
+    result = graph.invoke(initial_state)
+    plan = result.get("learning_plan")
+    if not isinstance(plan, dict) or not plan:
+        raise ValueError("No learning plan was generated")
 
-    # Execute the graph
-    for event in graph.stream(input=initial_state, stream_mode="updates"):
-        # Update our complete data with the latest state
-        complete_data.update(event)
-
-    # Debug: Log what we have
-    import logging
-
-    logger = logging.getLogger(__name__)
-    logger.info(
-        f"Complete data keys after graph execution: {list(complete_data.keys())}"
-    )
-    logger.info(f"Has learning_plan: {bool(complete_data.get('learning_plan'))}")
-    logger.info(f"Has weaknesses: {bool(complete_data.get('weaknesses'))}")
-    if complete_data.get("learning_plan"):
-        logger.info(
-            f"Learning plan keys: {list(complete_data['learning_plan'].keys())}"
-        )
-
-    # Build final response structure
-    # Ensure weaknesses is always present (even if empty)
-    weaknesses = complete_data.get("weaknesses")
-    if not weaknesses:
-        # Create default weaknesses structure if missing
-        learning_plan = complete_data.get("learning_plan", {})
-        weaknesses = {
-            "kanji_weaknesses": [],
-            "vocabulary_weaknesses": [],
-            "grammar_weaknesses": [],
-            "summary": learning_plan.get(
-                "weak_areas_summary",
-                "No significant weaknesses identified. Continue with current study plan.",
-            ),
-            "priority_focus": "vocabulary",
-        }
-
-    # Ensure learning_plan is always present
-    learning_plan = complete_data.get("learning_plan", {})
-    if not learning_plan:
-        logger.warning("No learning_plan found in complete_data")
-
-    final_response = {
-        "user_data": complete_data.get("user_data", {}),
-        "weaknesses": weaknesses,
-        "learning_plan": learning_plan,
-        "recommendations": complete_data.get("recommendations", {}),
-        "email_sent": complete_data.get("email_sent", False),
-        "email_recipient": complete_data.get("email_recipient"),
+    weaknesses = result.get("weaknesses") or {
+        "kanji_weaknesses": [],
+        "vocabulary_weaknesses": [],
+        "grammar_weaknesses": [],
+        "summary": plan.get("weak_areas_summary", ""),
+        "priority_focus": "",
     }
 
-    logger.info(f"Final response keys: {list(final_response.keys())}")
-    logger.info(
-        f"Final response has learning_plan: {bool(final_response.get('learning_plan'))}"
-    )
-    logger.info(
-        f"Final response has weaknesses: {bool(final_response.get('weaknesses'))}"
-    )
-
-    # Add next steps based on the plan
     next_steps = []
-    if complete_data.get("learning_plan"):
-        plan = complete_data["learning_plan"]
-        if plan.get("recommended_features"):
-            for feature in plan["recommended_features"][:3]:  # Top 3 features
+    features = plan.get("recommended_features")
+    if isinstance(features, list):
+        for feature in features[:3]:
+            if isinstance(feature, dict) and feature.get("feature_name"):
                 next_steps.append(
-                    f"Start {feature.get('feature_name', 'study session')}: {feature.get('description', '')}"
+                    f"Start {feature['feature_name']}: {feature.get('description', '')}"
                 )
-        if plan.get("weekly_plans"):
-            first_week = plan["weekly_plans"][0] if plan["weekly_plans"] else {}
-            if first_week.get("goals"):
-                first_day = first_week["goals"][0] if first_week["goals"] else {}
-                if first_day:
-                    next_steps.append(
-                        f"Today's goal: Review {first_day.get('kanji_reviews', 0)} kanji, "
-                        f"{first_day.get('vocabulary_reviews', 0)} vocabulary words"
-                    )
+    weeks = plan.get("weekly_plans")
+    if isinstance(weeks, list) and weeks and isinstance(weeks[0], dict):
+        goals = weeks[0].get("goals")
+        if isinstance(goals, list) and goals and isinstance(goals[0], dict):
+            first_day = goals[0]
+            next_steps.append(
+                f"Today's goal: Review {first_day.get('kanji_reviews', 0)} kanji, "
+                f"{first_day.get('vocabulary_reviews', 0)} vocabulary words"
+            )
 
-    final_response["next_steps"] = next_steps
-
-    return final_response
+    return {
+        "user_data": result.get("user_data", {}),
+        "weaknesses": weaknesses,
+        "learning_plan": plan,
+        "recommendations": result.get("recommendations", {}),
+        "email_sent": result.get("email_sent") is True,
+        "email_recipient": result.get("email_recipient"),
+        "next_steps": next_steps,
+    }

@@ -2,24 +2,6 @@ package words
 
 import "time"
 
-// WordSearchParams represents search parameters for words
-type WordSearchParams struct {
-	Query        *string `json:"query"`
-	JLPT         *int    `json:"jlpt"`
-	PartOfSpeech *string `json:"part_of_speech"`
-	Level        *int    `json:"level"`
-	HasKanji     *bool   `json:"has_kanji"`
-	Limit        *int    `json:"limit"`
-	Offset       *int    `json:"offset"`
-}
-
-// WordListParams represents pagination parameters for word listing
-type WordListParams struct {
-	Page     int `json:"page"`
-	PageSize int `json:"page_size"`
-}
-
-// WordResponse represents a paginated word response
 type WordResponse struct {
 	Items      []Word `json:"items"`
 	Total      int64  `json:"total"`
@@ -28,7 +10,6 @@ type WordResponse struct {
 	TotalPages int64  `json:"total_pages"`
 }
 
-// Word represents a vocabulary word in responses
 type Word struct {
 	ID           int64     `json:"id"`
 	Kana         string    `json:"kana"`
@@ -43,9 +24,7 @@ type Word struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-// WordSearchResponse represents a search result response
 type WordSearchResponse struct {
 	Items []Word `json:"items"`
 	Total int64  `json:"total"`
 }
-

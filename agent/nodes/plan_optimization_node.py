@@ -4,12 +4,13 @@ Plan optimization node based on user preferences and study habits.
 
 import json
 import logging
+
+from config import llm
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import PromptTemplate
-
 from models.schemas import State
+from nodes import MODEL_ERRORS
 from utils.prompt_templates import PLAN_OPTIMIZATION_TEMPLATE
-from config import llm
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -73,11 +74,6 @@ def plan_optimization_node(state: State):
 
         return {"learning_plan": optimized_plan}
 
-    except Exception as e:
-        logger.error(f"Error in plan_optimization_node: {str(e)}", exc_info=True)
-        # If optimization fails, return original plan
+    except MODEL_ERRORS as exc:
+        logger.error("Could not optimize the learning plan (%s)", type(exc).__name__)
         return state
-
-
-
-

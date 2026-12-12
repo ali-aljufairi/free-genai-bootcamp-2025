@@ -23,6 +23,9 @@ GO_BACKEND_URL=http://localhost:8080
 
 # Groq API Key (for AI feedback)
 GROQ_API_KEY=your_groq_api_key
+LLM_MODEL=openai/gpt-oss-20b
+LLM_MAX_TOKENS=1536
+LLM_TEMPERATURE=0.3
 
 # Google Cloud Vision API (for OCR)
 GOOGLE_API_KEY=your_google_api_key
@@ -31,6 +34,8 @@ GOOGLE_API_KEY=your_google_api_key
 KANJI_OCR_V2_ENABLED=true
 KANJI_OCR_DEBUG=false
 ```
+
+The model settings above are optional overrides. Select a Groq model with [JSON object support](https://console.groq.com/docs/structured-outputs) for generating practice sentences. Each request uses the same completion limit, including reasoning. If you previously set a 100-token limit for short feedback, remove that override to use the new default. Both GPT-OSS sizes use [low reasoning effort](https://console.groq.com/docs/reasoning) and exclude reasoning from responses.
 
 ## Starting the Service
 
@@ -43,7 +48,7 @@ KANJI_OCR_DEBUG=false
 2. **Start the writing practice service:**
    ```bash
    cd writing-practice
-   uv run fastapi dev api.py --port 8001
+   uv run --frozen uvicorn api:api --reload --port 8001
    ```
 
 ## API Endpoints

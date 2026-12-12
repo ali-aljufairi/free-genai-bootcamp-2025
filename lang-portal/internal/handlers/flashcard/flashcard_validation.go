@@ -2,7 +2,6 @@ package flashcard
 
 import "errors"
 
-// validateFlashcardConfig validates flashcard configuration
 func (h *FlashcardHandler) validateFlashcardConfig(config *FlashcardConfig) error {
 	if config.FlashcardType != FlashcardTypeWord && config.FlashcardType != FlashcardTypeKanji {
 		return errors.New("invalid flashcard type")
@@ -15,7 +14,21 @@ func (h *FlashcardHandler) validateFlashcardConfig(config *FlashcardConfig) erro
 		return errors.New("invalid content source")
 	}
 
-	// Validate content source specific requirements
+	if config.AutomaticReview {
+		if config.ContentSource != ContentSourceSRS {
+			return errors.New("automatic review is only available for due cards")
+		}
+		config.CourseID, config.UnitID, config.GroupID = nil, nil, nil
+		config.Filters = ContentFilters{JLPTLevels: []int{}, PartsOfSpeech: []string{}, DifficultyLevels: []int{}}
+		if config.FlashcardType == FlashcardTypeWord {
+			config.WordOptions = &WordPracticeOptions{ShowKana: true, ShowKanji: true, AskForEnglish: true}
+			config.KanjiOptions = nil
+		} else {
+			config.KanjiOptions = &KanjiPracticeOptions{ShowCharacter: true, AskForEnglish: true}
+			config.WordOptions = nil
+		}
+	}
+
 	switch config.ContentSource {
 	case ContentSourceUnit:
 		if config.CourseID == nil {
@@ -27,25 +40,31 @@ func (h *FlashcardHandler) validateFlashcardConfig(config *FlashcardConfig) erro
 		}
 	}
 
-	// Validate practice options
-	if config.FlashcardType == FlashcardTypeWord {
-		if config.WordOptions == nil {
-			return errors.New("word_options is required for word flashcards")
-		}
-		if err := h.validateWordOptions(config.WordOptions); err != nil {
-			return err
-		}
-	} else if config.FlashcardType == FlashcardTypeKanji {
-		if config.KanjiOptions == nil {
-			return errors.New("kanji_options is required for kanji flashcards")
-		}
-		if err := h.validateKanjiOptions(config.KanjiOptions); err != nil {
-			return err
-		}
+	if config.FlashcardType == FlashcardTypeWord && config.WordOptions == nil {
+		return errors.New("word_options is required for word flashcards")
+	}
+	if config.FlashcardType == FlashcardTypeKanji && config.KanjiOptions == nil {
+		return errors.New("kanji_options is required for kanji flashcards")
+	}
+
+	var hasPrompt, hasAnswer bool
+	for _, field := range config.practiceFields() {
+		hasPrompt = hasPrompt || field.show && !field.ask
+		hasAnswer = hasAnswer || field.ask
+	}
+	if !hasAnswer {
+		return errors.New("at least one 'ask_for' option must be true")
+	}
+	if !hasPrompt {
+		return errors.New("choose a prompt field that is not part of the answer")
 	}
 
 	if config.CardCount <= 0 || config.CardCount > 100 {
 		return errors.New("card count must be between 1 and 100")
+	}
+
+	if config.RequiredCorrectCount != nil && *config.RequiredCorrectCount < 1 {
+		return errors.New("required correct count must be positive")
 	}
 
 	if config.TimeLimit != nil && *config.TimeLimit <= 0 {
@@ -55,36 +74,69 @@ func (h *FlashcardHandler) validateFlashcardConfig(config *FlashcardConfig) erro
 	return nil
 }
 
-// validateWordOptions validates word practice options
-func (h *FlashcardHandler) validateWordOptions(options *WordPracticeOptions) error {
-	// At least one "ask for" option must be true
-	if !options.AskForKana && !options.AskForKanji && !options.AskForRomaji &&
-		!options.AskForEnglish {
-		return errors.New("at least one 'ask_for' option must be true for word practice")
+func gradeFlashcards(snapshot *flashcardSnapshot, submission FlashcardSubmission) (*FlashcardResult, error) {
+	if len(snapshot.Cards) == 0 || len(submission.Answers) != len(snapshot.Cards) {
+		return nil, errInvalidAnswers
+	}
+	answers := make(map[int64]int, len(submission.Answers))
+	for _, answer := range submission.Answers {
+		id := answer.CardID
+		if id == 0 {
+			id = answer.QuestionID
+		} else if answer.QuestionID != 0 {
+			return nil, errInvalidAnswers
+		}
+		if _, exists := answers[id]; exists || id <= 0 || answer.Answer == nil {
+			return nil, errInvalidAnswers
+		}
+		answers[id] = *answer.Answer
 	}
 
-	// At least one "show" option must be true
-	if !options.ShowKana && !options.ShowKanji && !options.ShowRomaji &&
-		!options.ShowEnglish {
-		return errors.New("at least one 'show' option must be true for word practice")
+	result := &FlashcardResult{
+		SessionID: submission.SessionID, Total: len(snapshot.Cards),
+		Results: make([]CardResult, 0, len(snapshot.Cards)),
 	}
-
-	return nil
+	items := make(map[int64]bool, len(snapshot.Cards))
+	prompts := make(map[string]bool, len(snapshot.Cards))
+	for _, card := range snapshot.Cards {
+		prompt := card.Question.displayKey()
+		if card.ID <= 0 || card.ItemID <= 0 || items[card.ItemID] || prompt == "" || prompts[prompt] ||
+			card.Type != snapshot.Config.FlashcardType || card.ItemType != string(card.Type) || !card.validChoices() {
+			return nil, errInvalidSnapshot
+		}
+		items[card.ItemID] = true
+		prompts[prompt] = true
+		choice, found := answers[card.ID]
+		if !found || choice < 0 || choice >= len(card.Options) {
+			return nil, errInvalidAnswers
+		}
+		delete(answers, card.ID)
+		correct := choice == card.CorrectIndex
+		if correct {
+			result.CorrectCount++
+		}
+		result.Results = append(result.Results, CardResult{
+			CardID: card.ID, ItemID: card.ItemID, ItemType: card.ItemType,
+			UserAnswer: choice, CorrectIndex: card.CorrectIndex, IsCorrect: correct,
+		})
+	}
+	result.Score = result.CorrectCount
+	result.WrongCount = result.Total - result.CorrectCount
+	result.Percentage = 100 * float64(result.Score) / float64(result.Total)
+	return result, nil
 }
 
-// validateKanjiOptions validates kanji practice options
-func (h *FlashcardHandler) validateKanjiOptions(options *KanjiPracticeOptions) error {
-	// At least one "ask for" option must be true
-	if !options.AskForCharacter && !options.AskForOnyomi && !options.AskForKunyomi &&
-		!options.AskForEnglish {
-		return errors.New("at least one 'ask_for' option must be true for kanji practice")
+func (card Flashcard) validChoices() bool {
+	if len(card.Options) < 2 || card.CorrectIndex < 0 || card.CorrectIndex >= len(card.Options) {
+		return false
 	}
-
-	// At least one "show" option must be true
-	if !options.ShowCharacter && !options.ShowOnyomi && !options.ShowKunyomi &&
-		!options.ShowEnglish {
-		return errors.New("at least one 'show' option must be true for kanji practice")
+	seen := make(map[string]bool, len(card.Options))
+	for _, option := range card.Options {
+		key := option.displayKey()
+		if key == "" || seen[key] {
+			return false
+		}
+		seen[key] = true
 	}
-
-	return nil
+	return card.Options[card.CorrectIndex].displayKey() == card.Answer.displayKey()
 }

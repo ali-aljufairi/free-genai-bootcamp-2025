@@ -9,6 +9,10 @@ on:
       - ".github/workflows/lang-portal-frontend-deploy.yml"
   workflow_dispatch:
     inputs:
+      build_only:
+        description: "Publish only the commit image, without updating latest or deploying"
+        type: boolean
+        default: false
       deploy_only:
         description: "Skip build and deploy existing images"
         required: false
@@ -17,8 +21,8 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  OWNER: ali-aljufairi # Matches hardcoded value in k8s/service.yaml
-  IMAGE_TAG: latest
+  OWNER: ali-aljufairi
+  IMAGE_TAG: ${{ inputs.deploy_only && 'latest' || github.sha }}
 
 jobs:
   build-and-push-frontend:
@@ -27,9 +31,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-
-    outputs:
-      frontend_image: ${{ steps.set-image-output.outputs.image }}
 
     steps:
       - name: Checkout repository
@@ -62,27 +63,8 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.OWNER }}/lang-portal-frontend
           tags: |
-            type=sha,prefix=
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      - name: Extract SHA tag for output
-        id: set-image-output
-        run: |
-          # Extract the first tag from metadata (already includes registry)
-          TAGS="${{ steps.meta-frontend.outputs.tags }}"
-          # Get the first tag (full image with SHA) and trim whitespace
-          IMAGE=$(echo "$TAGS" | head -n1 | tr -d '[:space:]')
-          # Output the complete image reference
-          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-          echo "Extracted image tag: $IMAGE"
-
-      - name: Prepare environment files
-        run: |
-          cd lang-portal/frontend
-          # If build requires .env, create empty one but it will be removed in Dockerfile
-          if [ ! -f .env ] && [ -f .env.example ]; then
-            touch .env
-          fi
+            type=sha,format=long,prefix=
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' && !inputs.build_only }}
 
       - name: Build and push Frontend image
         uses: docker/build-push-action@v5
@@ -107,13 +89,13 @@ jobs:
             NEXT_PUBLIC_POSTHOG_UI_HOST=https://eu.posthog.com
             NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
             NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-            NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
-            NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
+            NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
+            NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/onboarding
 
   deploy-frontend:
     runs-on: ubuntu-latest
     needs: [build-and-push-frontend]
-    if: always() && (needs.build-and-push-frontend.result == 'success' || github.event.inputs.deploy_only == 'true') && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && !inputs.build_only && (needs.build-and-push-frontend.result == 'success' || github.event.inputs.deploy_only == 'true') && github.ref == 'refs/heads/main'
     permissions:
       contents: read
       id-token: write
@@ -123,8 +105,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install checksum-verified kubectl
-        # Match the cluster's minor version; do not fall back to obsolete v1.15.0
-        # when the setup action cannot reach its deprecated stable.txt endpoint.
         env:
           KUBECTL_VERSION: v1.33.6
         run: |
@@ -158,14 +138,11 @@ jobs:
       - name: Configure kubectl for K3s via Tailscale
         run: |
           mkdir -p ~/.kube
-          # Decode base64-encoded kubeconfig and write to file
-          # GitHub Actions automatically redacts secrets from logs
           if ! echo "${{ secrets.KUBECONFIG }}" | base64 -d > ~/.kube/config; then
             echo "ERROR: Failed to decode KUBECONFIG secret"
             exit 1
           fi
           chmod 600 ~/.kube/config
-          # Verify config file was created and is not empty
           if [ ! -s ~/.kube/config ]; then
             echo "ERROR: KUBECONFIG file is empty or missing"
             exit 1
@@ -178,50 +155,43 @@ jobs:
           kubectl cluster-info
           kubectl get nodes
 
-      - name: Get Frontend image tag
-        id: get-image
+      - name: Configure the frontend illustration key when supplied
+        env:
+          OPENAI_API_KEY: ${{ secrets.SORAMI_OPENAI_API_KEY }}
         run: |
-          # Use SHA tag if available from build step, otherwise fall back to latest
-          if [ "${{ needs.build-and-push-frontend.outputs.frontend_image }}" != "" ]; then
-            FRONTEND_IMAGE="${{ needs.build-and-push-frontend.outputs.frontend_image }}"
-            echo "Using build output image: $FRONTEND_IMAGE"
-          else
-            # Fallback to latest tag for manual deployments
-            FRONTEND_IMAGE="${{ env.REGISTRY }}/${{ env.OWNER }}/lang-portal-frontend:latest"
-            echo "Using latest tag: $FRONTEND_IMAGE"
+          set -euo pipefail
+          if [[ -z "$OPENAI_API_KEY" ]]; then
+            exit 0
           fi
-          echo "image=$FRONTEND_IMAGE" >> $GITHUB_OUTPUT
-          echo "Deploying Frontend image: $FRONTEND_IMAGE"
+          printf '%s' "$OPENAI_API_KEY" |
+            kubectl create secret generic sorami-frontend-openai -n sorami \
+              --from-file=OPENAI_API_KEY=/dev/stdin --dry-run=client -o json |
+            kubectl apply --server-side --field-manager=sorami-frontend -f -
+          unset OPENAI_API_KEY
+          kubectl set env -n sorami deployment/lang-portal-frontend \
+            --containers=lang-portal-frontend --from=secret/sorami-frontend-openai --keys=OPENAI_API_KEY
 
       - name: Update Frontend deployment
         run: |
-          FRONTEND_IMAGE="${{ steps.get-image.outputs.image }}"
+          FRONTEND_IMAGE="${{ env.REGISTRY }}/${{ env.OWNER }}/lang-portal-frontend:${{ env.IMAGE_TAG }}"
 
           echo "Deploying Frontend image: $FRONTEND_IMAGE"
 
-          # Single-node cluster: free capacity by terminating one old pod before
-          # creating the replacement. maxUnavailable=0 + maxSurge=1 deadlocks
-          # when both 1500m frontend replicas are already scheduled.
           kubectl patch deployment lang-portal-frontend -n sorami \
             --type='merge' \
             -p='{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":0,"maxUnavailable":1}}}}'
 
-          # Update deployment with new image (this triggers a new pull)
           kubectl set image deployment/lang-portal-frontend \
             lang-portal-frontend=$FRONTEND_IMAGE \
             -n sorami
 
-          # Add timestamp annotation to force pod recreation
           kubectl annotate deployment/lang-portal-frontend \
             deployment.kubernetes.io/revision-time="$(date +%s)" \
             -n sorami --overwrite || true
 
-          # Force rollout restart to ensure pods are replaced one at a time
-          # without requiring extra node capacity for a surge pod.
           echo "Forcing rollout restart for Frontend deployment (single-node-safe rolling update)..."
           kubectl rollout restart deployment/lang-portal-frontend -n sorami
 
-          # Ensure imagePullPolicy is Always to force pull of latest images
           kubectl patch deployment lang-portal-frontend -n sorami \
             --type='json' \
             -p='[{"op": "replace", "path": "/spec/template/spec/containers/0/imagePullPolicy", "value": "Always"}]' || true
@@ -229,7 +199,6 @@ jobs:
       - name: Wait for Frontend rollout
         run: |
           echo "Waiting for Frontend deployment rollout (single-node-safe rolling update)..."
-          # Increased timeout to 15 minutes for startup probe to complete
           kubectl rollout status deployment/lang-portal-frontend -n sorami --timeout=900s || {
             echo "\n=== Rollout Status Debug Info ==="
             echo "Deployment status:"

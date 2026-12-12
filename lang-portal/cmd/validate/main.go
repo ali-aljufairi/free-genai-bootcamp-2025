@@ -23,7 +23,6 @@ func main() {
 		connStr = os.Getenv("DATABASE_URL")
 	}
 	if connStr == "" {
-		// Construct connection string from DB_* vars (same as app/migrate)
 		dbHost := os.Getenv("DB_HOST")
 		dbPort := os.Getenv("DB_PORT")
 		dbUser := os.Getenv("DB_USER")
@@ -61,7 +60,6 @@ func main() {
 	errors := []string{}
 	warnings := []string{}
 
-	// Check core tables exist
 	coreTables := []string{
 		"users", "roles", "user_roles", "user_settings",
 		"kanji", "words", "grammar_points", "sentences",
@@ -86,7 +84,6 @@ func main() {
 		}
 	}
 
-	// Check critical functions exist
 	criticalFunctions := []string{
 		"import_kanji_data", "import_words_data", "import_grammar_data",
 		"import_jlpt_questions", "hiragana_to_romaji", "update_srs_progress",
@@ -108,7 +105,6 @@ func main() {
 		}
 	}
 
-	// Check minimum row counts for seeded data
 	type rowCheck struct {
 		table       string
 		minRows     int
@@ -136,7 +132,6 @@ func main() {
 		}
 	}
 
-	// Check migrations table exists and has entries
 	var migrationCount int
 	err = db.QueryRow("SELECT COUNT(*) FROM goose_db_version").Scan(&migrationCount)
 	if err != nil {
@@ -149,7 +144,6 @@ func main() {
 		}
 	}
 
-	// Report results
 	if len(errors) > 0 {
 		log.Println("\n❌ VALIDATION ERRORS:")
 		for _, err := range errors {

@@ -2,7 +2,6 @@
 Prompt templates for Learning Plan Generator application.
 """
 
-# User analysis prompt template
 USER_ANALYSIS_TEMPLATE = """
 You are an expert Japanese language learning advisor analyzing a student's progress data.
 
@@ -33,7 +32,6 @@ Provide a structured analysis in JSON format:
 Your response must be a valid JSON object following the specified format above, with no additional text or explanation.
 """
 
-# Weakness identification prompt template
 WEAKNESS_IDENTIFICATION_TEMPLATE = """
 You are an expert Japanese language learning advisor identifying specific learning gaps and weaknesses.
 
@@ -94,7 +92,6 @@ Provide structured weakness analysis in JSON format:
 Your response must be a valid JSON object following the specified format above, with no additional text or explanation.
 """
 
-# Learning plan generation prompt template
 LEARNING_PLAN_TEMPLATE = """
 You are an expert Japanese language learning advisor creating a personalized study plan.
 
@@ -161,7 +158,6 @@ Provide a structured learning plan in JSON format:
 Your response must be a valid JSON object following the specified format above, with no additional text or explanation.
 """
 
-# Resource recommendation prompt template
 RESOURCE_RECOMMENDATION_TEMPLATE = """
 You are an expert Japanese language learning advisor recommending specific Sorami features, external resources, and YouTube videos.
 
@@ -243,7 +239,6 @@ Provide recommendations in JSON format:
 Your response must be a valid JSON object following the specified format above, with no additional text or explanation.
 """
 
-# Plan optimization prompt template
 PLAN_OPTIMIZATION_TEMPLATE = """
 You are an expert Japanese language learning advisor optimizing a learning plan based on user preferences and study habits.
 

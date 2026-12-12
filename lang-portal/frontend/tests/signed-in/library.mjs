@@ -1,0 +1,236 @@
+import assert from "node:assert/strict"
+import { expect } from "@playwright/test"
+import { button, inspect, link, visit } from "./browser.mjs"
+
+const calls = (page) => page.evaluate(() => window.calls)
+const heading = (page, name) => page.getByRole("heading", { name, exact: true })
+
+async function manageFreeGroup(page) {
+  await visit(page, "/groups")
+  await expect(heading(page, "Couldn’t load your groups")).toBeVisible()
+  await button(page, "Try again").click()
+  const clear = button(page, "Clear favorite group · Favorites")
+  await expect(clear).toHaveAttribute("aria-pressed", "true")
+  await inspect(page)
+  await clear.click()
+  await expect(page.getByText("Couldn’t update your favorite group. Try again.")).toBeVisible()
+  await expect(clear).toHaveAttribute("aria-pressed", "true")
+  await clear.click()
+  await expect(button(page, "Set as favorite group · Favorites")).toHaveAttribute("aria-pressed", "false")
+  assert.deepEqual(
+    (await calls(page)).filter((row) => row.method === "put").map((row) => row.patch),
+    [{ group_id: null }, { group_id: null }],
+  )
+
+  await link(page, "Manage Favorites").click()
+  const word = button(page, "Remove 空 from Favorites")
+  await word.click()
+  await expect(page.getByText(/Couldn’t confirm removal/)).toBeVisible()
+  await expect(word).toBeVisible()
+  await word.click()
+  await expect(word).toHaveCount(0)
+  await button(page, "Remove 山 from Favorites").click()
+  await expect(heading(page, "This group is empty")).toBeVisible()
+  await link(page, "Add items").click()
+  await expect(link(page, "Compare plans")).toBeVisible()
+  const requests = (await calls(page)).filter(({ path }) => /words\/search|\/kanji\?/.test(path))
+  assert.ok(requests.length >= 2)
+  for (const { path } of requests)
+    assert.equal(new URLSearchParams(path.split("?")[1]).get("group_id"), "111")
+}
+
+async function groupEditor(page) {
+  async function dismissReceipt(label) {
+    if (page.viewportSize().width >= 640) return
+    const receipt = page.getByRole("listitem").filter({ hasText: label })
+    await button(receipt, "Close toast").click()
+    await expect(receipt).toHaveCount(0)
+  }
+  await visit(page, "/groups")
+  await button(page, "New group").click()
+  const dialog = page.getByRole("dialog")
+  const name = dialog.getByLabel("Name", { exact: true })
+  await name.fill("Favorites")
+  await expect(button(page, "Create group")).toBeDisabled()
+  await name.fill("空".repeat(34))
+  await expect(dialog.getByRole("alert")).toHaveText("Please shorten the group name.")
+  await name.fill("  Outdoors  ")
+  await dialog.getByLabel("Description (optional)").fill("  Trip to Kyoto  ")
+  await inspect(page, '[role="dialog"]')
+  await button(page, "Create group").click()
+  await expect(heading(page, "Outdoors")).toBeVisible()
+  await dismissReceipt("Group created")
+  await expect(heading(page, "This group is empty")).toBeVisible()
+  assert.equal(new URL(page.url()).searchParams.get("group"), "112")
+  await button(page, "Edit Outdoors").click()
+  await expect(dialog.getByLabel("Description (optional)")).toHaveValue("Trip to Kyoto")
+  await name.fill("Travel")
+  await button(page, "Save changes").click()
+  await expect(heading(page, "Travel")).toBeVisible()
+  await dismissReceipt("Group updated")
+  await button(page, "Set as favorite group · Travel").click()
+  await expect(button(page, "Clear favorite group · Travel")).toHaveAttribute("aria-pressed", "true")
+  await dismissReceipt("Favorite group updated")
+  await link(page, "Add items").click()
+  await button(page, "Save to Travel · 空").click()
+  await expect(button(page, "Saved to Travel · 空")).toBeDisabled()
+  await dismissReceipt("Saved to Travel")
+
+  await button(page, "Add 山 to groups").click()
+  const choice = (group) => dialog.getByRole("checkbox", { name: group })
+  await expect(choice("Travel")).toBeChecked()
+  await choice("Favorites").check()
+  await button(page, "Add (2)").click()
+  await expect(dialog.getByRole("alert")).toContainText("Only unsaved groups")
+  await expect(choice("Favorites")).not.toBeChecked()
+  await expect(choice("Travel")).toBeChecked()
+  await button(page, "Add (1)").click()
+  await expect(dialog).toHaveCount(0)
+  await link(page, "Done").click()
+  await expect(button(page, "Remove 空 from Travel")).toBeVisible()
+  await expect(button(page, "Remove 山 from Travel")).toBeVisible()
+  await inspect(page)
+  await link(page, "All groups").click()
+  await expect(link(page, "Travel Trip to Kyoto 1 word · 1 kanji")).toBeVisible()
+  const writes = (await calls(page)).filter((row) => row.method !== "get")
+  assert.deepEqual(
+    writes.map((row) => row.path.replace("/api/langportal/", "")),
+    [
+      "groups",
+      "groups/112",
+      "users/me/favorite_group",
+      "groups/112/words",
+      "groups/112/kanji",
+      "groups/111/kanji",
+      "groups/112/kanji",
+    ],
+  )
+  assert.deepEqual(writes[2].patch, { group_id: 112 })
+}
+
+async function firstFavorite(page) {
+  await visit(page, "/vocabulary")
+  const save = button(page, "Save to Favorites · 空")
+  await save.click()
+  await expect(page.getByText("Couldn’t save to favorites. Try again.")).toBeVisible()
+  await expect(save).toBeEnabled()
+  await save.click()
+  await expect(button(page, "Saved to Favorites · 空")).toBeDisabled()
+  const nav = page.getByRole("navigation", { name: "Study navigation" })
+  await button(nav, "Library").click()
+  await link(nav, "Groups").click()
+  await expect(link(page, "Favorites 1 word · 0 kanji")).toBeVisible()
+  const writes = (await calls(page)).filter((row) => row.method !== "get")
+  assert.deepEqual(
+    writes.map((row) => row.body ?? row.patch),
+    [{ name: "Favorites" }, { group_id: 111 }, { word_id: 44 }, { word_id: 44 }],
+  )
+}
+
+async function unavailable(page) {
+  await visit(page, "/groups?group=222")
+  await expect(heading(page, "Group unavailable")).toBeVisible()
+  await expect(link(page, "Add items")).toHaveCount(0)
+  assert.ok(
+    !(await calls(page)).some((row) => row.method !== "get" || /words\/search|\/kanji\?/.test(row.path)),
+  )
+  for (const path of ["/grammar", "/grammar/71"]) {
+    await visit(page, path)
+    await expect(link(page, "Compare plans")).toBeVisible()
+    assert.ok(!(await calls(page)).some((row) => row.path.includes("/grammar")))
+  }
+}
+
+async function grammar(page) {
+  await visit(page, "/grammar")
+  await expect(heading(page, "Couldn’t load grammar points")).toBeVisible()
+  await button(page, "Try again").click()
+  await expect(heading(page, "〜ながら")).toBeVisible()
+  await inspect(page)
+  await button(page, "N5").click()
+  await page.getByLabel("Learning status").selectOption("new")
+  await expect(heading(page, "〜ながら")).toHaveCount(0)
+  const list = page.url()
+  await heading(page, "です").click()
+  await expect(page.getByText("It is a mountain.")).toBeVisible()
+  await inspect(page)
+  await button(page, "Hide readings").click()
+  await expect(page.getByText("山です。", { exact: true })).toBeVisible()
+  await button(page, "Hide English").click()
+  await expect(page.getByText("It is a mountain.")).toHaveCount(0)
+  const learn = button(page, "Mark as learned")
+  await expect(page.getByText("Find it later with the Learned filter.")).toBeVisible()
+  await learn.click()
+  await expect(page.getByText("Couldn’t confirm your progress. Try again.")).toBeVisible()
+  const saved = link(page, "View learned grammar")
+  await expect(saved).toHaveCount(0)
+  await learn.click()
+  await expect(page.getByText("Saved as learned")).toBeVisible()
+  await expect(saved).toHaveAttribute("href", "/grammar?status=learned")
+  await expect(learn).toHaveCount(0)
+  await link(page, "Back to grammar").click()
+  await expect(page).toHaveURL(list)
+  await expect(heading(page, "No matching grammar points")).toBeVisible()
+  await page.getByLabel("Learning status").selectOption("learned")
+  await expect(heading(page, "です")).toBeVisible()
+  await expect(heading(page, "〜ながら")).toHaveCount(0)
+  await heading(page, "です").click()
+  await expect(learn).toHaveCount(0)
+  await saved.click()
+  await expect(page.getByLabel("Learning status")).toHaveValue("learned")
+  await expect(heading(page, "です")).toBeVisible()
+  await expect(heading(page, "〜ながら")).toBeVisible()
+  const saves = (await calls(page)).filter((row) => row.method === "post")
+  assert.deepEqual(
+    saves.map((row) => row.path),
+    Array(2).fill("/api/langportal/grammar/71/learned"),
+  )
+}
+
+async function missingGrammar(page) {
+  await visit(page, "/grammar/invalid")
+  await expect(heading(page, "Grammar point not found")).toBeVisible()
+  assert.ok(!(await calls(page)).some((row) => row.path.includes("/grammar")))
+  await visit(page, "/grammar/404")
+  await expect(heading(page, "Grammar point not found")).toBeVisible()
+  await visit(page, "/grammar/73")
+  await expect(page.getByText("Couldn’t check your progress.")).toBeVisible()
+  await expect(button(page, "Mark as learned")).toHaveCount(0)
+  await expect(link(page, "View learned grammar")).toHaveCount(0)
+  assert.ok((await calls(page)).every((row) => row.method === "get"))
+}
+
+export const libraryCases = [
+  [
+    "free group management, favorite rollback and removal retry",
+    {
+      plan: "free",
+      failOnce: ["get groups", "put users/me/favorite_group", "delete groups/111/words/44"],
+    },
+    manageFreeGroup,
+  ],
+  [
+    "create, edit, favorite and retry only unsaved groups",
+    { failOnce: ["post groups/112/kanji"] },
+    groupEditor,
+  ],
+  [
+    "automatic Favorites group and failed first save",
+    {
+      plan: "basic",
+      noGroups: true,
+      failOnce: ["post groups/111/words"],
+    },
+    firstFavorite,
+  ],
+  ["unknown group and free grammar guards", { plan: "free" }, unavailable],
+  [
+    "grammar list, filters, examples, learned retry and return",
+    {
+      plan: "basic",
+      failOnce: ["get grammar", "post grammar/71/learned"],
+    },
+    grammar,
+  ],
+  ["invalid grammar point and unavailable progress", { missingStatus: true }, missingGrammar],
+]

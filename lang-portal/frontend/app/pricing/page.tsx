@@ -1,147 +1,88 @@
-"use client"
-
-import { useState, useEffect } from "react"
-import { motion } from "framer-motion"
-import { Crown, Check } from "lucide-react"
-import { PricingTable } from "@clerk/nextjs"
-import { Badge } from "@/components/ui/badge"
+import { ArrowUpRight, Plus } from "lucide-react"
+import Image from "next/image"
 import Link from "next/link"
-import { useSubscription } from "@/components/subscription/subscription-gate"
-import { useTourContinuation } from "@/hooks/use-tour-continuation"
+import { PricingComparison } from "@/components/pricing/pricing-comparison"
+import styles from "./pricing.module.css"
+
+const questions = [
+  {
+    question: "How can I pay?",
+    answer:
+      "We accept credit cards (Visa, Mastercard, American Express) and debit cards. All payments are processed securely through Stripe.",
+  },
+  {
+    question: "How do I cancel my subscription?",
+    answer:
+      "Subscriptions automatically renew unless cancelled. You may cancel your subscription at any time through your account settings. Cancellation will take effect at the end of your current billing period.",
+  },
+  {
+    question: "Can I get a refund for unused days?",
+    answer:
+      "Refunds are not available for partial subscription periods. If you cancel your subscription, you will not receive a refund for the remaining days in your current billing cycle.",
+  },
+]
 
 export default function PricingPage() {
-    const [isVisible, setIsVisible] = useState(false)
-    const { isLoaded, hasActiveSubscription, plan } = useSubscription()
-    const hasPaidPlan = isLoaded && hasActiveSubscription
-    const heroTitle = hasPaidPlan ? "Manage Your Plan" : "Choose Your Plan"
-    const heroDescription = hasPaidPlan
-        ? "Your subscription is active. Review available plans anytime if you want to switch or upgrade."
-        : "Unlock all AI-powered features and accelerate your Japanese learning journey"
-    // Continue tour if needed
-    useTourContinuation()
+  return (
+    <>
+      <header className={styles.hero} id="pricing-hero">
+        <div className={`wrap ${styles.intro}`}>
+          <div>
+            <h1>
+              Plans &amp; <span>pricing</span>
+            </h1>
+            <p>Choose a plan for your Japanese practice.</p>
+          </div>
+          <div className={styles.art} aria-hidden="true">
+            <svg viewBox="0 0 480 280" fill="none">
+              <path
+                fill="var(--sky)"
+                d="M46 202a26 26 0 0 1 27-26 42 42 0 0 1 81 8 22 22 0 0 1 22 18H46Zm286-110a24 24 0 0 1 23-24 33 33 0 0 1 64 5 19 19 0 0 1 22 19H332Z"
+              />
+              <path
+                fill="var(--sun)"
+                d="M92 36q3 20 19 23-16 3-19 23-3-20-19-23 16-3 19-23Zm306 110q3 16 15 19-12 3-15 19-3-16-15-19 12-3 15-19Z"
+              />
+              <path
+                stroke="var(--ice)"
+                strokeWidth="4"
+                strokeLinecap="round"
+                d="M14 226h49m17 0h22m256 0h30m16 0h58"
+              />
+            </svg>
+            <Image src="/mochi/cheer.svg" alt="" width={640} height={569} loading="eager" />
+          </div>
+        </div>
+      </header>
 
-    useEffect(() => {
-        setIsVisible(true)
-    }, [])
+      <div className={`wrap ${styles.body}`}>
+        <section id="pricing-table-section" aria-label="Subscription plans">
+          <PricingComparison />
+          <p className={styles.consent}>
+            By subscribing, you agree to our <Link href="/terms">Terms of Service</Link> and{" "}
+            <Link href="/privacy">Privacy Policy</Link>.
+          </p>
+        </section>
 
-    return (
-        <main className="flex flex-col gap-12 overflow-x-hidden pb-20 pt-8">
-            {/* Hero Section */}
-            <section id="pricing-hero" className="container mx-auto px-4">
-                <div className="text-center max-w-3xl mx-auto">
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 20 }}
-                        transition={{ duration: 0.5 }}
-                        className="mb-4"
-                    >
-                    </motion.div>
-
-                    <motion.h1
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 20 }}
-                        transition={{ duration: 0.5, delay: 0.1 }}
-                        className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-4"
-                    >
-                        {heroTitle}
-                    </motion.h1>
-
-                    <motion.p
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 20 }}
-                        transition={{ duration: 0.5, delay: 0.2 }}
-                        className="text-xl text-muted-foreground mb-6"
-                    >
-                        {heroDescription}
-                    </motion.p>
-
-                    {/* Active Subscription Badge */}
-                    {hasPaidPlan && (
-                        <motion.div
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 20 }}
-                            transition={{ duration: 0.5, delay: 0.3 }}
-                            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-500/10 border border-blue-500/20"
-                        >
-                            <Crown className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                            <span className="text-sm font-medium">
-                                You're currently on the <span className="font-bold capitalize">{plan}</span> plan
-                            </span>
-                        </motion.div>
-                    )}
-                </div>
-            </section>
-
-            {/* Pricing Table Section */}
-            <section id="pricing-table-section" className="container mx-auto px-4">
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 20 }}
-                    transition={{ duration: 0.5, delay: 0.8 }}
-                    className="max-w-6xl mx-auto"
-                >
-
-                    <div className="relative">
-                        <PricingTable
-                            newSubscriptionRedirectUrl="/study"
-                            appearance={{
-                                variables: {
-                                    colorPrimary: '#2563eb',
-                                    colorText: '#f8fafc',
-                                    colorTextSecondary: '#94a3b8',
-                                    colorBackground: 'rgba(30, 41, 59, 0.8)',
-                                    colorInputBackground: 'rgba(51, 65, 85, 0.6)',
-                                    colorInputText: '#f8fafc',
-                                    borderRadius: '0.5rem',
-                                },
-                                elements: {
-                                    card: 'backdrop-blur-md border border-blue-500/50 shadow-xl',
-                                    rootBox: 'gap-6',
-                                    formButtonPrimary: {
-                                        background: '#2563eb !important',
-                                        backgroundImage: 'none !important',
-                                        backgroundColor: '#2563eb !important',
-                                        color: 'white',
-                                        borderRadius: '0.5rem',
-                                        fontWeight: '500',
-                                        border: 'none',
-                                        boxShadow: 'none',
-                                        '&:hover': {
-                                            background: '#1d4ed8 !important',
-                                            backgroundImage: 'none !important',
-                                            backgroundColor: '#1d4ed8 !important',
-                                        },
-                                    },
-                                    badge: 'bg-blue-600 text-white rounded-md',
-                                },
-                            }}
-                        />
-                        {/* Highlight active plan */}
-                        {hasPaidPlan && (
-                            <div className="absolute top-4 right-4">
-                                <Badge className="bg-blue-300 hover:bg-blue-600">
-                                    <Check className="h-3 w-3 mr-1" />
-                                    Active Plan
-                                </Badge>
-                            </div>
-                        )}
-                    </div>
-                    <div className="text-center mt-6">
-                        <p className="text-sm text-muted-foreground">
-                            {hasPaidPlan ? "Plan changes are subject to our " : "By subscribing, you agree to our "}
-                            <Link href="/terms" className="text-blue-600 dark:text-blue-400 hover:underline">
-                                Terms of Service
-                            </Link>
-                            {" "}and{" "}
-                            <Link href="/privacy" className="text-blue-600 dark:text-blue-400 hover:underline">
-                                Privacy Policy
-                            </Link>
-                            .
-                        </p>
-                    </div>
-                </motion.div>
-            </section>
-
-        </main>
-    )
+        <section className={styles.billing} aria-labelledby="billing-questions">
+          <div>
+            <h2 id="billing-questions">Billing questions</h2>
+            <Link href="/business-info">
+              Business information <ArrowUpRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+          <div>
+            {questions.map(({ question, answer }) => (
+              <details key={question}>
+                <summary>
+                  {question} <Plus size={22} aria-hidden="true" />
+                </summary>
+                <p>{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
+  )
 }

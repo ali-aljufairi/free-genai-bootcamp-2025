@@ -1,19 +1,17 @@
 FROM golang:1.24-alpine AS build
-RUN apk add --no-cache alpine-sdk
 
 WORKDIR /app
 
 COPY go.mod go.sum ./
 RUN go mod download
 
-COPY . .
+COPY cmd/api ./cmd/api
+COPY internal ./internal
 
-# Run go mod tidy to ensure dependencies are in sync, then build
-RUN go mod tidy && CGO_ENABLED=1 GOOS=linux go build -o main cmd/api/main.go
+RUN CGO_ENABLED=0 GOOS=linux go build -mod=readonly -trimpath -o main ./cmd/api
 
 FROM alpine:3.20.1 AS prod
 WORKDIR /app
 COPY --from=build /app/main /app/main
-EXPOSE ${PORT}
+EXPOSE 8080
 CMD ["./main"]
-

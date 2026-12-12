@@ -1,20 +1,17 @@
 package group
 
 import (
-	"lang-portal/internal/database/models"
 	"gorm.io/gorm"
+	"lang-portal/internal/database/models"
 )
 
-// convertModelToGroupResponse converts database model to response type
 func convertModelToGroupResponse(g models.Group, db *gorm.DB) GroupResponse {
-	// Count words in group
 	var wordCount int64
 	db.Table("word_groups").Where("group_id = ?", g.ID).Count(&wordCount)
-	
-	// Count kanji in group
+
 	var kanjiCount int64
 	db.Table("kanji_groups").Where("group_id = ?", g.ID).Count(&kanjiCount)
-	
+
 	return GroupResponse{
 		ID:          g.ID,
 		Name:        g.Name,
@@ -26,7 +23,6 @@ func convertModelToGroupResponse(g models.Group, db *gorm.DB) GroupResponse {
 	}
 }
 
-// convertModelsToGroupResponses converts slice of database models to response types
 func convertModelsToGroupResponses(groups []models.Group, db *gorm.DB) []GroupResponse {
 	result := make([]GroupResponse, len(groups))
 	for i, g := range groups {
@@ -34,12 +30,3 @@ func convertModelsToGroupResponses(groups []models.Group, db *gorm.DB) []GroupRe
 	}
 	return result
 }
-
-// buildGroupCreateRequest builds a create request from HTTP body
-func buildGroupCreateRequest(name string, description *string) GroupCreateRequest {
-	return GroupCreateRequest{
-		Name:        name,
-		Description: description,
-	}
-}
-

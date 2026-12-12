@@ -1,84 +1,97 @@
-"use client";
+"use client"
 
-import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { dashboardApi } from "@/services/api";
-import { QuickStats, StudyProgress, StudySession } from "@/types/api";
+import { useAuth } from "@clerk/nextjs"
+import { useQueries, useQuery } from "@tanstack/react-query"
+import { ApiError } from "@/lib/api-client"
+import { useApiClient } from "@/hooks/useApiClient"
+import { createApiService } from "@/services/api"
+import {
+  historySubjects,
+  isCount,
+  normalizeActivities,
+  normalizeDates,
+  normalizeStats,
+  sessionSummary,
+  withResults,
+  type HistorySession,
+} from "@/components/dashboard/dashboard-data"
+import type { RecentActivity } from "@/types/api"
 
-/**
- * Hook to fetch dashboard stats
- */
-export function useQuickStats() {
-  const { isLoaded, isSignedIn } = useAuth();
-  
-  return useQuery<QuickStats>({
-    queryKey: ['dashboard', 'quick-stats'],
-    queryFn: () => dashboardApi.getQuickStats(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    enabled: isLoaded && isSignedIn,
-  });
-}
+type DashboardApi = ReturnType<typeof createApiService>["dashboard"]
 
-/**
- * Hook to fetch study progress
- */
-export function useStudyProgress() {
-  const { isLoaded, isSignedIn } = useAuth();
-  
-  return useQuery<StudyProgress>({
-    queryKey: ['dashboard', 'study-progress'],
-    queryFn: () => dashboardApi.getStudyProgress(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    enabled: isLoaded && isSignedIn,
-  });
-}
+function useDashboardQuery<T>(key: string, load: (api: DashboardApi) => Promise<T>) {
+  const { isLoaded, isSignedIn, userId } = useAuth()
+  const client = useApiClient()
 
-/**
- * Hook to fetch last study session
- */
-export function useLastStudySession() {
-  const { isLoaded, isSignedIn } = useAuth();
-  
-  return useQuery<StudySession>({
-    queryKey: ['dashboard', 'last-study-session'],
-    queryFn: () => dashboardApi.getLastStudySession(),
-    staleTime: 2 * 60 * 1000, // 2 minutes
-    enabled: isLoaded && isSignedIn,
-  });
-}
-
-/**
- * Hook to fetch activity dates for streak calendar
- */
-export function useActivityDates() {
-  const { isLoaded, isSignedIn } = useAuth();
-  
-  return useQuery<{ dates: string[] }>({
-    queryKey: ['dashboard', 'activity-dates'],
-    queryFn: () => dashboardApi.getActivityDates(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    enabled: isLoaded && isSignedIn,
-  });
-}
-
-/**
- * Hook to fetch recent activities
- */
-export function useRecentActivities(limit: number = 10) {
-  const { isLoaded, isSignedIn } = useAuth();
-  
   return useQuery({
-    queryKey: ['dashboard', 'recent-activities', limit],
-    queryFn: () => dashboardApi.getRecentActivities(limit),
-    staleTime: 2 * 60 * 1000, // 2 minutes
-    enabled: isLoaded && isSignedIn,
-  });
+    queryKey: ["dashboard", userId, key],
+    queryFn: () => load(createApiService(client).dashboard),
+    enabled: isLoaded && isSignedIn && !!userId,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: (attempt, error) =>
+      key === "activity-dates" &&
+      attempt < 2 &&
+      error instanceof ApiError &&
+      (error.status === undefined || error.status >= 502),
+    retryDelay: (attempt) => 300 * 2 ** attempt,
+  })
 }
 
-export default {
-  useQuickStats,
-  useStudyProgress,
-  useLastStudySession,
-  useActivityDates,
-  useRecentActivities,
-};
+export function useQuickStats() {
+  return useDashboardQuery("quick-stats", async (api) => normalizeStats(await api.getQuickStats()))
+}
+
+export function useStudyProgress() {
+  return useDashboardQuery("study-progress", async (api) => {
+    const progress = await api.getStudyProgress()
+    if (
+      !isCount(progress.total_words_studied) ||
+      !isCount(progress.total_available_words) ||
+      progress.total_words_studied > progress.total_available_words
+    ) {
+      throw new Error("Invalid vocabulary progress")
+    }
+    return progress
+  })
+}
+
+export function useActivityDates() {
+  return useDashboardQuery("activity-dates", async (api) => normalizeDates(await api.getActivityDates()))
+}
+
+export function useRecentActivities(limit = 10) {
+  return useDashboardQuery(`recent-activities-${limit}`, async (api) =>
+    normalizeActivities(await api.getRecentActivities(limit)),
+  )
+}
+
+export function useSessionScores(items: RecentActivity[] | undefined, limit: number) {
+  const { isSignedIn, userId } = useAuth()
+  const client = useApiClient()
+  const subjects = historySubjects(items)
+  const queries = useQueries({
+    queries: subjects.map((subject) => ({
+      queryKey: ["dashboard", userId, "scores", subject, limit],
+      enabled: !!isSignedIn && !!userId,
+      retry: false,
+      staleTime: 0,
+      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+        const history = await client.get<{ sessions: HistorySession[] }>(
+          `/api/langportal/${subject}/history?page=1&pageSize=${limit}`,
+          { signal },
+        )
+        return history.sessions.map((session) => sessionSummary(subject, session))
+      },
+    })),
+  })
+  return {
+    items:
+      items &&
+      withResults(
+        items,
+        queries.flatMap((query) => query.data ?? []),
+      ),
+    queries: queries.map((query, i) => ({ label: `${subjects[i]} scores`, query })),
+  }
+}

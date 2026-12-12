@@ -1,0 +1,379 @@
+.panel {
+  --pad: clamp(16px, 2vw, 26px);
+  min-width: 0;
+  min-height: 0;
+  --gap: clamp(10px, 1.6vw, 24px);
+  --keyboard: 0px;
+  position: absolute;
+  container-type: inline-size;
+  z-index: 5;
+  right: var(--gap);
+  bottom: calc(var(--gap) + var(--keyboard));
+  width: min(424px, calc(100% - 2 * var(--gap)));
+  height: min(708px, calc(100% - 2 * var(--gap) - var(--keyboard)));
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--ink) 12%, transparent);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border: 1px solid var(--primary);
+  border-top-width: 3px;
+  background: var(--background);
+  overflow-wrap: anywhere;
+}
+
+.panel:not([hidden]) {
+  display: grid;
+}
+.panel button,
+.link,
+.heading,
+.status,
+.error,
+.input,
+.context label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel button,
+.link {
+  min-height: 44px;
+  font-weight: 570;
+}
+.panel button:hover:enabled,
+.link:hover {
+  color: var(--primary);
+}
+.heading {
+  gap: 0;
+  padding: 12px calc(var(--pad) - 8px) 12px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+
+.handle {
+  margin-right: auto;
+  flex: 1;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.handle:active {
+  cursor: grabbing;
+}
+.handle h2,
+.handle span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width:356px) {
+  .panel .heading {
+    padding-inline: 12px 4px;
+  }
+  .heading [data-mochi] {
+    display: none;
+  }
+  .panel .heading h2 {
+    font-size: 18px;
+  }
+}
+
+.heading h2 {
+  font-size: 1.28rem;
+  font-weight: 680;
+  line-height: 1.2;
+  letter-spacing: -0.028em;
+}
+.heading span,
+.welcome p,
+.status,
+.context p {
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+}
+.heading button,
+.input button {
+  flex-shrink: 0;
+  width: 44px;
+  justify-content: center;
+}
+.heading [data-mochi] {
+  width: 48px;
+  height: auto;
+  margin-right: 10px;
+}
+.thread {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--pad);
+  scroll-padding: 12px;
+}
+
+.welcome {
+  padding-block: clamp(12px, 2.6dvh, 26px) 18px;
+}
+.welcome [data-mochi] {
+  width: min(42%, 15dvh, 118px);
+  height: auto;
+  margin: auto;
+}
+.welcome h3 {
+  max-width: 15ch;
+  margin: 14px auto 24px;
+  font-weight: 650;
+  font-size: clamp(1.45rem, 2vw, 1.8rem);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.welcome button {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.welcome button:last-of-type {
+  border-bottom: 1px solid var(--border);
+}
+.welcome svg,
+.link svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.welcome p {
+  margin-top: 20px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.turn {
+  padding-bottom: 24px;
+  line-height: 1.6;
+}
+.turn:first-child {
+  padding-top: 20px;
+}
+.turn p,
+.context p {
+  white-space: pre-wrap;
+}
+.turn strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 650;
+  margin-bottom: 3px;
+}
+.name,
+.link,
+.error button {
+  color: var(--primary);
+}
+.question {
+  padding-inline-start: 14px;
+  border-left: 2px solid var(--input);
+  margin-bottom: 18px;
+}
+
+.question strong,
+.question details {
+  color: var(--muted-foreground);
+}
+.question details {
+  font-size: 0.9rem;
+  margin-top: 6px;
+}
+.question summary {
+  cursor: pointer;
+  padding-block: 5px;
+}
+.link {
+  border-bottom: 1px solid var(--border);
+  padding-block: 9px;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.link:hover,
+.error button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.error {
+  flex-wrap: wrap;
+  font-size: 0.95rem;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+}
+.composer {
+  padding: 14px var(--pad) max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+
+.context {
+  padding-bottom: 12px;
+}
+.context label {
+  font-size: 0.94rem;
+  font-weight: 520;
+  cursor: pointer;
+  min-height: 36px;
+}
+.context input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+.context p {
+  max-height: min(4.4em, 10dvh);
+  overflow-y: auto;
+  line-height: 1.5;
+}
+.input {
+  padding: 7px;
+  gap: 4px;
+  align-items: flex-end;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+}
+
+.input:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.input textarea {
+  min-width: 0;
+  flex: 1;
+  resize: none;
+  padding: 3px 6px;
+  outline: none;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.input textarea::placeholder {
+  color: var(--muted-foreground);
+}
+.input button {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: var(--radius);
+}
+.input button:disabled {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.input button:hover:enabled {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+@media (max-width: 540px) {
+  .panel {
+    height: min(88%, calc(100% - 2 * var(--gap) - var(--keyboard)));
+    --pad: 16px;
+  }
+  .welcome h3 {
+    font-size: 1.32rem;
+    margin: 8px auto 12px;
+  }
+  .welcome button {
+    padding-block: 10px;
+  }
+  .welcome p {
+    font-size: 13px;
+    margin-top: 10px;
+  }
+}
+
+@media (max-height: 550px) {
+  .heading {
+    padding-block: 6px;
+  }
+  .heading span {
+    display: none;
+  }
+  .composer {
+    padding-block: 6px;
+  }
+  .context {
+    padding-bottom: 6px;
+  }
+  .input textarea {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: coachSpin 1.2s linear infinite;
+  }
+  .welcome [data-mochi],
+  .heading [data-mochi] {
+    transform-origin: 50% 83%;
+    animation: hello 0.6s ease-out;
+  }
+  .heading .thinking {
+    transform-origin: 50% 80%;
+    animation: consider 1.9s ease-in-out 2;
+  }
+  .heading .cheer {
+    animation: coachCheer 0.55s ease-in-out;
+  }
+}
+
+@keyframes coachSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes hello {
+  0% {
+    transform: translateY(8px) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(3deg);
+  }
+  78% {
+    transform: rotate(-1deg);
+  }
+}
+@keyframes consider {
+  35%,
+  65% {
+    transform: translateY(-2px) rotate(8deg);
+  }
+}
+@keyframes coachCheer {
+  18% {
+    transform: translateY(2px);
+  }
+  48% {
+    transform: translateY(-5px) rotate(-4deg);
+  }
+  82% {
+    transform: translateY(1px) rotate(2deg);
+  }
+}
+
+.welcome .find > button {
+  border-top: 0;
+  color: var(--primary);
+}
+.find input {
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  margin: 12px 0;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  font-size: 1rem;
+}

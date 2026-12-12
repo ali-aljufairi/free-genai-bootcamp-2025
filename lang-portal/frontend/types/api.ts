@@ -1,107 +1,83 @@
-import { PartOfSpeech } from './pos-enum'
+import { PartOfSpeech } from "./pos-enum"
 
-// Study Session Types
-export interface StudySession {
-  id: string;
-  type: 'quiz' | 'flashcards' | 'free' | 'speech';
-  name: string;
-  description: string;
-  created_at: string;
-  completed_at?: string;
-  progress: number;
+export interface LibraryGroup {
+  id: number
+  user_id: number | null
+  name: string
+  description?: string | null
+  word_count: number
+  kanji_count: number
 }
 
-// Word Types
 export interface Word {
-  id: number;
-  japanese?: string;
-  kana?: string;
-  kanji?: string;
-  romaji: string;
-  english: string;
+  id: number
+  japanese?: string
+  kana?: string
+  kanji?: string
+  romaji: string
+  english: string
   parts?: {
-    type: string;
-    category?: string;
-    formality?: string;
-  };
-  audio_path?: string | null;
-  jlpt?: number;
-  part_of_speech?: string;
+    type: string
+    category?: string
+    formality?: string
+  }
+  audio_path?: string | null
+  jlpt?: number
+  part_of_speech?: string
 }
 
-// Group Types
-export interface Group {
-  id: string;
-  name: string;
-  description: string;
-  wordCount: number;
-  createdAt: string;
-}
+type ReviewSubject = "vocabulary" | "kanji" | "grammar" | "reading"
+export type ReviewCounts = Record<ReviewSubject, number>
 
-// Dashboard Types
 export interface QuickStats {
-  success_rate: number;
-  total_study_sessions: number;
-  total_active_groups: number;
-  study_streak_days: number;
-  total_sessions_completed?: number;
-  items_in_review?: number;
+  success_rate: number
+  total_study_sessions: number
+  total_active_groups: number
+  study_streak_days: number
+  total_sessions_completed?: number
+  reviews_completed_today?: number
+  items_in_review?: number
+  review_counts?: ReviewCounts
 }
 
 export interface StudyProgress {
-  dailyProgress: number;
-  currentStreak: number;
-  dailyActivity: {
-    date: string;
-    sessionCount: number;
-    wordsStudied: number;
-  }[];
-  total_words_studied?: number;
-  total_available_words?: number;
+  total_words_studied: number
+  total_available_words: number
 }
 
 export interface RecentActivity {
-  id: number;
-  type: 'quiz' | 'flashcards' | 'chat' | 'drawing' | 'speech' | 'agent' | 'word_builder' | 'achievement';
-  name: string;
-  description: string;
-  created_at: string;
+  id: number
+  type:
+    | ReviewSubject
+    | "words"
+    | "quiz"
+    | "flashcards"
+    | "chat"
+    | "companion"
+    | "drawing"
+    | "speech"
+    | "agent"
+    | "word_builder"
+    | "achievement"
+  name: string
+  description: string
+  created_at: string
 }
 
 export interface RecentActivitiesResponse {
-  items: RecentActivity[];
-  total: number;
+  items: RecentActivity[]
+  total: number
 }
 
 export interface ActivityDatesResponse {
-  dates: string[];
+  today?: string
+  dates: string[]
 }
 
-// Study Activity Types
-export interface StudyActivity {
-  id: string;
-  type: 'flashcards' | 'quiz' | 'chat' | 'drawing' | 'agent' | 'speech' | 'word_builder';
-  name: string;
-  description: string;
-  study_session_id: string;
-  group_id: string;
-  created_at: string;
-  thumbnail_url?: string;
-}
+type FlashcardType = "word" | "kanji"
+type ContentSource = "unit" | "group" | "jlpt" | "srs"
 
-export interface WordsResponse {
-  items: Word[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-}
-
-// v2 Flashcards
-export type FlashcardType = 'word' | 'kanji'
-export type ContentSource = 'unit' | 'group' | 'jlpt' | 'srs'
-
-export interface WordPracticeOptions {
+interface WordPracticeOptions {
   show_kana: boolean
   show_kanji: boolean
   show_romaji: boolean
@@ -115,7 +91,7 @@ export interface WordPracticeOptions {
   ask_for_part_of_speech: boolean
 }
 
-export interface KanjiPracticeOptions {
+interface KanjiPracticeOptions {
   show_character: boolean
   show_onyomi: boolean
   show_kunyomi: boolean
@@ -127,7 +103,7 @@ export interface KanjiPracticeOptions {
   ask_for_english: boolean
 }
 
-export interface ContentFilters {
+interface ContentFilters {
   jlpt_levels: number[]
   parts_of_speech: PartOfSpeech[]
   difficulty_levels: number[]
@@ -137,6 +113,7 @@ export interface ContentFilters {
 export interface FlashcardConfig {
   flashcard_type: FlashcardType
   content_source: ContentSource
+  automatic_review?: boolean
   course_id?: number
   unit_id?: number
   group_id?: number
@@ -185,14 +162,17 @@ export interface FlashcardSession {
   total: number
 }
 
-export interface FlashcardAnswer { card_id: number; answer: number }
+interface FlashcardAnswer {
+  card_id: number
+  answer: number
+}
 
 export interface FlashcardSubmission {
   session_id: number
   answers: FlashcardAnswer[]
 }
 
-export interface CardResult {
+interface CardResult {
   card_id: number
   item_id: number
   item_type: string
@@ -212,34 +192,41 @@ export interface FlashcardResult {
   results: CardResult[]
 }
 
-export interface Course { id: number; name: string; level: number }
-export interface Unit { id: number; name: string; path: string; title?: string }
-
-// Kanji Types
-export interface Kanji {
-  id: number;
-  character: string;
-  heisig_en?: string;
-  meanings: string[];
-  detail?: string;
-  unicode: string;
-  onyomi?: string;
-  kunyomi?: string;
-  jlpt?: number;
-  frequency?: number;
-  components?: string;
-  stroke_count?: number;
-  strokes_svg?: string;
-  audio_path?: string | null;
+export interface Course {
+  id: number
+  name: string
+  level: number
+}
+export interface Unit {
+  id: number
+  name: string
+  path: string
+  title?: string
 }
 
-// Grammar Quiz Types
-export type GrammarQuestionType = 'grammar_choice' | 'passage_grammar' | 'sentence_composition' | 'all'
+export interface Kanji {
+  id: number
+  character: string
+  heisig_en?: string
+  meanings: string[]
+  detail?: string
+  unicode: string
+  onyomi?: string
+  kunyomi?: string
+  jlpt?: number
+  frequency?: number
+  components?: string
+  stroke_count?: number
+  strokes_svg?: string
+  audio_path?: string | null
+}
+
+export type GrammarQuestionType = "grammar_choice" | "passage_grammar" | "sentence_composition" | "all"
 
 export interface GrammarQuizConfig {
   level: number
   question_type: GrammarQuestionType
-  use_srs: boolean // If true, only show questions that need review (due items)
+  use_srs: boolean
   question_count: number
   time_limit?: number
   shuffle_options: boolean
@@ -269,7 +256,7 @@ export interface GrammarQuizSession {
   total: number
 }
 
-export interface GrammarAnswer {
+interface GrammarAnswer {
   question_id: number
   answer: number
 }
@@ -279,7 +266,7 @@ export interface GrammarSubmission {
   answers: GrammarAnswer[]
 }
 
-export interface QuestionResult {
+interface QuestionResult {
   question_id: number
   item_id: number
   item_type: string
@@ -299,20 +286,26 @@ export interface GrammarResult {
   results: QuestionResult[]
 }
 
-// Reading Quiz Types
-export type ReadingQuestionType = 'information_search' | 'long_passage' | 'medium_passage' | 'reading_comprehensive' | 'reading_topic' | 'short_passage' | 'all'
+export type ReadingQuestionType =
+  | "information_search"
+  | "long_passage"
+  | "medium_passage"
+  | "reading_comprehensive"
+  | "reading_topic"
+  | "short_passage"
+  | "all"
 
 export interface ReadingQuizConfig {
   level: number
   question_type: ReadingQuestionType
-  use_srs: boolean // If true, only show questions that need review (due items)
+  use_srs: boolean
   question_count: number
   time_limit?: number
   shuffle_options: boolean
   required_correct_count?: number
 }
 
-export interface ReadingQuestion {
+interface ReadingQuestion {
   id: number
   question_id: number
   question_type: string
@@ -335,7 +328,7 @@ export interface ReadingQuizSession {
   total: number
 }
 
-export interface ReadingAnswer {
+interface ReadingAnswer {
   question_id: number
   answer: number
 }
@@ -356,39 +349,11 @@ export interface ReadingResult {
   results: QuestionResult[]
 }
 
-// Chat Types
-export interface ChatMessage {
+interface ChatMessage {
   id: string
-  role: 'user' | 'assistant' | 'system'
+  role: "user" | "assistant" | "system"
   content: string
   createdAt?: string
-}
-
-export interface SkillAssessment {
-  estimated_jlpt_level?: number
-  strengths?: string[]
-  areas_for_improvement?: string[]
-  vocabulary_usage?: {
-    level: string
-    diversity: string
-  }
-  grammar_accuracy?: {
-    score: number
-    feedback: string
-  }
-  assessed_at?: string
-}
-
-export interface ChatSession {
-  id: number
-  user_id: number
-  session_id: string
-  messages: ChatMessage[]
-  skill_summary?: SkillAssessment | null
-  model_used: string
-  prompt_used: string
-  created_at: string
-  updated_at: string
 }
 
 export interface SaveChatSessionRequest {
@@ -398,14 +363,9 @@ export interface SaveChatSessionRequest {
   prompt_used: string
 }
 
-export interface SaveSkillAssessmentRequest {
-  skill_summary: SkillAssessment
-}
-
-// Word Builder Types
 export interface WordBuilderConfig {
   jlpt_level: number
-  time_limit: number // in seconds
+  time_limit: number
 }
 
 export interface WordBuilderValidWord {
@@ -413,7 +373,7 @@ export interface WordBuilderValidWord {
   kana: string
   english: string
   word_id: number
-  kanji_ids: number[] // IDs of kanji used in order
+  kanji_ids: number[]
 }
 
 export interface WordBuilderSession {
@@ -436,9 +396,9 @@ export interface WordBuilderRefreshResponse {
 
 export interface WordBuilderResults {
   session_id: number
-  formed_words: string[] // Array of kanji strings like ["日本", "本日"]
+  formed_words: string[]
   total_attempts: number
-  time_spent: number // in seconds
+  time_spent: number
   refresh_count: number
 }
 

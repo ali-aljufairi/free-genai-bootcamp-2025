@@ -6,10 +6,8 @@ import (
 	"errors"
 )
 
-// StringSlice is a custom type for scanning JSONB array of strings from PostgreSQL
 type StringSlice []string
 
-// Scan implements the sql.Scanner interface for StringSlice
 func (s *StringSlice) Scan(value interface{}) error {
 	if value == nil {
 		*s = []string{}
@@ -31,7 +29,6 @@ func (s *StringSlice) Scan(value interface{}) error {
 		return nil
 	}
 
-	// Handle empty JSON array
 	if len(data) == 2 && data[0] == '[' && data[1] == ']' {
 		*s = []string{}
 		return nil
@@ -40,7 +37,6 @@ func (s *StringSlice) Scan(value interface{}) error {
 	return json.Unmarshal(data, s)
 }
 
-// Value implements the driver.Valuer interface for StringSlice
 func (s StringSlice) Value() (driver.Value, error) {
 	if s == nil {
 		return []byte("[]"), nil
@@ -48,7 +44,6 @@ func (s StringSlice) Value() (driver.Value, error) {
 	return json.Marshal(s)
 }
 
-// KanjiModel represents the kanji database model (GORM model)
 type KanjiModel struct {
 	ID          int         `json:"id" gorm:"primaryKey"`
 	Character   string      `json:"character" gorm:"not null"`
@@ -59,15 +54,13 @@ type KanjiModel struct {
 	Onyomi      *string     `json:"onyomi"`
 	Kunyomi     *string     `json:"kunyomi"`
 	JLPT        *int        `json:"jlpt"`
-	Frequency   *int         `json:"frequency"`
-	Components  *string      `json:"components"`
-	StrokeCount *int         `json:"stroke_count" gorm:"column:stroke_count"`
-	StrokesSVG  *string      `json:"strokes_svg" gorm:"column:strokes_svg"`
-	AudioPath   *string      `json:"audio_path" gorm:"column:audio_path"`
+	Frequency   *int        `json:"frequency"`
+	Components  *string     `json:"components"`
+	StrokeCount *int        `json:"stroke_count" gorm:"column:stroke_count"`
+	StrokesSVG  *string     `json:"strokes_svg" gorm:"column:strokes_svg"`
+	AudioPath   *string     `json:"audio_path" gorm:"column:audio_path"`
 }
 
-// TableName specifies the table name for KanjiModel
 func (KanjiModel) TableName() string {
 	return "kanji"
 }
-

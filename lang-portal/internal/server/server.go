@@ -18,6 +18,11 @@ func NewFiberServer(postgresDB *gorm.DB) (*FiberServer, error) {
 		return nil, fmt.Errorf("PostgreSQL database connection is required")
 	}
 
+	auth, err := newClerkAuth(postgresDB)
+	if err != nil {
+		return nil, fmt.Errorf("initialize Clerk authentication: %w", err)
+	}
+
 	server := &FiberServer{
 		App: fiber.New(fiber.Config{
 			DisableStartupMessage: false,
@@ -25,17 +30,17 @@ func NewFiberServer(postgresDB *gorm.DB) (*FiberServer, error) {
 		postgresDB: postgresDB,
 	}
 
-	server.RegisterFiberRoutes()
+	server.App.Hooks().OnShutdown(func() error {
+		auth.jwks.EndBackground()
+		return nil
+	})
+	server.registerFiberRoutes(auth)
 	return server, nil
 }
 
 func (s *FiberServer) Start(port string) error {
 	log.Printf("Server is starting on port %s", port)
 	return s.App.Listen(fmt.Sprintf(":%s", port))
-}
-
-func (s *FiberServer) Shutdown() error {
-	return s.App.Shutdown()
 }
 
 func (s *FiberServer) Health() map[string]interface{} {
@@ -51,18 +56,4 @@ func (s *FiberServer) Health() map[string]interface{} {
 		"status":   "healthy",
 		"postgres": postgresStatus,
 	}
-}
-
-func (s *FiberServer) testSentryHandler(c *fiber.Ctx) error {
-	// Test Sentry integration by capturing a test message and error
-	CaptureMessage(c, "Test message from Go backend - Sentry integration working!")
-
-	// Also test error capture
-	testErr := fmt.Errorf("test error for Sentry integration - this is intentional")
-	CaptureError(c, testErr)
-
-	return c.JSON(fiber.Map{
-		"message": "Sentry test completed - check your Sentry dashboard",
-		"status":  "success",
-	})
 }

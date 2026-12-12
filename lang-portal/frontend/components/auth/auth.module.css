@@ -1,0 +1,286 @@
+.page {
+  display: grid;
+  grid-template-columns: 48% minmax(0, 1fr);
+  min-height: 100svh;
+  width: 100%;
+  color: var(--foreground);
+  background: var(--background);
+}
+
+.sky {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 33rem;
+  padding: 7rem 0 4rem;
+  background: var(--blue) url("/mochi/clouds.svg") center bottom -1px / 125% auto no-repeat;
+  color: var(--paper);
+}
+
+:global(.dark) .sky {
+  background-image: none;
+}
+
+.brand {
+  position: absolute;
+  top: clamp(1.5rem, 4.5vh, 3rem);
+  left: 9%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-weight: 755;
+  font-size: clamp(1.65rem, 2.3vw, 2.4rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--paper);
+  text-decoration: none;
+}
+
+.brand img {
+  width: 1.28em;
+  height: 1.28em;
+  padding: 0.09em;
+  border-radius: 3px;
+  background: var(--paper);
+}
+
+.brand:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 6px;
+}
+
+.greeting {
+  text-align: center;
+  line-height: 1.2;
+  font-size: clamp(2.25rem, 4.8vw, 5.3rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+
+.greeting span {
+  position: absolute;
+  color: var(--sun);
+}
+
+.greeting p + p {
+  margin-top: 0.5em;
+  letter-spacing: -0.025em;
+  font-size: clamp(1.5rem, 2.25vw, 2.6rem);
+  font-weight: 535;
+}
+
+.mochi {
+  width: min(93%, 63vh, 42rem);
+  height: auto;
+  margin: 0.6rem auto 0;
+}
+
+.panel {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  justify-items: center;
+  gap: 2.25rem;
+  min-width: 0;
+  padding: clamp(3rem, 8vh, 6rem) 8% max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.form {
+  width: min(100%, 26rem);
+  min-width: 0;
+}
+
+.modes {
+  display: flex;
+  gap: 2rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2rem;
+}
+
+.modes a {
+  color: var(--muted-foreground);
+  font-weight: 605;
+  font-size: clamp(1.6rem, 2.3vw, 2.1rem);
+  line-height: 1.3;
+  letter-spacing: -0.04em;
+  padding-block: 0.25em 0.5em;
+  margin-bottom: -1px;
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+
+.modes a[aria-current] {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 690;
+}
+
+.links,
+.loading {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  font-size: 0.95rem;
+}
+
+.loading {
+  gap: 0.75rem;
+  min-height: 10rem;
+}
+
+.links a {
+  padding: 0.75rem 0;
+}
+
+.links a:hover,
+.modes a:hover {
+  color: var(--primary);
+}
+
+.callback {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+}
+
+.callback h2 {
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+  font-weight: 660;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+
+.callback :is(a, button) {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.24em;
+  cursor: pointer;
+}
+.widget :global(.cl-rootBox),
+.widget :global(.cl-cardBox),
+.widget :global(.cl-card) {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.widget[data-start="true"] :global(.cl-header),
+.widget :global(.cl-footerAction__signIn),
+.widget :global(.cl-footerAction__signUp) {
+  display: none;
+}
+
+.widget :global(.cl-footer) {
+  padding-inline: 0;
+}
+
+.widget :global(.cl-socialButtonsBlockButton),
+.widget :global(.cl-alternativeMethodsBlockButton),
+.widget :global(.cl-formFieldInput),
+.widget :global(.cl-otpCodeFieldInput) {
+  min-height: 3rem;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  border-radius: 2px;
+}
+
+.widget :global(.cl-socialButtonsBlockButton):hover,
+.widget :global(.cl-alternativeMethodsBlockButton):hover {
+  border-color: var(--primary);
+  background: var(--muted);
+}
+
+.widget :global(.cl-socialButtonsBlockButtonText),
+.widget :global(.cl-formFieldLabel) {
+  color: var(--foreground);
+  font-weight: 550;
+  font-size: 1rem;
+}
+
+.widget :global(.cl-formButtonPrimary) {
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 670;
+  min-height: 3.15rem;
+  border: 0;
+  border-radius: 2px;
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+.widget :global(.cl-formButtonPrimary):not(:disabled):hover {
+  background: color-mix(in srgb, var(--sun) 75%, white);
+}
+
+.widget :is(input, button, a):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 48rem) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .sky {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42%;
+    align-items: center;
+    min-height: 0;
+    padding: 0.9rem 3% 1.4rem 6%;
+    background-size: 100% 21%;
+  }
+
+  .brand {
+    position: static;
+    grid-column: 1;
+    align-self: end;
+    justify-self: start;
+    font-size: 1.4rem;
+  }
+
+  .greeting {
+    grid-column: 1;
+    align-self: start;
+    margin-top: 0.9rem;
+    text-align: left;
+    font-size: clamp(1.25rem, 6.1vw, 2.05rem);
+  }
+
+  .greeting p + p {
+    margin-top: 0.28em;
+    font-size: clamp(1rem, 3.8vw, 1.35rem);
+  }
+
+  .mochi {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: min(111%, 13rem);
+    max-width: none;
+    margin: 0;
+    justify-self: end;
+  }
+
+  .panel {
+    padding: 1.5rem max(1.25rem, 6%) 1rem;
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .modes {
+    margin-bottom: 1.5rem;
+  }
+}

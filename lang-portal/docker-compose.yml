@@ -1,36 +1,32 @@
 services:
   app:
-    image: ${REGISTRY:-ghcr.io}/${OWNER:-$GITHUB_REPOSITORY_OWNER}/lang-portal-api:${TAG:-latest}
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: prod
-      args:
-        BLUEPRINT_DB_URL: ${BLUEPRINT_DB_URL:-./words.db}
-    restart: unless-stopped
-    ports:
-      - ${PORT}:${PORT}
+    build: .
+    env_file: .env
     environment:
-      APP_ENV: Prod
       PORT: 8080
-      BLUEPRINT_DB_URL: ./words.db
-      REGISTRY: ghcr.io
-      OWNER: $${GITHUB_REPOSITORY_OWNER,,}
-    volumes:
-      - sqlite_bp:/app/db
-      - ./words.db:/app/words.db
+      DB_HOST: postgres
+      DB_PORT: 5432
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    restart: unless-stopped
   frontend:
-    image: ${REGISTRY:-ghcr.io}/${OWNER:-$GITHUB_REPOSITORY_OWNER}/lang-portal-frontend:${TAG:-latest}
     build:
       context: ./frontend
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    ports:
-      - 3000:3000
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?Set the public Clerk key}
+        NEXT_PUBLIC_VAPI_PUBLIC_KEY: ${NEXT_PUBLIC_VAPI_PUBLIC_KEY:-}
+    env_file: frontend/.env
     environment:
-      REGISTRY: ghcr.io
-      OWNER: $${GITHUB_REPOSITORY_OWNER,,}
+      GO_BACKEND_URL: http://app:8080
+      AGENT_SERVICE_URL: http://planner:8002
+      WRITING_SERVICE_URL: http://writing-practice:8001
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     depends_on:
       - app
-volumes:
-  sqlite_bp:
+    restart: unless-stopped
+networks:
+  default:
+    external: true
+    name: sorami-network

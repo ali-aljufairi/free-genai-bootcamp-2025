@@ -3,7 +3,6 @@ Pydantic models for structured data in the Japanese learning application.
 """
 
 from pydantic import BaseModel
-from typing import Optional
 
 
 class Sentence(BaseModel):
@@ -13,30 +12,8 @@ class Sentence(BaseModel):
 
     sentence: str
     english: str
-    kanji: Optional[str] = ""  # Make kanji optional with default empty string
+    kanji: str | None = ""
     romaji: str
-
-
-class WordFeedback(BaseModel):
-    """
-    Model for word writing feedback
-    """
-
-    transcription: str
-    target: str
-    grade: str
-    feedback: str
-
-
-class SentenceFeedback(BaseModel):
-    """
-    Model for sentence writing feedback
-    """
-
-    transcription: str
-    translation: str
-    grade: str
-    feedback: str
 
 
 class KanjiResponse(BaseModel):
@@ -46,18 +23,18 @@ class KanjiResponse(BaseModel):
 
     id: int
     character: str
-    heisig_en: Optional[str] = None
+    heisig_en: str | None = None
     meanings: list[str]
-    detail: Optional[str] = None
+    detail: str | None = None
     unicode: str
-    onyomi: Optional[str] = None
-    kunyomi: Optional[str] = None
-    jlpt: Optional[int] = None
-    frequency: Optional[int] = None
-    components: Optional[str] = None
-    stroke_count: Optional[int] = None
-    strokes_svg: Optional[str] = None
-    audio_path: Optional[str] = None
+    onyomi: str | None = None
+    kunyomi: str | None = None
+    jlpt: int | None = None
+    frequency: int | None = None
+    components: str | None = None
+    stroke_count: int | None = None
+    strokes_svg: str | None = None
+    audio_path: str | None = None
 
 
 class KanjiFeedback(BaseModel):
@@ -67,10 +44,10 @@ class KanjiFeedback(BaseModel):
 
     kanji_id: int
     character: str
-    accuracy: float  # 0-100
-    grade: str  # S, A, B, C
+    accuracy: float
+    grade: str
     feedback: str
-    stroke_order_correct: Optional[bool] = None
-    recognized_text: Optional[str] = None
-    ocr_confidence: Optional[float] = None
-    detection_mode: Optional[str] = None
+    stroke_order_correct: bool | None = None
+    recognized_text: str | None = None
+    ocr_confidence: float | None = None
+    detection_mode: str | None = None

@@ -9,45 +9,39 @@ import (
 	"gorm.io/gorm"
 )
 
-// ChatHandler handles chat session operations
 type ChatHandler struct {
 	db *gorm.DB
 }
 
-// NewChatHandler creates a new chat handler
 func NewChatHandler(db *gorm.DB) *ChatHandler {
 	return &ChatHandler{db: db}
 }
 
-// SaveChatSessionRequest represents the request body for saving a chat session
 type SaveChatSessionRequest struct {
-	SessionID   string                   `json:"session_id" validate:"required"`
-	Messages    []map[string]interface{} `json:"messages" validate:"required"`
-	ModelUsed   string                   `json:"model_used" validate:"required"`
-	PromptUsed  string                   `json:"prompt_used" validate:"required"`
+	SessionID  string                   `json:"session_id" validate:"required"`
+	Messages   []map[string]interface{} `json:"messages" validate:"required"`
+	ModelUsed  string                   `json:"model_used" validate:"required"`
+	PromptUsed string                   `json:"prompt_used" validate:"required"`
 }
 
-// SaveSkillAssessmentRequest represents the request body for saving a skill assessment
 type SaveSkillAssessmentRequest struct {
 	SkillSummary map[string]interface{} `json:"skill_summary" validate:"required"`
 }
 
-// getUserID gets user ID from context - requires authentication
 func (h *ChatHandler) getUserID(c *fiber.Ctx) (int64, error) {
 	userIDInterface := c.Locals("user_id")
 	if userIDInterface == nil {
 		return 0, fmt.Errorf("user not authenticated")
 	}
-	
+
 	userID, ok := userIDInterface.(int64)
 	if !ok || userID == 0 {
 		return 0, fmt.Errorf("invalid user ID in context")
 	}
-	
+
 	return userID, nil
 }
 
-// SaveChatSession saves a chat session with messages
 func (h *ChatHandler) SaveChatSession(c *fiber.Ctx) error {
 	var req SaveChatSessionRequest
 	if err := c.BodyParser(&req); err != nil {
@@ -63,12 +57,10 @@ func (h *ChatHandler) SaveChatSession(c *fiber.Ctx) error {
 		})
 	}
 
-	// Check if session already exists
 	var existingSession models.ChatSession
 	result := h.db.Where("session_id = ? AND user_id = ?", req.SessionID, userID).First(&existingSession)
 
 	if result.Error == nil {
-		// Update existing session
 		existingSession.Messages = models.JSONB{Data: req.Messages}
 		existingSession.ModelUsed = req.ModelUsed
 		existingSession.PromptUsed = req.PromptUsed
@@ -87,7 +79,6 @@ func (h *ChatHandler) SaveChatSession(c *fiber.Ctx) error {
 		})
 	}
 
-	// Create new session
 	session := models.ChatSession{
 		UserID:     userID,
 		SessionID:  req.SessionID,
@@ -111,7 +102,6 @@ func (h *ChatHandler) SaveChatSession(c *fiber.Ctx) error {
 	})
 }
 
-// GetChatHistory retrieves user's chat session history
 func (h *ChatHandler) GetChatHistory(c *fiber.Ctx) error {
 	userID, err := h.getUserID(c)
 	if err != nil {
@@ -123,7 +113,7 @@ func (h *ChatHandler) GetChatHistory(c *fiber.Ctx) error {
 	var sessions []models.ChatSession
 	if err := h.db.Where("user_id = ?", userID).
 		Order("started_at DESC").
-		Limit(50). // Limit to last 50 sessions
+		Limit(50).
 		Find(&sessions).Error; err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to retrieve chat history",
@@ -133,7 +123,6 @@ func (h *ChatHandler) GetChatHistory(c *fiber.Ctx) error {
 	return c.JSON(sessions)
 }
 
-// SaveSkillAssessment saves or updates the skill assessment for a chat session
 func (h *ChatHandler) SaveSkillAssessment(c *fiber.Ctx) error {
 	sessionID := c.Params("id")
 	if sessionID == "" {
@@ -156,7 +145,6 @@ func (h *ChatHandler) SaveSkillAssessment(c *fiber.Ctx) error {
 		})
 	}
 
-	// Find the session
 	var session models.ChatSession
 	if err := h.db.Where("session_id = ? AND user_id = ?", sessionID, userID).First(&session).Error; err != nil {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
@@ -164,7 +152,6 @@ func (h *ChatHandler) SaveSkillAssessment(c *fiber.Ctx) error {
 		})
 	}
 
-	// Update skill summary
 	session.SkillSummary = &models.JSONB{Data: req.SkillSummary}
 	session.UpdatedAt = time.Now()
 
@@ -180,4 +167,3 @@ func (h *ChatHandler) SaveSkillAssessment(c *fiber.Ctx) error {
 		"skill_summary": session.SkillSummary,
 	})
 }
-

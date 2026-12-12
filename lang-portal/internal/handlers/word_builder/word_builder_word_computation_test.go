@@ -1,65 +1,50 @@
 package word_builder
 
 import (
-	"os"
+	"database/sql"
 	"testing"
 
-	"github.com/joho/godotenv"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
+	"lang-portal/internal/testdb"
 )
 
-// setupTestDB creates a test database connection
-func setupTestDB(t *testing.T) *gorm.DB {
-	if err := godotenv.Load("../../../.env"); err != nil {
-		t.Logf("Warning: .env file not found, using environment variables")
-	}
-
-	dbHost := os.Getenv("DB_HOST")
-	if dbHost == "" {
-		dbHost = "localhost"
-	}
-	dbPort := os.Getenv("DB_PORT")
-	if dbPort == "" {
-		dbPort = "5432"
-	}
-	dbUser := os.Getenv("DB_USER")
-	if dbUser == "" {
-		dbUser = "sorami"
-	}
-	dbPassword := os.Getenv("DB_PASSWORD")
-	if dbPassword == "" {
-		dbPassword = "sorami"
-	}
-	dbName := os.Getenv("DB_NAME")
-	if dbName == "" {
-		dbName = "sorami"
-	}
-
-	dsn := "host=" + dbHost + " port=" + dbPort + " user=" + dbUser + " password=" + dbPassword + " dbname=" + dbName + " sslmode=disable"
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+func setupTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	fixture := testdb.Open(t, `
+		CREATE TEMP TABLE words (id BIGSERIAL PRIMARY KEY, kanji TEXT, kana TEXT, english TEXT, jlpt INT);
+		CREATE TEMP TABLE item_relations (from_id BIGINT, from_type TEXT, rel_type TEXT, to_id BIGINT, to_type TEXT);
+		INSERT INTO words(kanji,kana,english,jlpt) VALUES
+			('意思','いし','intention',4),('会社','かいしゃ','company',4),('社会','しゃかい','society',4),
+			('運転','うんてん','driving',4),('映画館','えいがかん','cinema',4);
+		INSERT INTO item_relations(from_id,from_type,rel_type,to_id,to_type)
+			SELECT word_id,'word','USES_KANJI',kanji_id,'kanji' FROM
+			(VALUES (1,53),(1,1089),(2,269),(2,1178),(3,269),(3,1178),
+			        (4,125),(4,2004),(5,133),(5,260),(5,1833)) pairs(word_id,kanji_id);
+	`)
+	db, err := fixture.DB()
 	if err != nil {
-		t.Fatalf("Failed to connect to database: %v", err)
+		t.Fatal(err)
 	}
-
 	return db
+}
+
+func TestWordCacheScope(t *testing.T) {
+	key := wordCacheKey([]int64{53, 1089}, 4)
+	if key != wordCacheKey([]int64{1089, 53}, 4) || key == wordCacheKey([]int64{53, 1089}, 1) ||
+		key == wordCacheKey([]int64{53, 133}, 4) {
+		t.Fatal("word cache keys should depend on kanji and JLPT level, irrespective of order")
+	}
 }
 
 func TestComputeValidWords(t *testing.T) {
 	db := setupTestDB(t)
-	handler := &WordBuilderHandler{
-		KanjiStore: nil, // Not needed for this test
-		WordsStore: nil, // Not needed for this test
-		DB:         db,
-	}
 
 	tests := []struct {
 		name           string
 		kanji          []KanjiData
-		expectedMin    int      // Minimum number of words expected
-		expectedMax    int      // Maximum number of words expected (0 = no limit)
-		shouldHaveWord string   // A specific word that should be in results (optional)
-		shouldHaveAny  []string // Any of these words should be in results (optional)
+		expectedMin    int
+		expectedMax    int
+		shouldHaveWord string
+		shouldHaveAny  []string
 	}{
 		{
 			name: "Kanji that form words - 意思 (intention)",
@@ -103,7 +88,7 @@ func TestComputeValidWords(t *testing.T) {
 				{ID: 53, Character: "意"},
 			},
 			expectedMin: 0,
-			expectedMax: 0, // Single kanji might not form words alone
+			expectedMax: 0,
 		},
 		{
 			name: "Kanji that don't form words together",
@@ -112,7 +97,7 @@ func TestComputeValidWords(t *testing.T) {
 				{ID: 547, Character: "牛"},
 			},
 			expectedMin: 0,
-			expectedMax: 0, // These might not form words together
+			expectedMax: 0,
 		},
 		{
 			name: "Three kanji that form words",
@@ -121,8 +106,9 @@ func TestComputeValidWords(t *testing.T) {
 				{ID: 260, Character: "画"},
 				{ID: 1833, Character: "館"},
 			},
-			expectedMin: 0, // May or may not form words, depends on data
-			expectedMax: 0,
+			expectedMin:    1,
+			shouldHaveWord: "映画館",
+			expectedMax:    0,
 		},
 		{
 			name: "Kanji without JLPT field",
@@ -130,14 +116,14 @@ func TestComputeValidWords(t *testing.T) {
 				{ID: 53, Character: "意"},
 				{ID: 1089, Character: "思"},
 			},
-			expectedMin: 0, // Should default to JLPT 4
+			expectedMin: 0,
 			expectedMax: 0,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := handler.ComputeValidWords(tt.kanji)
+			result, err := computeValidWords(t.Context(), tt.kanji, db, 4)
 			if err != nil {
 				t.Fatalf("ComputeValidWords() error = %v", err)
 			}
@@ -182,7 +168,6 @@ func TestComputeValidWords(t *testing.T) {
 				}
 			}
 
-			// Verify all returned words have valid structure
 			for _, word := range result {
 				if word.Kanji == "" {
 					t.Errorf("ComputeValidWords() returned word with empty kanji: %+v", word)
@@ -200,7 +185,6 @@ func TestComputeValidWords(t *testing.T) {
 					t.Errorf("ComputeValidWords() returned word with empty kanji_ids: %+v", word)
 				}
 
-				// Verify that all kanji IDs in the word are from the provided set
 				providedKanjiIDs := make(map[int64]bool)
 				for _, k := range tt.kanji {
 					providedKanjiIDs[k.ID] = true
@@ -215,54 +199,35 @@ func TestComputeValidWords(t *testing.T) {
 	}
 }
 
-// TestComputeValidWordsKanjiFiltering tests that words only contain kanji from the provided set
 func TestComputeValidWordsKanjiFiltering(t *testing.T) {
 	db := setupTestDB(t)
-	handler := &WordBuilderHandler{
-		KanjiStore: nil,
-		WordsStore: nil,
-		DB:         db,
-	}
 
-	// Test with kanji that form words
 	kanji := []KanjiData{
 		{ID: 269, Character: "会"},
 		{ID: 1178, Character: "社"},
 	}
 
-	result, err := handler.ComputeValidWords(kanji)
+	result, err := computeValidWords(t.Context(), kanji, db, 4)
 	if err != nil {
 		t.Fatalf("ComputeValidWords() error = %v", err)
 	}
 
-	// Build set of provided kanji IDs
 	providedIDs := make(map[int64]bool)
 	for _, k := range kanji {
 		providedIDs[k.ID] = true
 	}
 
-	// Verify all words only use provided kanji
 	for _, word := range result {
 		for _, kid := range word.KanjiIDs {
 			if !providedIDs[kid] {
 				t.Errorf("Word '%s' contains kanji_id %d which is not in provided set %v", word.Kanji, kid, providedIDs)
 			}
 		}
-		// Verify word kanji length matches kanji_ids length (rough check)
-		if len(word.Kanji) < len(word.KanjiIDs) {
-			t.Logf("Warning: Word '%s' has %d kanji characters but %d kanji_ids - this might be expected for some words", word.Kanji, len(word.Kanji), len(word.KanjiIDs))
-		}
 	}
 }
 
-// TestComputeValidWordsEmptyResult tests edge cases that should return empty results
 func TestComputeValidWordsEmptyResult(t *testing.T) {
 	db := setupTestDB(t)
-	handler := &WordBuilderHandler{
-		KanjiStore: nil,
-		WordsStore: nil,
-		DB:         db,
-	}
 
 	tests := []struct {
 		name  string
@@ -280,7 +245,7 @@ func TestComputeValidWordsEmptyResult(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := handler.ComputeValidWords(tt.kanji)
+			result, err := computeValidWords(t.Context(), tt.kanji, db, 4)
 			if err != nil {
 				t.Fatalf("ComputeValidWords() error = %v", err)
 			}
@@ -291,6 +256,41 @@ func TestComputeValidWordsEmptyResult(t *testing.T) {
 	}
 }
 
-func intPtr(i int) *int {
-	return &i
+func TestWordBuilderRespectsAllComponentsAndLevel(t *testing.T) {
+	db := setupTestDB(t)
+	for _, tc := range []struct {
+		ids   []int64
+		level int
+		want  int
+	}{
+		{[]int64{53}, 4, 0},
+		{[]int64{53, 1089}, 1, 0},
+		{[]int64{1089, 53, 53}, 3, 1},
+		{[]int64{53, 1089}, 5, 1},
+	} {
+		words, err := queryValidWords(t.Context(), db, tc.ids, tc.level)
+		if err != nil || len(words) != tc.want {
+			t.Fatalf("query for %v at level %d returned %+v, %v", tc.ids, tc.level, words, err)
+		}
+	}
+}
+
+func TestKanjiBatchUsesStableOrderAndAvailableMeaning(t *testing.T) {
+	db := testdb.Open(t, `
+        CREATE TEMP TABLE kanji(id INT PRIMARY KEY, character TEXT, onyomi TEXT, kunyomi TEXT, meanings JSONB, detail TEXT, heisig_en TEXT);
+        INSERT INTO kanji(id,character,meanings,detail,heisig_en) VALUES
+            (7,'空','["sky","empty"]','ignored',NULL),
+            (1,'川','[]','river,stream','ignored'),
+            (3,'海',NULL,NULL,'sea,ocean'),(5,'天',NULL,NULL,NULL);
+    `)
+	rows, err := NewWordBuilderHandler(db).getKanjiDetails([]int64{7, 1, 3, 5, 7})
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("unexpected batch: %+v, %v", rows, err)
+	}
+	for i, want := range []string{"river", "sea", "", "sky"} {
+		got := rows[i].Meanings
+		if got == nil || (want == "" && len(got) != 0) || (want != "" && (len(got) != 1 || got[0] != want)) {
+			t.Fatalf("kanji %s got %v, wanted %q", rows[i].Character, got, want)
+		}
+	}
 }

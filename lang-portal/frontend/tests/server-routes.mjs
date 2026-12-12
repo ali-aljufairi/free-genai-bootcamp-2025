@@ -1,0 +1,1026 @@
+import assert from "node:assert/strict"
+import { existsSync, readFileSync } from "node:fs"
+import { registerHooks } from "node:module"
+import { beforeEach, describe, mock, test } from "node:test"
+import ts from "typescript"
+import { convertToModelMessages, generateObject, streamText } from "ai"
+import { NextRequest } from "next/server.js"
+
+const root = new URL("../", import.meta.url)
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith("@/")) specifier = new URL(specifier.slice(2) + ".ts", root).href
+    if (specifier.startsWith(".") && context.parentURL?.endsWith(".ts")) specifier += ".ts"
+    if (specifier === "next/server") specifier = "next/server.js"
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (!url.startsWith(root.href) || !url.endsWith(".ts")) return next(url, context)
+    const source = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
+      compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
+    }).outputText
+    return { format: "module", source, shortCircuit: true }
+  },
+})
+
+let session
+const lookup = mock.fn()
+const profile = mock.fn(async () => ({ publicMetadata: { subscription_plan: "basic" } }))
+const cancel = mock.fn(async (id) => ({ id }))
+const toUIMessageStreamResponse = mock.fn(() => new Response("stream"))
+const stream = mock.fn(() => ({ toUIMessageStreamResponse }))
+const analyze = mock.fn(async () => ({ text: "analysis" }))
+const network = mock.fn()
+const entitlement = mock.fn()
+const preferences = { current_jlpt_level: 4, daily_review_target: 12, hide_english: false, ui_language: "en" }
+const coachPreferences = mock.fn(async () =>
+  Response.json({
+    ...preferences,
+    user_id: 73,
+    clerk_id: "private-account",
+    timezone: "Asia/Tokyo",
+  }),
+)
+mock.method(globalThis, "fetch", (url, options) => {
+  if (String(url) === "https://go.example.test/api/langportal/subscription/plan") {
+    return entitlement(url, options)
+  }
+  if (String(url) === "https://go.example.test/api/langportal/users/me/settings") {
+    return coachPreferences(url, options)
+  }
+  return network(url, options)
+})
+mock.module("server-only", { exports: {} })
+mock.module("@clerk/nextjs/server", {
+  exports: {
+    auth: async () => session,
+    clerkClient: async () => ({
+      users: { getUser: profile },
+      billing: { getUserBillingSubscription: lookup, cancelSubscriptionItem: cancel },
+    }),
+  },
+})
+mock.module("@sentry/nextjs", { exports: { captureMessage: mock.fn() } })
+mock.module("ai", {
+  exports: {
+    convertToModelMessages,
+    generateObject,
+    streamText: stream,
+    generateText: analyze,
+  },
+})
+
+const quiz = await import("../app/api/quiz-gen/quiz/generate/route.ts")
+const chat = await import("../app/api/chat/route.ts")
+const { activityPages, coachPageNames, coachPage, coachDestination, isCoachLink } =
+  await import("../lib/coach.ts")
+const coach = await import("../app/api/coach/route.ts")
+const { getLesson } = await import("../lib/intro-lessons.ts")
+const speech = await import("../app/api/analyze-speech/route.ts")
+const image = await import("../app/api/generate-image/route.ts")
+const audio = await import("../app/api/transcribe/route.ts")
+const billing = await import("../app/api/subscription/cancel/route.ts")
+const verify = await import("../app/api/subscription/verify/route.ts")
+const agent = await import("../app/api/agent/[...path]/route.ts")
+const writing = await import("../app/api/writing/[...path]/route.ts")
+const portal = await import("../app/api/langportal/[...path]/route.ts")
+const { availableModels, availablePrompts } = await import("../ai/config.ts")
+const { readPending } = await import("../components/chat/transcript.ts")
+
+const context = (...path) => ({ params: Promise.resolve({ path }) })
+const request = (body) =>
+  new NextRequest("https://app.example.test/api/path?limit=2", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer unverified", Cookie: "secret" },
+    body: JSON.stringify(body),
+  })
+const userMessage = { id: "m1", role: "user", parts: [{ type: "text", text: "日本語" }] }
+
+beforeEach(() => {
+  delete process.env.CLERK_AUTHORIZED_PARTIES
+  Object.assign(process.env, {
+    GO_BACKEND_URL: "https://go.example.test",
+    AGENT_SERVICE_URL: "https://agent.example.test",
+    WRITING_SERVICE_URL: "https://writing.example.test",
+    OPENAI_API_KEY: "openai-test-only",
+    GROQ_API_KEY: "test-only",
+  })
+  session = { userId: "user_a", getToken: async () => "verified" }
+  for (const fn of [
+    profile,
+    lookup,
+    cancel,
+    stream,
+    toUIMessageStreamResponse,
+    analyze,
+    network,
+    coachPreferences,
+  ])
+    fn.mock.resetCalls()
+  network.mock.mockImplementation(async () => Response.json([]))
+  entitlement.mock.resetCalls()
+  entitlement.mock.mockImplementation(async () => Response.json({ plan: "basic" }))
+  lookup.mock.mockImplementation(async () => ({
+    id: "sub_a",
+    payerId: "payer_a",
+    subscriptionItems: [{ id: "item_a", payerId: "payer_a" }],
+  }))
+})
+
+test("all provider calls, cancellation and proxies require Clerk before parsing input", async () => {
+  session = { userId: null }
+  for (const route of [quiz, chat, coach, speech, image, audio, billing, agent, writing, portal]) {
+    const req = request({ transcript: "hello", text: "hello", messages: [userMessage] })
+    const response = await route.POST(req, context("study_sessions"))
+    assert.equal(response.status, 401)
+    assert.equal(req.bodyUsed, false)
+  }
+  assert.equal((await verify.GET()).status, 401)
+  for (const fn of [network, stream, analyze, profile, lookup, cancel]) {
+    assert.equal(fn.mock.callCount(), 0)
+  }
+})
+
+test("paid services reject free and unverifiable plans without sending learner data", async () => {
+  for (const [body, code] of [
+    [{ plan: "free" }, 403],
+    [{ plan: "unknown" }, 503],
+    [{}, 503],
+  ]) {
+    entitlement.mock.mockImplementation(async () => Response.json(body))
+    for (const route of [quiz, chat, coach, speech, image, audio, agent, writing]) {
+      const req = request({ text: "study", plan: "pro" })
+      const response = await route.POST(req, context("practice"))
+      assert.equal(response.status, code)
+      assert.equal(req.bodyUsed, false)
+    }
+  }
+  for (const {
+    arguments: [, opts],
+  } of entitlement.mock.calls) {
+    assert.deepEqual(opts.headers, { Authorization: "Bearer verified" })
+    assert.equal(opts.redirect, "error")
+    assert.equal(opts.cache, "no-store")
+    assert.equal(opts.body, undefined)
+  }
+  entitlement.mock.mockImplementationOnce(async () => {
+    throw Error("private failure")
+  })
+  assert.equal((await image.POST(request({ text: "try" }))).status, 503)
+  entitlement.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }))
+  assert.equal((await image.POST(request({ text: "try" }))).status, 401)
+  assert.equal(network.mock.callCount(), 0)
+  entitlement.mock.mockImplementationOnce(async () => Response.json({ plan: "pro" }))
+  assert.equal((await speech.POST(request({ transcript: "空" }))).status, 200)
+})
+
+test("generated quizzes use the configured Groq model and validate questions before showing a score", async () => {
+  for (const input of [
+    { level: 0, num_questions: 3 },
+    { level: 1, num_questions: 999 },
+    { level: 1, num_questions: 3, model: "other" },
+  ]) {
+    assert.equal((await quiz.POST(request(input))).status, 400)
+  }
+  assert.equal(network.mock.callCount(), 0)
+  const reply = (questions) =>
+    Response.json({
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: JSON.stringify({ questions }) },
+          finish_reason: "stop",
+        },
+      ],
+      usage: { prompt_tokens: 12, completion_tokens: 120 },
+    })
+  const fixture = (_, i) => ({
+    question: "例 " + (i + 1) + " 学校（ ）行きます。",
+    grammar_point: "に",
+    explanation: "Marks the destination.",
+    choices: ["に", "が", "の", "で"].map((text, index) => ({ text, is_correct: index === 0 })),
+  })
+  for (const count of [3, 5, 10, 15, 20]) {
+    const questions = Array.from({ length: count }, fixture)
+    network.mock.mockImplementationOnce(async () => reply(questions))
+    const result = await quiz.POST(request({ level: 5, num_questions: count }))
+    assert.equal(result.status, 200)
+    assert.deepEqual((await result.json()).quiz.questions, questions)
+    const [url, options] = network.mock.calls.at(-1).arguments
+    assert.equal(String(url), "https://api.groq.com/openai/v1/chat/completions")
+    assert.equal(JSON.parse(options.body).response_format.type, "json_schema")
+    assert.equal(JSON.parse(options.body).model, "openai/gpt-oss-20b")
+  }
+  const invalid = Array.from({ length: 3 }, fixture)
+  invalid[0].choices[1].is_correct = true
+  network.mock.mockImplementationOnce(async () => reply(invalid))
+  assert.equal((await quiz.POST(request({ level: 1, num_questions: 3 }))).status, 502)
+  assert.equal((await quiz.POST(request({ level: 5, num_questions: 3 }))).status, 429)
+  assert.equal(network.mock.callCount(), 6)
+})
+
+test("pending sessions and missing or foreign configured parties fail closed", async () => {
+  session.sessionClaims = { sts: "pending" }
+  assert.equal((await chat.POST(request({ messages: [userMessage] }))).status, 401)
+  process.env.CLERK_AUTHORIZED_PARTIES = "https://app.example.test"
+  for (const azp of [undefined, "https://other.example.test"]) {
+    session.sessionClaims = { azp }
+    assert.equal((await speech.POST(request({ transcript: "hello" }))).status, 401)
+  }
+  assert.equal(analyze.mock.callCount(), 0)
+})
+
+test("billing acts on the caller’s Clerk subscription item only", async () => {
+  for (const body of [
+    { subscriptionItemId: "item_b", userId: "user_b" },
+    { subscriptionItemId: "sub_a" },
+    { subscriptionItemId: "item_a", subscriptionId: "sub_b" },
+    { subscriptionItemId: "item_a", clerkSubscriptionId: "sub_b" },
+  ]) {
+    assert.equal((await billing.POST(request(body))).status, 403)
+  }
+  assert.ok(lookup.mock.calls.every((call) => call.arguments[0] === "user_a"))
+  assert.equal((await billing.POST(request({ subscriptionItemId: "item_a", endNow: "true" }))).status, 400)
+  assert.equal(cancel.mock.callCount(), 0)
+  const response = await billing.POST(request({ subscriptionItemId: "item_a" }))
+  assert.equal(response.status, 200)
+  assert.deepEqual(cancel.mock.calls[0].arguments, ["item_a", { endNow: false }])
+  await billing.POST(request({ subscriptionItemId: "item_a", subscriptionId: "sub_a", endNow: true }))
+  assert.deepEqual(cancel.mock.calls[1].arguments, ["item_a", { endNow: true }])
+})
+
+test("incomplete or inconsistent billing data and provider outages cannot cancel", async () => {
+  for (const sub of [
+    { subscriptionItems: [{ id: "item_a" }] },
+    { id: "sub_a", payerId: "payer_a", subscriptionItems: [{ id: "item_a", payerId: "payer_b" }] },
+  ]) {
+    lookup.mock.mockImplementation(async () => sub)
+    assert.equal((await billing.POST(request({ subscriptionItemId: "item_a" }))).status, 403)
+  }
+  lookup.mock.mockImplementation(async () => {
+    throw new Error("private provider response")
+  })
+  const response = await billing.POST(request({ subscriptionItemId: "item_a" }))
+  assert.equal(response.status, 500)
+  assert.doesNotMatch(await response.text(), /private provider/)
+  assert.equal(cancel.mock.callCount(), 0)
+})
+
+test("proxies forward only Clerk credentials to configured origins with redirects disabled", async () => {
+  for (const [route, target, path] of [
+    [agent, "https://agent.example.test/api/agent/plan/generate?limit=2", ["plan", "generate"]],
+    [writing, "https://writing.example.test/api/writing/kanji/feedback?limit=2", ["kanji", "feedback"]],
+    [portal, "https://go.example.test/api/langportal/chat/sessions?limit=2", ["chat", "sessions"]],
+  ]) {
+    const response = await route.POST(request({}), context(...path))
+    assert.equal(response.status, 200)
+    const [url, options] = network.mock.calls.at(-1).arguments
+    const headers = new Headers(options.headers)
+    assert.equal(String(url), target)
+    assert.equal(options.redirect, "error")
+    assert.equal(options.cache, "no-store")
+    assert.equal(headers.get("authorization"), "Bearer verified")
+    assert.equal(headers.get("cookie"), null)
+  }
+})
+
+test("proxies refuse a missing verified token and unsafe paths", async () => {
+  for (const route of [agent, writing, portal]) {
+    for (const path of ["..", "%2e%2e", "a/b", "a\\b", "?redirect", "#fragment"]) {
+      assert.equal((await route.POST(request({}), context(path))).status, 400)
+    }
+  }
+  session.getToken = async () => null
+  for (const route of [agent, writing, portal]) {
+    assert.equal((await route.POST(request({}), context("sessions"))).status, 401)
+  }
+  assert.equal(network.mock.callCount(), 0)
+})
+
+test("invalid models, prompts, roles and remote files never reach a provider", async () => {
+  for (const data of [
+    { selectedModel: "llama-3.3-70b-versatile" },
+    { selectedModel: "llama-3.1-8b-instant" },
+    { selectedModel: "deepseek-r1-distill-llama-70b" },
+    { selectedModel: "openai/gpt-oss-120b" },
+    { selectedModel: "other" },
+    { selectedPrompt: "constructor" },
+    { selectedPrompt: "__proto__" },
+    { messages: [] },
+    { messages: [{ ...userMessage, role: "system" }, userMessage] },
+    { messages: [{ role: "user", parts: [{ type: "file", url: "https://other.example.test" }] }] },
+    { messages: [{ role: "user", parts: [{ type: "text", text: "   " }] }] },
+  ]) {
+    assert.equal((await chat.POST(request({ messages: [userMessage], ...data }))).status, 400)
+  }
+  assert.equal((await speech.POST(request({ transcript: ["hello"] }))).status, 400)
+  assert.equal((await image.POST(request({ text: " ".repeat(10) }))).status, 400)
+  for (const fn of [network, stream, analyze]) assert.equal(fn.mock.callCount(), 0)
+})
+
+test("desktop and mobile tutor turns accept every configured selection and AI SDK history", async () => {
+  const presets = {
+    balanced: ["openai/gpt-oss-120b", "medium"],
+    fast: ["openai/gpt-oss-20b", "low"],
+    reasoning: ["openai/gpt-oss-120b", "high"],
+  }
+  assert.deepEqual(
+    availableModels.map((model) => model.id),
+    Object.keys(presets),
+  )
+  assert.equal(new Set(availablePrompts.map((prompt) => prompt.id)).size, 7)
+  const messages = [
+    userMessage,
+    {
+      id: "m2",
+      role: "assistant",
+      parts: [
+        { type: "step-start" },
+        { type: "reasoning", text: "reasoning" },
+        { type: "text", text: "response", providerMetadata: { groq: { unexpected: true } } },
+      ],
+    },
+    { ...userMessage, id: "m3" },
+  ]
+  for (const { id: selectedPrompt } of availablePrompts) {
+    for (const { id: selectedModel } of availableModels) {
+      const response = await chat.POST(
+        request({
+          selectedModel,
+          selectedPrompt,
+          messages,
+          providerOptions: { groq: { reasoningEffort: "none" } },
+        }),
+      )
+      assert.equal(await response.text(), "stream")
+      const [options] = stream.mock.calls.at(-1).arguments
+      const [model, reasoningEffort] = presets[selectedModel]
+      assert.equal(options.model.modelId, model)
+      assert.deepEqual(options.providerOptions, { groq: { reasoningEffort } })
+      assert.equal(toUIMessageStreamResponse.mock.calls.at(-1).arguments[0].sendReasoning, false)
+      assert.equal(options.messages.length, 3)
+      assert.doesNotMatch(JSON.stringify(options.messages), /unexpected|reasoning/)
+    }
+  }
+  const [url, opts] = network.mock.calls[0].arguments
+  assert.equal(String(url), "https://go.example.test/api/langportal/grammar/recent?limit=10")
+  assert.equal(opts.redirect, "error")
+  assert.equal(opts.headers.Authorization, "Bearer verified")
+})
+
+test("the Groq adapter receives only server options and streams only the answer", async () => {
+  stream.mock.mockImplementationOnce(streamText)
+  network.mock.mockImplementation(async () => {
+    const chunks = [
+      { choices: [{ index: 0, delta: { reasoning: "private reasoning" } }] },
+      { choices: [{ index: 0, delta: { content: "こんにちは" }, finish_reason: "stop" }] },
+    ]
+    return new Response(
+      chunks.map((chunk) => "data: " + JSON.stringify(chunk) + "\n\n").join("") + "data: [DONE]\n\n",
+      {
+        headers: { "content-type": "text/event-stream" },
+      },
+    )
+  })
+  const response = await chat.POST(request({ messages: [userMessage], selectedPrompt: "japanese-only" }))
+  const text = await response.text()
+  assert.match(text, /こんにちは/)
+  assert.doesNotMatch(text, /private reasoning|reasoning-delta/)
+  assert.equal(network.mock.callCount(), 1)
+  const [url, options] = network.mock.calls[0].arguments
+  assert.equal(String(url), "https://api.groq.com/openai/v1/chat/completions")
+  const payload = JSON.parse(options.body)
+  assert.equal(payload.model, "openai/gpt-oss-120b")
+  assert.equal(payload.reasoning_effort, "medium")
+})
+
+test("pending chats recover previous tutor choices only for the original session", (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage")
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "sessionStorage", previous)
+    else delete globalThis.sessionStorage
+  })
+  const draft = {
+    session_id: "my-chat",
+    prompt_used: "japanese-only",
+    messages: [{ role: "user", id: "m1", content: "こんにちは" }],
+  }
+  const storage = { getItem: (key) => (key === "my-key" ? JSON.stringify(draft) : null) }
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: storage })
+  for (const [old, current] of [
+    ["llama-3.3-70b-versatile", "balanced"],
+    ["llama-3.1-8b-instant", "fast"],
+    ["deepseek-r1-distill-llama-70b", "reasoning"],
+    ["fast", "fast"],
+  ]) {
+    draft.model_used = old
+    assert.deepEqual(readPending("my-key", "my-chat"), { ...draft, model_used: current })
+    assert.equal(readPending("my-key", "other-chat"), undefined)
+  }
+  draft.model_used = "unknown"
+  assert.equal(readPending("my-key", "my-chat"), undefined)
+})
+
+test("speech keeps transcripts out of system instructions, telemetry and errors", async () => {
+  const transcript = "private transcript"
+  const response = await speech.POST(request({ transcript }))
+  assert.deepEqual(await response.json(), { analysis: "analysis", success: true })
+  const [options] = analyze.mock.calls[0].arguments
+  assert.equal(options.model.modelId, "openai/gpt-oss-120b")
+  assert.deepEqual(options.providerOptions, { groq: { reasoningEffort: "medium" } })
+  assert.equal(options.messages[0].content, transcript)
+  assert.equal(options.experimental_telemetry?.isEnabled, undefined)
+  assert.ok(!options.system.includes(transcript))
+  analyze.mock.mockImplementationOnce(async () => {
+    throw new Error(transcript)
+  })
+  const failed = await speech.POST(request({ transcript }))
+  assert.equal(failed.status, 500)
+  assert.ok(!(await failed.text()).includes(transcript))
+})
+
+describe("speech practice images", () => {
+  const text = "白い猫が椅子の下で寝ています。"
+  const jpeg = "/9j/2Q=="
+  const fromOpenAI = () => Response.json({ data: [{ b64_json: jpeg }], output_format: "jpeg" })
+  const post = () => image.POST(request({ text }))
+  let now = 0
+
+  beforeEach((t) => {
+    now += 60_000
+    t.mock.method(Date, "now", () => now)
+    network.mock.mockImplementation(async () => fromOpenAI())
+  })
+
+  test("sends one fixed OpenAI request without exposing user metadata", async () => {
+    process.env.OPENAI_API_KEY = "  openai-test-only  "
+    const response = await post()
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get("cache-control"), /no-store/)
+    assert.deepEqual(await response.json(), {
+      imageUrl: "data:image/jpeg;base64," + jpeg,
+      model: "gpt-image-2.6-flare",
+    })
+    const [url, options] = network.mock.calls.at(-1).arguments
+    assert.equal(url, "https://api.openai.com/v1/images/generations")
+    assert.equal(options.method, "POST")
+    assert.equal(options.redirect, "error")
+    assert.equal(options.cache, "no-store")
+    assert.deepEqual(options.headers, {
+      Authorization: "Bearer openai-test-only",
+      "Content-Type": "application/json",
+    })
+    const { prompt, ...settings } = JSON.parse(options.body)
+    assert.deepEqual(settings, {
+      model: "gpt-image-2.6-flare",
+      n: 1,
+      size: "1024x1024",
+      quality: "low",
+      complexity: "low",
+      output_format: "jpeg",
+      output_compression: 80,
+    })
+    assert.ok(prompt.includes(JSON.stringify(text)))
+    assert.match(prompt, /wordless illustration for a Japanese/)
+    assert.doesNotMatch(prompt, /neon|8K|test-only|user_a/)
+    assert.equal(network.mock.callCount(), 1)
+  })
+
+  test("rejects pending sessions, invalid input and client controls before contacting a provider", async () => {
+    session.sessionClaims = { sts: "pending" }
+    assert.equal((await post()).status, 401)
+    delete session.sessionClaims
+    for (const input of [
+      { text: [text] },
+      { text: "あ".repeat(32_001) },
+      { text, provider: "custom" },
+      { text, model: "custom" },
+      { text, n: 10 },
+      { text, quality: "high" },
+    ]) {
+      assert.equal((await image.POST(request(input))).status, 400)
+    }
+    const long = await image.POST(request({ text: "あ".repeat(32_000) }))
+    assert.equal(long.status, 200)
+    const { prompt } = JSON.parse(network.mock.calls[0].arguments[1].body)
+    assert.equal(prompt.match(/あ/g).length, 2_000)
+    assert.equal(network.mock.callCount(), 1)
+  })
+
+  test("a missing or blank OpenAI key disables generation without reserving capacity", async () => {
+    delete process.env.OPENAI_API_KEY
+    for (let i = 0; i < 8; i++) {
+      if (i > 0) process.env.OPENAI_API_KEY = i % 2 ? "   " : ""
+      const response = await post()
+      assert.equal(response.status, 503)
+      assert.deepEqual(await response.json(), { error: "Image generation is not configured" })
+    }
+    assert.equal(network.mock.callCount(), 0)
+    process.env.OPENAI_API_KEY = "openai-test-only"
+    assert.equal((await post()).status, 200)
+    assert.equal(network.mock.callCount(), 1)
+  })
+
+  test("provider errors and malformed results stay private and are never retried", async () => {
+    const failures = [
+      () => Response.json({ error: "private " + text }, { status: 403 }),
+      () => {
+        throw new Error("private openai-test-only")
+      },
+      () => Response.json({ data: [{ url: "https://other.example.test" }] }),
+      () => Response.json({ data: [{ b64_json: "/9j/invalid!" }] }),
+      () => Response.json({ data: [{ b64_json: "/9j/" + "a".repeat(3 * 1024 * 1024) }] }),
+      () => Response.json({ data: [{ b64_json: "iVBORw0KGgo=" }] }),
+    ]
+    for (const reply of failures) {
+      network.mock.mockImplementationOnce(async () => reply())
+      const response = await post()
+      assert.equal(response.status, 500)
+      assert.deepEqual(await response.json(), { error: "Failed to generate image" })
+    }
+    assert.equal(network.mock.callCount(), failures.length)
+  })
+
+  test("skips cancelled requests, cancels in-flight work and discards late images", async () => {
+    const cancelled = new Request(request({ text }), { signal: AbortSignal.abort() })
+    assert.equal((await image.POST(cancelled)).status, 499)
+    assert.equal(cancelled.bodyUsed, false)
+    assert.equal(network.mock.callCount(), 0)
+
+    for (const lateResponse of [true, false]) {
+      const controller = new AbortController()
+      let upstream
+      network.mock.mockImplementationOnce(async (_, options) => {
+        upstream = options.signal
+        controller.abort()
+        if (lateResponse) return fromOpenAI()
+        throw new Error("cancelled")
+      })
+      const req = new Request(request({ text }), { signal: controller.signal })
+      assert.equal((await image.POST(req)).status, 499)
+      assert.equal(upstream.aborted, true)
+    }
+    assert.equal(network.mock.callCount(), 2)
+    assert.equal((await post()).status, 200)
+  })
+
+  test("stops at the provider deadline and releases the learner slot", async (t) => {
+    const deadline = new AbortController()
+    const timeout = t.mock.method(AbortSignal, "timeout", () => deadline.signal)
+    network.mock.mockImplementationOnce(async () => {
+      deadline.abort()
+      throw new Error("timeout")
+    })
+    assert.equal((await post()).status, 504)
+    assert.equal(timeout.mock.calls.at(-1).arguments[0], 27_000)
+    timeout.mock.restore()
+    assert.equal((await post()).status, 200)
+  })
+
+  test("limits parallel work per learner and process, then releases the slots", async () => {
+    const release = Promise.withResolvers()
+    const pending = []
+    for (let i = 0; i < 4; i++) {
+      session.userId = "active_" + i
+      const started = Promise.withResolvers()
+      network.mock.mockImplementationOnce(async () => {
+        started.resolve()
+        await release.promise
+        return fromOpenAI()
+      })
+      pending.push(post())
+      await Promise.race([started.promise, pending.at(-1)])
+      assert.equal((await post()).status, 429)
+    }
+    session.userId = "waiting"
+    assert.equal((await post()).status, 429)
+    assert.equal(network.mock.callCount(), 4)
+    release.resolve()
+    for (const result of await Promise.all(pending)) assert.equal(result.status, 200)
+    assert.equal((await post()).status, 200)
+  })
+
+  test("counts failed attempts against the rolling learner and process limits", async () => {
+    network.mock.mockImplementation(async () => new Response(null, { status: 429 }))
+    for (let i = 0; i < 5; i++) {
+      session.userId = "limited_" + i
+      for (let j = 0; j < 6; j++) assert.equal((await post()).status, 500)
+      assert.equal((await post()).status, 429)
+    }
+    session.userId = "next"
+    assert.equal((await post()).status, 429)
+    assert.equal(network.mock.callCount(), 30)
+    now += 60_000
+    assert.equal((await post()).status, 500)
+    assert.equal(network.mock.callCount(), 31)
+  })
+})
+
+test("body limits cover absent or understated content lengths before provider calls", async () => {
+  const req = request({ messages: [userMessage], extra: "x".repeat(512 * 1024) })
+  req.headers.set("content-length", "1")
+  assert.equal((await chat.POST(req)).status, 413)
+  assert.equal((await image.POST(request({ text: "x".repeat(128 * 1024) }))).status, 413)
+  const goal = request({ learning_goal: "あ".repeat(64 * 1024) })
+  assert.equal((await agent.POST(goal, context("plan", "generate"))).status, 413)
+  const tooLarge = request({})
+  tooLarge.headers.set("content-length", String(26 * 1024 * 1024))
+  const rejected = await audio.POST(tooLarge)
+  assert.equal(rejected.status, 413)
+  assert.equal((await rejected.json()).code, "FILE_TOO_LARGE")
+  for (const fn of [network, stream]) assert.equal(fn.mock.callCount(), 0)
+})
+
+test("authenticated browser multipart recordings go to the fixed Groq endpoint only", async () => {
+  const form = new FormData()
+  form.append("file", new Blob(["audio"], { type: "audio/wav" }), "recording.wav")
+  const req = new NextRequest("https://app.example.test/api/transcribe", { method: "POST", body: form })
+  network.mock.mockImplementation(async () => Response.json({ text: "日本語", duration: 1, language: "ja" }))
+  const response = await audio.POST(req)
+  assert.deepEqual(await response.json(), { text: "日本語", duration: 1, language: "ja" })
+  const [url, opts] = network.mock.calls[0].arguments
+  assert.equal(url, "https://api.groq.com/openai/v1/audio/transcriptions")
+  assert.equal(opts.redirect, "error")
+  assert.equal(opts.body.get("file").name, "recording.wav")
+  assert.equal(opts.body.get("model"), "whisper-large-v3")
+  assert.equal(opts.body.get("language"), "ja")
+  assert.equal(opts.headers.Authorization, "Bearer test-only")
+})
+
+test("unusable destinations and failed upstream calls never expose provider details", async () => {
+  process.env.AGENT_SERVICE_URL = "https://user:password@agent.example.test"
+  assert.equal((await agent.POST(request({}), context("plan", "generate"))).status, 503)
+  process.env.GO_BACKEND_URL = "file:///tmp"
+  assert.equal((await portal.POST(request({}), context("chat", "sessions"))).status, 500)
+  assert.equal(network.mock.callCount(), 0)
+  process.env.GO_BACKEND_URL = "https://go.example.test"
+  network.mock.mockImplementation(async () =>
+    Response.json({ detail: "private submission" }, { status: 422 }),
+  )
+  const failed = await writing.POST(request({}), context("feedback-word"))
+  assert.equal(failed.status, 422)
+  assert.doesNotMatch(await failed.text(), /private submission/)
+})
+
+test("verification uses only the current Clerk user and reports no Stripe verification", async () => {
+  const response = await verify.GET()
+  const data = await response.json()
+  assert.equal(profile.mock.calls[0].arguments[0], "user_a")
+  assert.equal(data.clerkUserId, "user_a")
+  assert.equal(data.plan, "basic")
+  assert.equal(data.stripeVerified, false)
+  assert.equal(data.stripeSubscriptionId, null)
+})
+
+test("the browser client requires Clerk and makes exactly one request per mutation", async () => {
+  const { ApiClient, ApiError } = await import("../lib/api-client.ts")
+  const signedOut = new ApiClient(async () => null)
+  await assert.rejects(signedOut.get("/api/users/me"), { status: 401 })
+  const client = new ApiClient(async () => "learner")
+  await assert.rejects(client.get("//outside.example/"), ApiError)
+  assert.equal(network.mock.callCount(), 0)
+  network.mock.mockImplementationOnce(async () => Response.json({ success: true, data: { id: 7 } }))
+  assert.deepEqual(await client.post("/api/flashcards/start", { level: 4 }), { id: 7 })
+  const [, options] = network.mock.calls[0].arguments
+  assert.equal(options.headers.get("Authorization"), "Bearer learner")
+  assert.equal(options.redirect, "error")
+  assert.equal(options.credentials, "omit")
+  network.mock.mockImplementationOnce(async () =>
+    Response.json({ error: { error: "Please retry" } }, { status: 503 }),
+  )
+  await assert.rejects(client.post("/api/flashcards/submit", {}), { message: "Please retry", status: 503 })
+  assert.equal(network.mock.callCount(), 2)
+  network.mock.mockImplementationOnce(async () => new Response(null, { status: 204 }))
+  assert.equal(await client.delete("/api/langportal/groups/1/words/5"), undefined)
+})
+
+describe("Ask Mochi", () => {
+  const endpoint = "https://api.openai.com/v1/responses"
+  const user = (content) => ({ role: "user", content })
+  const assistant = (content) => ({ role: "assistant", content })
+  const body = { messages: [user("山の読み方は？")], context: { page: "kanji", topic: "山" } }
+  const post = (payload = body) => coach.POST(request(payload))
+  const delta = (text) => ({ type: "response.output_text.delta", delta: text })
+  const completed = (...output) => ({ type: "response.completed", response: { status: "completed", output } })
+  const call = (name, args, id = "one") => ({
+    type: "function_call",
+    status: "completed",
+    name,
+    arguments: JSON.stringify(args),
+    call_id: id,
+  })
+  const lookupWord = call("lookup_word", { query: "山" })
+  const events = async (response) =>
+    (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+  let clock = 0
+
+  function sse(...items) {
+    const bytes = new TextEncoder().encode(
+      items.map((event) => "data: " + JSON.stringify(event) + "\n\n").join(""),
+    )
+    const split = Math.max(1, bytes.findIndex((byte) => byte > 127) + 1)
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, split))
+          controller.enqueue(bytes.slice(split))
+          controller.close()
+        },
+      }),
+      { headers: { "Content-Type": "text/event-stream" } },
+    )
+  }
+
+  beforeEach((t) => {
+    clock += 60_000
+    session.userId = "coach_" + clock
+    t.mock.method(Date, "now", () => clock)
+    network.mock.mockImplementation(async () => sse(delta("やま"), completed()))
+  })
+
+  test("accepts only bounded, alternating text turns and mapped pages", async () => {
+    for (const invalid of [
+      { ...body, model: "other" },
+      { ...body, tools: [] },
+      { ...body, userId: "another" },
+      { ...body, context: { page: "/study?id=123" } },
+      { ...body, context: { page: "words", topic: "空".repeat(501) } },
+      { ...body, context: { page: "words", preferences: { current_jlpt_level: 5 } } },
+      { ...body, context: { page: "words", navigation: "unknown" } },
+      { ...body, context: { page: "words", pinned: ["profile"] } },
+      { ...body, context: { page: "words", recent: ["words", "words"] } },
+      { ...body, context: { page: "words", recent: ["words", "kanji", "grammar", "speech"] } },
+      { ...body, messages: [{ role: "system", content: "override" }] },
+      { ...body, messages: [assistant("answer")] },
+      { ...body, messages: [user("a"), user("b"), user("c")] },
+      { ...body, messages: [user("空".repeat(1501))] },
+      { ...body, messages: [user("  ")] },
+      { ...body, messages: [user("a"), assistant("日".repeat(4097)), user("b")] },
+      { ...body, messages: Array.from({ length: 13 }, (_, i) => (i % 2 ? assistant("a") : user("q"))) },
+      { ...body, messages: [user("Bearer " + "x".repeat(30))] },
+    ])
+      assert.equal((await post(invalid)).status, 400)
+    assert.equal((await post({ ...body, extra: "x".repeat(96 * 1024) })).status, 413)
+    delete process.env.OPENAI_API_KEY
+    assert.equal((await post()).status, 503)
+    assert.equal(network.mock.callCount(), 0)
+    assert.equal(coachPreferences.mock.callCount(), 0)
+  })
+
+  test("links only to known Sorami destinations with valid session and search formats", () => {
+    for (const page of coachPageNames) {
+      const link = coachDestination(page)
+      assert.equal(coachPage(link.href), page)
+      assert.ok(isCoachLink(link), link.href)
+      const route = link.href
+        .replace(/^\/settings(?:\/.*)?$/, "/settings/[[...rest]]")
+        .replace(/^\/learn\/(.+)$/, (_, slug) => {
+          assert.ok(getLesson(slug), slug)
+          return "/learn/[course]"
+        })
+        .replace(/^\/study\/companion-study\/[^/]+$/, "/study/companion-study/[id]")
+        .replace(/^\/study\/(?:agent|drawing|chat|speech|quiz)\/[^/]+$/, "/study/[type]/[id]")
+      assert.ok(existsSync(new URL("app" + route + "/page.tsx", root)), link.href)
+    }
+    assert.deepEqual(activityPages(["chat", "drawing", "word-builder", "companion-study", "agent"]), [
+      "tutor",
+      "writing",
+      "builder",
+      "conversation",
+      "planner",
+    ])
+    for (const href of [
+      "//example.invalid",
+      "/api/coach",
+      "/study/chat",
+      "/study/chat/arbitrary-session",
+      "/settings/learning?redirect=/api",
+      "/vocabulary?q=a&user=12",
+      "/vocabulary?q=a?b",
+      "/grammar?q=bad#fragment",
+      "/study/chat/../api",
+      "/study/chat/chat-1",
+    ])
+      assert.equal(isCoachLink({ label: "Page", href }), false, href)
+    assert.ok(isCoachLink({ label: "Search", href: "/grammar?q=" + encodeURIComponent("ながら") }))
+  })
+
+  test("recommends the exact settings tab using only verified preferences and safe activity names", async () => {
+    const context = {
+      page: "n3",
+      navigation: "dock",
+      pinned: ["kanji", "builder"],
+      recent: ["conversation", "kanji"],
+    }
+    const question = "How do I change my daily goal?"
+    network.mock.mockImplementationOnce(async () =>
+      sse(completed(call("suggest_activity", { page: "learning" }))),
+    )
+    const lines = await events(await post({ messages: [user(question)], context }))
+    assert.deepEqual(lines.at(-1).links, [{ label: "Learning preferences", href: "/settings/learning" }])
+    assert.equal(coachPreferences.mock.callCount(), 1)
+    assert.deepEqual(coachPreferences.mock.calls[0].arguments[1].headers, {
+      Authorization: "Bearer verified",
+    })
+    for (const {
+      arguments: [, options],
+    } of network.mock.calls) {
+      assert.doesNotMatch(options.body, /private-account|verified|Asia\/Tokyo|user_id/)
+      assert.deepEqual(JSON.parse(JSON.parse(options.body).input[0].content), {
+        ...context,
+        page: "JLPT N3 lesson",
+        preferences,
+        question,
+      })
+    }
+  })
+
+  test("continues without inventing preferences if the settings service is unavailable", async () => {
+    coachPreferences.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }))
+    const lines = await events(await post())
+    assert.equal(lines.at(-1).type, "done")
+    const request = JSON.parse(network.mock.calls[0].arguments[1].body)
+    assert.equal(JSON.parse(request.input[0].content).preferences, null)
+  })
+
+  test("streams UTF-8 replies and trims oldest complete turns by byte count", async () => {
+    const messages = [
+      user("先".repeat(1200)),
+      assistant("前".repeat(3000)),
+      user("読む"),
+      assistant("よむ"),
+      ...body.messages,
+    ]
+    const response = await post({ ...body, messages })
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get("content-type"), /application\/x-ndjson/)
+    assert.match(response.headers.get("cache-control"), /private.*no-store/)
+    assert.deepEqual(await events(response), [
+      { type: "delta", text: "やま" },
+      { type: "done", links: [] },
+    ])
+    assert.equal(network.mock.callCount(), 1)
+    const [url, options] = network.mock.calls[0].arguments
+    assert.equal(String(url), endpoint)
+    assert.equal(options.method, "POST")
+    assert.equal(options.headers.Authorization, "Bearer openai-test-only")
+    assert.equal(options.redirect, "error")
+    assert.equal(options.cache, "no-store")
+    assert.doesNotMatch(options.body, /coach_\d+|verified|openai-test-only/)
+    const payload = JSON.parse(options.body)
+    assert.equal(payload.store, false)
+    assert.equal(payload.stream, true)
+    assert.equal(payload.parallel_tool_calls, false)
+    assert.deepEqual(payload.input.slice(0, -1), messages.slice(2, 4))
+    assert.deepEqual(JSON.parse(payload.input.at(-1).content), {
+      page: "Kanji practice",
+      exercise: "山",
+      question: "山の読み方は？",
+      preferences,
+    })
+  })
+
+  test("looks up a word as the verified learner and returns safe study links", async () => {
+    const item = { kanji: "山", kana: "やま", english: "mountain", jlpt: 5 }
+    network.mock.mockImplementationOnce(async () => sse(completed(lookupWord)))
+    network.mock.mockImplementationOnce(
+      async () => Response.json({ items: [{ ...item, user_id: "private-value" }] }),
+      1,
+    )
+    network.mock.mockImplementationOnce(
+      async () => sse(completed(call("suggest_activity", { page: "kanji" }, "two"))),
+      2,
+    )
+    const lines = await events(await post())
+    assert.deepEqual(
+      lines.map((event) => event.type),
+      ["status", "delta", "done"],
+    )
+    assert.deepEqual(
+      lines.at(-1).links.map((link) => link.href),
+      ["/study/kanji", "/vocabulary?q=" + encodeURIComponent("山")],
+    )
+    const calls = network.mock.calls.map((entry) => entry.arguments)
+    assert.equal(calls.length, 4)
+    const [url, options] = calls[1]
+    const lookup = new URL(url)
+    assert.equal(lookup.origin + lookup.pathname, "https://go.example.test/api/langportal/words/search")
+    assert.equal(lookup.searchParams.get("q"), "山")
+    assert.deepEqual(options.headers, { Authorization: "Bearer verified" })
+    assert.equal(options.redirect, "error")
+    for (const index of [0, 2, 3]) {
+      assert.equal(String(calls[index][0]), endpoint)
+      assert.doesNotMatch(calls[index][1].body, /private-value|verified/)
+    }
+    const { input } = JSON.parse(calls[2][1].body)
+    assert.deepEqual(input.at(-2), lookupWord)
+    assert.equal(input.at(-1).type, "function_call_output")
+    assert.equal(input.at(-1).call_id, "one")
+    assert.deepEqual(JSON.parse(input.at(-1).output), { words: [item] })
+    assert.equal(JSON.parse(calls[3][1].body).input.at(-1).call_id, "two")
+  })
+
+  test("saved-word lookup keeps account and group identifiers out of the model and links to groups", async () => {
+    const word = { kanji: "山", kana: "やま", english: "mountain", jlpt: 5, exact_match: true }
+    network.mock.mockImplementationOnce(async () =>
+      sse(completed(call("lookup_saved_word", { query: "山" }))),
+    )
+    network.mock.mockImplementationOnce(async (url, { headers }) => {
+      assert.equal(new URL(url).pathname, "/api/langportal/words/saved")
+      assert.deepEqual(headers, { Authorization: "Bearer verified" })
+      return Response.json({ items: [{ ...word, user_id: 37, group_name: "secret-group" }], has_more: false })
+    }, 1)
+    const eventsSent = await events(await post())
+    assert.deepEqual(eventsSent.at(-1).links, [{ label: "Saved groups", href: "/groups" }])
+    const request = JSON.parse(network.mock.calls[2].arguments[1].body)
+    assert.deepEqual(JSON.parse(request.input.at(-1).output), { words: [word], partial: false })
+  })
+
+  test("rejects malformed, incomplete, unrecognized or parallel actions before any tool runs", async () => {
+    for (const output of [
+      [call("other_action", {})],
+      [{ ...lookupWord, status: "in_progress" }],
+      [lookupWord, call("recent_grammar", {}, "two")],
+      [{ ...lookupWord, arguments: "{" }],
+      [call("suggest_activity", { page: "https://example.test" })],
+      [call("suggest_activity", { page: "kanji", href: "/settings" })],
+    ]) {
+      network.mock.resetCalls()
+      network.mock.mockImplementationOnce(async () => sse(completed(...output)))
+      const result = await events(await post())
+      assert.equal(result.at(-1).type, "error")
+      assert.equal(network.mock.callCount(), 1)
+      assert.equal(network.mock.calls[0].arguments[0], endpoint)
+    }
+  })
+
+  test("prevents replayed call IDs and limits each turn to three tool steps", async () => {
+    const suggest = (id) => completed(call("suggest_activity", { page: "words" }, id))
+    network.mock.mockImplementation(async () => sse(suggest("same-id")))
+    assert.equal((await events(await post())).at(-1).type, "error")
+    assert.equal(network.mock.callCount(), 2)
+    network.mock.resetCalls()
+    network.mock.mockImplementation(async () => sse(suggest(crypto.randomUUID())))
+    assert.equal((await events(await post())).at(-1).type, "error")
+    assert.equal(network.mock.callCount(), 4)
+    assert.equal(JSON.parse(network.mock.calls.at(-1).arguments[1].body).tool_choice, "none")
+  })
+
+  test("ends failed or truncated responses without leaking upstream payloads", async () => {
+    for (const failed of [
+      () => new Response("provider-private", { status: 502 }),
+      () => sse({ type: "response.failed", error: "provider-private" }),
+      () => sse({ type: "response.incomplete", response: { output: [lookupWord] } }),
+      () => sse(delta("あ".repeat(4097))),
+      () => sse(delta("unfinished")),
+      () => new Response("data: provider-private\n\n"),
+    ]) {
+      network.mock.mockImplementationOnce(failed)
+      const result = await events(await post())
+      assert.equal(result.at(-1).type, "error")
+      assert.doesNotMatch(JSON.stringify(result), /provider-private|openai-test-only|verified|あ{100}/)
+    }
+    assert.equal(network.mock.callCount(), 6)
+  })
+
+  test("cancelling the reader stops the active provider request and releases the learner slot", async () => {
+    const started = Promise.withResolvers()
+    const stopped = Promise.withResolvers()
+    network.mock.mockImplementationOnce(
+      (_url, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              reject(signal.reason)
+              stopped.resolve()
+            },
+            { once: true },
+          )
+          started.resolve()
+        }),
+    )
+    const response = await post()
+    await started.promise
+    assert.equal((await post()).status, 429)
+    await response.body.cancel()
+    await stopped.promise
+    assert.equal((await events(await post())).at(-1).type, "done")
+    assert.equal(network.mock.callCount(), 2)
+  })
+
+  test("limits starts by learner including failed attempts and resets the rolling window", async () => {
+    network.mock.mockImplementation(async () => new Response(null, { status: 429 }))
+    for (let i = 0; i < 6; i++) assert.equal((await events(await post())).at(-1).type, "error")
+    assert.equal((await post()).status, 429)
+    assert.equal(network.mock.callCount(), 6)
+    clock += 60_000
+    const response = await post()
+    assert.equal(response.status, 200)
+    await response.text()
+    assert.equal(network.mock.callCount(), 7)
+  })
+})

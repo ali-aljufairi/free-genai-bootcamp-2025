@@ -1,0 +1,179 @@
+.hero {
+  background-color: var(--blue);
+  color: var(--paper);
+  overflow: hidden;
+}
+
+.intro {
+  display: grid;
+  grid-template-columns: 1fr 40%;
+  align-items: center;
+  padding-block: clamp(1rem, 1.8vw, 2rem);
+}
+
+.intro h1 {
+  margin-left: -0.035em;
+  font-size: clamp(3rem, 6vw, 5.6rem);
+  font-weight: 720;
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.intro h1 span {
+  color: var(--sun);
+}
+
+.intro p {
+  margin-top: 1.15rem;
+  font-size: clamp(1.125rem, 1.7vw, 1.4rem);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 480 / 280;
+}
+
+.art img {
+  position: absolute;
+  inset: 0;
+  width: 64%;
+  height: auto;
+  margin: auto;
+}
+
+.art svg {
+  width: 100%;
+}
+
+.body {
+  padding-block: clamp(2.5rem, 4.5vw, 4.75rem) clamp(4rem, 7vw, 7rem);
+}
+
+.consent a,
+.billing a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.consent a:hover,
+.billing a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.consent {
+  margin-top: 1.5rem;
+  font-size: 0.975rem;
+  text-align: center;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.billing {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 2rem;
+  margin-top: clamp(3.75rem, 6vw, 7rem);
+  padding-top: clamp(1.8rem, 3.5vw, 3.75rem);
+  border-top: 1px solid var(--border);
+}
+
+.billing h2 {
+  font-size: clamp(1.8rem, 2.8vw, 2.7rem);
+  font-weight: 660;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.billing a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 44px;
+  margin-top: 0.6rem;
+  font-weight: 560;
+}
+
+.billing details {
+  border-bottom: 1px solid var(--border);
+}
+
+.billing summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding-block: 1.35rem;
+  font-size: clamp(1.125rem, 1.5vw, 1.35rem);
+  font-weight: 560;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  list-style: none;
+  cursor: pointer;
+}
+
+.billing details:first-child summary {
+  padding-top: 0.5rem;
+}
+
+.billing summary::-webkit-details-marker {
+  display: none;
+}
+
+.billing summary:hover,
+.billing summary svg {
+  color: var(--primary);
+}
+
+.billing summary svg {
+  flex-shrink: 0;
+}
+
+.billing details[open] svg {
+  transform: rotate(45deg);
+}
+
+.billing details p {
+  padding: 0 1.75rem 1.5rem 0;
+  line-height: 1.65;
+  font-size: 1.0625rem;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 48rem) {
+  .intro {
+    grid-template-columns: 60% 40%;
+    padding-block: 2.5rem;
+  }
+
+  .intro h1 {
+    font-size: clamp(2.65rem, 9vw, 3.75rem);
+  }
+
+  .intro h1 span {
+    display: block;
+  }
+
+  .intro p {
+    font-size: 1.0625rem;
+    margin-top: 0.8rem;
+  }
+
+  .art {
+    width: 145%;
+    margin-left: -20%;
+  }
+
+  .billing {
+    grid-template-columns: 1fr;
+    gap: 1.2rem;
+  }
+
+  .billing a {
+    margin-top: 0.25rem;
+  }
+}

@@ -8,7 +8,6 @@ import (
 	"github.com/getsentry/sentry-go"
 )
 
-// InitSentry initializes Sentry with configuration from environment variables
 func InitSentry() error {
 	dsn := os.Getenv("SENTRY_DSN")
 	if dsn == "" {
@@ -21,34 +20,25 @@ func InitSentry() error {
 		environment = "development"
 	}
 
-	// Enable Sentry in development by default, but allow override
 	enableInDev := os.Getenv("SENTRY_ENABLE_IN_DEV")
 	if environment == "development" && enableInDev != "true" && enableInDev != "false" {
-		// Default to enabled in development
 		log.Printf("Sentry enabled in development environment (set SENTRY_ENABLE_IN_DEV=false to disable)")
 	} else if environment == "development" && enableInDev == "false" {
 		log.Printf("Sentry disabled in development environment")
 		return nil
 	}
 
-	// Set debug mode for development
 	debug := environment == "development"
 
 	err := sentry.Init(sentry.ClientOptions{
-		Dsn:         dsn,
-		Environment: environment,
-		Debug:       debug,
-		// Enable performance monitoring
-		EnableTracing: true,
-		// Set the sample rate for tracing (1.0 = 100% in dev, lower in prod)
+		Dsn:              dsn,
+		Environment:      environment,
+		Debug:            debug,
+		EnableTracing:    true,
 		TracesSampleRate: getTracesSampleRate(environment),
-		// Add server name for better debugging
-		ServerName: getServerName(),
-		// Set release if available
-		Release: os.Getenv("APP_VERSION"),
-		// Before send hook to filter out certain errors
+		ServerName:       getServerName(),
+		Release:          os.Getenv("APP_VERSION"),
 		BeforeSend: func(event *sentry.Event, hint *sentry.EventHint) *sentry.Event {
-			// Filter out health check errors or other noise
 			if event.Request != nil && event.Request.URL == "/health" {
 				return nil
 			}
@@ -64,26 +54,23 @@ func InitSentry() error {
 	return nil
 }
 
-// FlushSentry ensures all pending events are sent to Sentry
 func FlushSentry() {
 	sentry.Flush(2 * time.Second)
 }
 
-// getTracesSampleRate returns appropriate sample rate based on environment
 func getTracesSampleRate(environment string) float64 {
 	switch environment {
 	case "production", "prod":
-		return 0.1 // 10% sampling in production
+		return 0.1
 	case "staging":
-		return 0.5 // 50% sampling in staging
+		return 0.5
 	case "development", "dev":
-		return 1.0 // 100% sampling in development
+		return 1.0
 	default:
-		return 1.0 // 100% sampling for unknown environments
+		return 1.0
 	}
 }
 
-// getServerName returns a server identifier
 func getServerName() string {
 	if serverName := os.Getenv("SERVER_NAME"); serverName != "" {
 		return serverName

@@ -1,57 +1,24 @@
-import { createGroq } from "@ai-sdk/groq";
-import {
-  customProvider,
-  extractReasoningMiddleware,
-  wrapLanguageModel,
-} from "ai";
+import "server-only"
+import { createGroq, type GroqProviderOptions } from "@ai-sdk/groq"
+import type { TutorModel } from "./config"
 
-// Lazy provider initialization to avoid build-time errors
-// The provider is only created when actually accessed (at runtime)
-// See: https://sdk.vercel.ai/providers/ai-sdk-providers/groq
+const presets = {
+  balanced: { model: "openai/gpt-oss-120b", reasoningEffort: "medium" },
+  fast: { model: "openai/gpt-oss-20b", reasoningEffort: "low" },
+  reasoning: { model: "openai/gpt-oss-120b", reasoningEffort: "high" },
+} as const satisfies Record<
+  TutorModel,
+  { model: string; reasoningEffort: GroqProviderOptions["reasoningEffort"] }
+>
 
-let _model: ReturnType<typeof customProvider> | null = null;
+export function tutorModel(choice: TutorModel) {
+  const apiKey = process.env.GROQ_API_KEY?.trim()
+  if (!apiKey) throw new Error("AI service not configured")
 
-function getModel() {
-  if (!_model) {
-    // Get API key from environment with validation
-    const groqApiKey = process.env.GROQ_API_KEY;
-    
-    if (!groqApiKey) {
-      console.error('GROQ_API_KEY environment variable is not set');
-      throw new Error('GROQ_API_KEY is required but not configured. Please set the GROQ_API_KEY environment variable.');
-    }
-
-    // Create Groq provider with explicit API key
-    // Using createGroq() instead of default groq export to explicitly pass API key
-    // This ensures the API key is correctly passed even in Next.js standalone mode
-    const groq = createGroq({ apiKey: groqApiKey });
-
-    _model = customProvider({
-      languageModels: {
-        "llama-3.1-8b-instant": groq("llama-3.1-8b-instant"),
-        "meta-llama/llama-4-maverick-17b-128e-instruct": groq("meta-llama/llama-4-maverick-17b-128e-instruct"),
-        "qwen-qwq-32b": groq("qwen-qwq-32b"),
-        "deepseek-r1-distill-llama-70b": wrapLanguageModel({
-          middleware: extractReasoningMiddleware({
-            tagName: "think",
-          }),
-          model: groq("deepseek-r1-distill-llama-70b"),
-        }),
-        "llama-3.3-70b-versatile": groq("llama-3.3-70b-versatile"),
-      },
-    });
+  const { model, reasoningEffort } = presets[choice]
+  const groq = createGroq({ apiKey })
+  return {
+    model: groq(model),
+    providerOptions: { groq: { reasoningEffort } },
   }
-  return _model;
 }
-
-// Export a proxy object that lazily initializes the model
-export const model = {
-  languageModel: (id: modelID) => getModel().languageModel(id),
-};
-
-export type modelID = 
-  | "llama-3.1-8b-instant"
-  | "meta-llama/llama-4-maverick-17b-128e-instruct"
-  | "qwen-qwq-32b"
-  | "deepseek-r1-distill-llama-70b"
-  | "llama-3.3-70b-versatile";

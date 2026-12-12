@@ -1,15 +1,13 @@
-import streamlit as st
-import os
-from dotenv import load_dotenv
-from core import JapaneseApp
 import logging
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",
-    filename="app.log",
-)
+import requests
+import streamlit as st
+from core import JapaneseApp
+from dotenv import load_dotenv
+from PIL import Image
+
+logger = logging.getLogger(__name__)
+
 
 load_dotenv()
 
@@ -33,7 +31,6 @@ st.markdown(
         font-size: 40px !important;
         font-family: 'Noto Sans JP', sans-serif !important;
     }
-    /* Tab styling for dark theme */
     .stTabs [data-baseweb="tab-list"] {
         gap: 24px;
         background-color: #1E1E1E !important;
@@ -56,7 +53,6 @@ st.markdown(
         background-color: #4E4E4E !important;
         border-color: #555555 !important;
     }
-    /* Button styling for dark theme */
     .stButton button {
         background-color: #1E1E1E !important;
         color: #FFFFFF !important;
@@ -74,13 +70,10 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Main title
 st.title("Japanese Learning Practice ✍️")
 
-# Create tabs
 tab1, tab2 = st.tabs(["Word Practice", "Sentence Practice"])
 
-# Word Practice Tab
 with tab1:
     col1, col2 = st.columns(2)
 
@@ -96,10 +89,9 @@ with tab1:
                     "romaji": romaji,
                     "instruction": instruction,
                 }
-                logging.info(f"Retrieved new word: {st.session_state.current_word}")
-            except Exception as e:
-                logging.error(f"Error getting random word: {str(e)}")
-                st.error(f"Error getting new word: {str(e)}")
+            except (requests.RequestException, ValueError) as exc:
+                logger.error("Could not get a practice word (%s)", type(exc).__name__)
+                st.error("Could not get a new word. Please try again.")
 
         if st.session_state.current_word:
             st.markdown(
@@ -139,88 +131,50 @@ with tab1:
         submit_button = st.button("Submit", key="word_submit")
         if submit_button and file_input:
             try:
-                logging.info("Processing submission")
-                # Process input based on method
                 if input_method == "Upload Image":
-                    # Save the uploaded file temporarily
-                    image_path = f"temp_word_{file_input.name}"
-                    with open(image_path, "wb") as f:
-                        f.write(file_input.getbuffer())
-                    logging.info(f"Saved temporary file: {image_path}")
-
-                    try:
+                    with Image.open(file_input) as image:
                         transcription, target, grade, feedback = (
-                            st.session_state.app.grade_word_submission(image_path)
+                            st.session_state.app.grade_word_submission(image)
                         )
-                        logging.info(
-                            f"Grading results - Transcription: {transcription}, Target: {target}, Grade: {grade}"
-                        )
-                    except Exception as e:
-                        logging.error(f"Error during grading: {str(e)}")
-                        st.error(f"Error during grading: {str(e)}")
-                        if os.path.exists(image_path):
-                            os.remove(image_path)
-                        raise
-
-                    # Move feedback to col1
-                    with col1:
-                        st.markdown("### Feedback")
-                        st.text_input(
-                            "Your Writing", value=transcription, disabled=True
-                        )
-                        st.text_input("Target Word", value=target, disabled=True)
-                        st.text_input("Grade", value=grade, disabled=True)
-                        st.text_area("Feedback", value=feedback, disabled=True)
-
-                    if os.path.exists(image_path):
-                        os.remove(image_path)
                 else:
-                    # Canvas handling
-                    if canvas_result is not None:
-                        try:
-                            logging.info("Processing canvas submission")
-                            transcription, target, grade, feedback = (
-                                st.session_state.app.grade_word_canvas_submission(
-                                    canvas_result
-                                )
-                            )
-                            logging.info(
-                                f"Canvas grading results - Transcription: {transcription}, Target: {target}, Grade: {grade}"
-                            )
+                    transcription, target, grade, feedback = (
+                        st.session_state.app.grade_word_canvas_submission(canvas_result)
+                    )
+            except (
+                OSError,
+                TypeError,
+                ValueError,
+                Image.DecompressionBombError,
+            ) as exc:
+                logger.error("Invalid practice image (%s)", type(exc).__name__)
+                st.error("Could not read the word image. Please try again.")
+            else:
+                with col1:
+                    st.markdown("### Feedback")
+                    st.text_input("Your Writing", value=transcription, disabled=True)
+                    st.text_input("Target Word", value=target, disabled=True)
+                    st.text_input("Grade", value=grade, disabled=True)
+                    st.text_area("Feedback", value=feedback, disabled=True)
 
-                            with col1:
-                                st.markdown("### Feedback")
-                                st.text_input(
-                                    "Your Writing", value=transcription, disabled=True
-                                )
-                                st.text_input(
-                                    "Target Word", value=target, disabled=True
-                                )
-                                st.text_input("Grade", value=grade, disabled=True)
-                                st.text_area("Feedback", value=feedback, disabled=True)
-                        except Exception as e:
-                            logging.error(f"Error processing canvas: {str(e)}")
-                            st.error(f"Error processing canvas: {str(e)}")
-                    else:
-                        st.error("Canvas is empty. Please draw your word.")
-            except Exception as e:
-                logging.error(f"Unexpected error in submission handling: {str(e)}")
-                st.error(f"An unexpected error occurred: {str(e)}")
 
-# Sentence Practice Tab
 with tab2:
     col1, col2 = st.columns(2)
 
     with col1:
         if st.button("Generate New Sentence", key="sentence_gen"):
-            sentence, english, _, romaji = (
-                st.session_state.app.get_random_word_and_sentence()
-            )
-            st.session_state.current_sentence = {
-                "sentence": sentence,
-                "english": english.replace("English: ", ""),
-                "romaji": romaji.replace("Reading: ", ""),
-            }
+            try:
+                sentence, english, _, romaji = (
+                    st.session_state.app.get_random_word_and_sentence()
+                )
+            except (requests.RequestException, ValueError) as exc:
+                logger.error("Could not generate a sentence (%s)", type(exc).__name__)
+                st.error("Could not generate a new sentence. Please try again.")
+            else:
+                st.session_state.current_sentence = {
+                    "sentence": sentence,
+                    "english": english.replace("English: ", ""),
+                    "romaji": romaji.replace("Reading: ", ""),
+                }
 
         if st.session_state.current_sentence:
             st.markdown(
@@ -259,40 +213,29 @@ with tab2:
 
         submit_button = st.button("Submit", key="sentence_submit")
         if submit_button and sentence_file_input:
-            if input_method_sentence == "Upload Image":
-                image_path = f"temp_sentence_{sentence_file_input.name}"
-                with open(image_path, "wb") as f:
-                    f.write(sentence_file_input.getbuffer())
-                try:
+            try:
+                if input_method_sentence == "Upload Image":
+                    with Image.open(sentence_file_input) as image:
+                        transcription, translation, grade, feedback = (
+                            st.session_state.app.grade_sentence_submission(image)
+                        )
+                else:
                     transcription, translation, grade, feedback = (
-                        st.session_state.app.grade_sentence_submission(image_path)
+                        st.session_state.app.grade_sentence_canvas_submission(
+                            canvas_result
+                        )
                     )
-                except Exception as e:
-                    st.error(f"Error during grading: {e}")
-                    os.remove(image_path)
-                    raise
+            except (
+                OSError,
+                TypeError,
+                ValueError,
+                Image.DecompressionBombError,
+            ) as exc:
+                logger.error("Invalid sentence image (%s)", type(exc).__name__)
+                st.error("Could not read the sentence image. Please try again.")
+            else:
                 st.markdown("### Feedback")
                 st.text_area("Transcription", value=transcription, disabled=True)
                 st.text_area("Translation", value=translation, disabled=True)
                 st.text_input("Grade", value=grade, disabled=True)
                 st.text_area("Feedback", value=feedback, disabled=True)
-                os.remove(image_path)
-            else:
-                if canvas_result is not None:
-                    try:
-                        transcription, translation, grade, feedback = (
-                            st.session_state.app.grade_sentence_canvas_submission(
-                                canvas_result
-                            )
-                        )
-                        st.markdown("### Feedback")
-                        st.text_area(
-                            "Transcription", value=transcription, disabled=True
-                        )
-                        st.text_area("Translation", value=translation, disabled=True)
-                        st.text_input("Grade", value=grade, disabled=True)
-                        st.text_area("Feedback", value=feedback, disabled=True)
-                    except Exception as e:
-                        st.error(f"Error during grading: {e}")
-                else:
-                    st.error("Canvas is empty. Please draw your sentence.")

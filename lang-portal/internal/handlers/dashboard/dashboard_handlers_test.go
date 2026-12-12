@@ -1,0 +1,322 @@
+package dashboard
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+)
+
+func TestStreak(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ages []int
+		want int
+	}{
+		{"no activity", nil, 0},
+		{"today", []int{0}, 1},
+		{"completed yesterday", []int{1, 2, 3}, 3},
+		{"break", []int{0, 1, 3, 4}, 2},
+		{"missed yesterday", []int{0, 2}, 1},
+		{"expired", []int{2, 3}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			today := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			calendar := activityCalendar{Today: today.Format(time.DateOnly)}
+			for _, age := range tc.ages {
+				calendar.Dates = append(calendar.Dates, today.AddDate(0, 0, -age).Format(time.DateOnly))
+			}
+			if got := calendar.streak(); got != tc.want {
+				t.Fatalf("streak = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func dashboardApp(db *gorm.DB, userID int64) *fiber.App {
+	app := fiber.New()
+	h := NewDashboardHandler(db)
+	app.Use(func(c *fiber.Ctx) error {
+		if userID != 0 {
+			c.Locals("user_id", userID)
+		}
+		return c.Next()
+	})
+	app.Get("/stats", h.GetQuickStats)
+	app.Get("/progress", h.GetStudyProgress)
+	app.Get("/dates", h.GetActivityDates)
+	app.Get("/recent", h.GetRecentActivities)
+	app.Get("/last", h.GetLastStudySession)
+	return app
+}
+
+func get(t *testing.T, app *fiber.App, path string, wantStatus int, output any) {
+	t.Helper()
+	res, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != wantStatus {
+		t.Fatalf("%s status = %d, want %d", path, res.StatusCode, wantStatus)
+	}
+	if output != nil {
+		if err := json.NewDecoder(res.Body).Decode(output); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestDashboardRequiresLearner(t *testing.T) {
+	for _, id := range []int64{-1, 0} {
+		app := dashboardApp(nil, id)
+		for _, path := range []string{"/stats", "/dates", "/progress", "/recent", "/last"} {
+			get(t, app, path, http.StatusUnauthorized, nil)
+		}
+	}
+}
+
+func TestDashboardPostgres(t *testing.T) {
+	dsn := os.Getenv("SORAMI_DASHBOARD_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set SORAMI_DASHBOARD_TEST_DSN for PostgreSQL integration checks")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatal("could not open the dashboard test database")
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	tx := db.Begin()
+	if tx.Error != nil {
+		t.Fatal(tx.Error)
+	}
+	defer tx.Rollback()
+	exec := func(query string) {
+		t.Helper()
+		if err := tx.Exec(query).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`
+	SET LOCAL search_path = pg_temp, pg_catalog;
+	SET LOCAL TIME ZONE 'UTC';
+	CREATE TEMP TABLE user_settings (user_id BIGINT PRIMARY KEY, timezone TEXT);
+	CREATE TEMP TABLE enhanced_study_sessions (
+		id BIGINT PRIMARY KEY, user_id BIGINT, session_type TEXT, notes JSONB,
+		started_at TIMESTAMPTZ, ended_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now(),
+		total_correct INT DEFAULT 0, total_incorrect INT DEFAULT 0
+	);
+	CREATE TEMP TABLE learning_activities (
+		id BIGINT, user_id BIGINT, activity_type TEXT, started_at TIMESTAMPTZ, completed_at TIMESTAMPTZ
+	);
+	CREATE TEMP TABLE chat_sessions (id BIGINT, user_id BIGINT, messages JSONB, started_at TIMESTAMPTZ);
+	CREATE TEMP TABLE chat_messages (session_id BIGINT, sender TEXT, message TEXT, created_at TIMESTAMPTZ);
+	CREATE TEMP TABLE progress (
+		user_id BIGINT, item_type TEXT, item_id BIGINT, seen_cnt INT, correct_cnt INT,
+		last_seen TIMESTAMPTZ, next_due TIMESTAMPTZ
+	);
+	CREATE TEMP TABLE study_sessions (id BIGINT, user_id BIGINT);
+	CREATE TEMP TABLE review_items (session_id BIGINT, item_type TEXT, item_id BIGINT, correct BOOLEAN, created_at TIMESTAMPTZ);
+	CREATE TEMP TABLE words (id BIGINT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT, part_of_speech TEXT, jlpt INT, audio_path TEXT);
+	CREATE TEMP TABLE kanji (id BIGINT PRIMARY KEY, meanings JSONB, onyomi TEXT, kunyomi TEXT, character TEXT, jlpt INT, audio_path TEXT);
+	CREATE TEMP TABLE jlpt_questions (id BIGINT PRIMARY KEY, tag TEXT, raw_data JSONB);
+	CREATE TEMP TABLE jlpt_grammar_questions (
+		id BIGINT PRIMARY KEY, question_id BIGINT, answers JSONB, correct_answer_index INT, question_text TEXT
+	);
+	CREATE TEMP TABLE jlpt_reading_questions (LIKE jlpt_grammar_questions, passage TEXT);
+	INSERT INTO kanji (id,meanings,character) VALUES (5, '["sky"]', '空'), (8, NULL, '山'), (9,'["sea"]','海');
+	INSERT INTO jlpt_questions VALUES (90, 'grammar', '{}'),
+		(91, 'read', '{"general":{"txt_read":"日本語"}}'),
+		(92, 'read', '{}'), (93, 'read', '{"general":{"txt_read":"<img alt=駅>"}}');
+	INSERT INTO jlpt_grammar_questions VALUES
+		(6,90,'["a","b"]',0,'Question'),(60,90,'["a","b"]',2,'Bad index'),
+		(61,90,'[]',0,'No choices'),(62,91,'["a","b"]',0,'Wrong tag');
+	INSERT INTO jlpt_reading_questions VALUES
+		(7,91,'["a","b"]',1,'Question','Japanese'),
+		(70,91,'["","b"]',0,'Empty choice','Japanese'),
+		(71,92,'["a","b"]',0,'Missing source','Reading Passage'),
+		(72,93,'["a","b"]',0,'Image only','Station');
+	CREATE TEMP TABLE groups (id BIGINT, user_id BIGINT);
+	INSERT INTO groups VALUES (8,7), (9,8);
+	INSERT INTO words (id,kana,english) VALUES (100,'そら','sky'), (101,'くも','cloud'), (102,NULL,NULL);
+	INSERT INTO enhanced_study_sessions (id,user_id,session_type,notes,started_at,ended_at) VALUES
+		(1,7,'jlpt_practice','{"reading_config":{}}',now(),NULL),
+		(2,7,'kanji_study',NULL,CURRENT_DATE - 1,NULL),
+		(3,8,'vocabulary_review',NULL,now(),now());
+	INSERT INTO learning_activities VALUES (1,7,'word_builder',CURRENT_DATE - 2,NULL);
+	INSERT INTO chat_sessions VALUES (1,7,'[]',CURRENT_DATE - 3), (2,7,'[{"role":"assistant"}]',CURRENT_DATE - 4);
+	INSERT INTO study_sessions VALUES (1,7), (2,8);
+	INSERT INTO review_items VALUES (1,'word',102,NULL,now()), (2,'word',102,true,now());
+	INSERT INTO progress VALUES (8,'word',102,1,1,now(),now()), (7,'word',102,0,0,now(),NULL);
+	`)
+	app := dashboardApp(tx, 7)
+	var stats QuickStats
+	var dates struct {
+		Today string
+		Dates []string
+	}
+	var recent struct {
+		Items []RecentActivity
+		Total int
+	}
+	var progress StudyProgress
+	get(t, app, "/stats", 200, &stats)
+	if stats != (QuickStats{TotalStudySessions: 2, TotalActiveGroups: 1}) {
+		t.Fatalf("starts, empty chats, or another learner counted as practice: %+v", stats)
+	}
+	get(t, app, "/dates", 200, &dates)
+	if dates.Dates == nil || len(dates.Dates) != 0 {
+		t.Fatalf("empty dates = %#v", dates.Dates)
+	}
+	get(t, app, "/progress", 200, &progress)
+	if progress != (StudyProgress{TotalAvailableWords: 3}) {
+		t.Fatalf("empty progress = %+v", progress)
+	}
+	get(t, app, "/recent?limit=1", 200, &recent)
+	if recent.Total != 1 || len(recent.Items) != 1 || recent.Items[0].Type != "reading" || recent.Items[0].Description != "Started" {
+		t.Fatalf("starts must remain visible in recent activity: %+v", recent)
+	}
+	var last struct{ ID int }
+	get(t, app, "/last", 200, &last)
+	if last.ID != 1 {
+		t.Fatalf("last session ID = %d", last.ID)
+	}
+
+	exec(`
+	UPDATE enhanced_study_sessions SET ended_at = now() WHERE id = 2;
+	INSERT INTO enhanced_study_sessions (id,user_id,session_type,notes,started_at,ended_at) VALUES
+		(4,7,'jlpt_practice','{"grammar_config":{},"kind":"grammar","questions":[]}',CURRENT_DATE - 9,CURRENT_DATE - 1);
+	UPDATE learning_activities SET completed_at = CURRENT_DATE - 2 WHERE id = 1;
+	UPDATE chat_sessions SET messages = '[{"role":"user","content":"こんにちは"}]' WHERE id = 1;
+	INSERT INTO chat_messages VALUES (2,'user','こんにちは',CURRENT_DATE - 4);
+	INSERT INTO review_items VALUES (1,'word',100,false,CURRENT_DATE - 5),(1,'word',101,true,CURRENT_DATE - 5);
+	INSERT INTO progress VALUES
+		(7,'word',100,1,0,now(),now()),
+		(7,'word',999,1,0,now(),now()),
+		(7,'kanji',8,1,1,now(),now()),
+		(7,'grammar_question',60,1,1,now(),now()),
+		(7,'grammar_question',61,1,1,now(),now()),
+		(7,'grammar_question',62,1,1,now(),now()),
+		(7,'reading_question',70,1,1,now(),now()),
+		(7,'reading_question',71,1,1,now(),now()),
+		(7,'reading_question',72,1,1,now(),now()),
+		(7,'kanji',5,1,1,CURRENT_DATE - 6,now()),
+		(7,'grammar_question',6,1,0,now(),now()),
+		(7,'reading_question',7,1,1,now(),now()),
+		(7,'grammar',1,1,0,now(),now()),
+		(7,'reading',2,1,1,now(),now()),
+		(7,'word',101,1,0,now(),CURRENT_DATE + 1);
+	`)
+	get(t, app, "/stats", 200, &stats)
+	if stats.TotalStudySessions != 3 || stats.TotalSessionsCompleted != 2 || stats.StudyStreakDays != 7 || stats.ItemsInReview != 4 {
+		t.Fatalf("after completion: %+v", stats)
+	}
+	if stats.ReviewCounts != (ReviewCounts{Vocabulary: 1, Kanji: 1, Grammar: 1, Reading: 1}) {
+		t.Fatalf("review counts included invalid or missing content: %+v", stats.ReviewCounts)
+	}
+	exec("UPDATE progress SET next_due = CURRENT_DATE + 1 WHERE user_id = 7 AND item_type <> 'reading_question'")
+	get(t, app, "/stats", 200, &stats)
+	if stats.ReviewCounts != (ReviewCounts{Reading: 1}) || stats.ItemsInReview != 1 {
+		t.Fatalf("single remaining review queue: %+v", stats)
+	}
+	get(t, app, "/progress", 200, &progress)
+	if progress != (StudyProgress{TotalWordsStudied: 2, TotalAvailableWords: 3}) {
+		t.Fatalf("deduplicated progress = %+v", progress)
+	}
+	get(t, app, "/dates", 200, &dates)
+	var today time.Time
+	if err := tx.Raw("SELECT CURRENT_DATE").Scan(&today).Error; err != nil {
+		t.Fatal(err)
+	}
+	var expected []string
+	for day := 0; day < 7; day++ {
+		expected = append(expected, today.AddDate(0, 0, -day).Format(time.DateOnly))
+	}
+	if dates.Today != expected[0] || !reflect.DeepEqual(dates.Dates, expected) {
+		t.Fatalf("calendar = %+v, want %+v", dates.Dates, expected)
+	}
+	get(t, app, "/recent?limit=3", 200, &recent)
+	if recent.Total != 3 || len(recent.Items) != 3 || recent.Items[1].Description != "Completed" || recent.Items[1].Type != "kanji" {
+		t.Fatalf("mixed activity: %+v", recent)
+	}
+	exec(`
+	INSERT INTO words (id,kana,english) VALUES (104,'はし','bridge'),(105,' はし ','chopsticks');
+	INSERT INTO progress VALUES (7,'word',104,1,0,now(),now()),(7,'word',105,1,0,now(),now());
+	DELETE FROM kanji WHERE id = 9;
+	UPDATE progress SET next_due = now() WHERE user_id=7 AND item_type='kanji';
+	`)
+	get(t, app, "/stats", 200, &stats)
+	if stats.ReviewCounts != (ReviewCounts{Reading: 1}) || stats.ItemsInReview != 1 {
+		t.Fatalf("ambiguous or single-choice card included in review counts: %+v", stats)
+	}
+	exec(`
+	SET LOCAL TIME ZONE 'Pacific/Honolulu';
+	INSERT INTO user_settings VALUES (9, 'Asia/Tokyo'), (10, 'Invalid/Zone'), (11, 'America/Los_Angeles');
+	INSERT INTO enhanced_study_sessions (id, user_id, ended_at) VALUES
+		(5, 9, (DATE(now() AT TIME ZONE 'Asia/Tokyo') + TIME '00:05') AT TIME ZONE 'Asia/Tokyo'),
+		(6, 9, (DATE(now() AT TIME ZONE 'Asia/Tokyo') - INTERVAL '1 minute') AT TIME ZONE 'Asia/Tokyo'),
+		(7, 10, '2024-11-03 00:01:00+00'),
+		(8, 11, '2024-11-03 08:30:00+00'),
+		(9, 11, '2024-11-03 09:30:00+00');
+	`)
+	var tokyo time.Time
+	if err := tx.Raw("SELECT DATE(now() AT TIME ZONE 'Asia/Tokyo')").Scan(&tokyo).Error; err != nil {
+		t.Fatal(err)
+	}
+	tokyoApp := dashboardApp(tx, 9)
+	get(t, tokyoApp, "/dates", 200, &dates)
+	if dates.Today != tokyo.Format(time.DateOnly) || !reflect.DeepEqual(dates.Dates, []string{dates.Today, tokyo.AddDate(0, 0, -1).Format(time.DateOnly)}) {
+		t.Fatalf("local midnight in Tokyo: %+v", dates)
+	}
+	get(t, tokyoApp, "/stats", 200, &stats)
+	if stats.StudyStreakDays != 2 {
+		t.Fatalf("local midnight streak = %d", stats.StudyStreakDays)
+	}
+	exec(`
+	UPDATE enhanced_study_sessions SET
+		session_type = 'vocabulary_review', started_at = ended_at - INTERVAL '10 minutes',
+		notes = '{"flashcard_config":{"flashcard_type":"word","content_source":"srs"},"card_count":50}',
+		total_correct = 0, total_incorrect = 1 WHERE id IN (5, 6);
+	INSERT INTO enhanced_study_sessions (id, user_id, session_type, ended_at, notes, total_correct, total_incorrect) VALUES
+		(10, 9, 'kanji_study', now(), '{"flashcard_config":{"flashcard_type":"kanji","content_source":"srs"}}', 1, 1),
+		(11, 9, 'jlpt_practice', now(), '{"grammar_config":{"use_srs":true}}', 1, 0),
+		(12, 9, 'jlpt_practice', now(), '{"reading_config":{"use_srs":true}}', 1, 2),
+		(13, 9, 'jlpt_practice', NULL, '{"reading_config":{"use_srs":true}}', 20, 0),
+		(14, 9, 'jlpt_practice', now(), '{"grammar_config":{"use_srs":false}}', 20, 0),
+		(15, 9, 'vocabulary_review', now(), '{"flashcard_config":{"content_source":"unit"}}', 20, 0),
+		(16, 9, 'speech', now(), '{"grammar_config":{"use_srs":true}}', 20, 0),
+		(17, 10, 'vocabulary_review', now(), '{"flashcard_config":{"content_source":"srs"}}', 20, 0);
+	INSERT INTO progress VALUES (9, 'word', 100, 25, 20, now(), now() + INTERVAL '1 day');
+	`)
+	for range 2 {
+		get(t, tokyoApp, "/stats", 200, &stats)
+		if stats.ReviewsCompletedToday != 7 {
+			t.Fatalf("graded reviews on the learner's day = %d, want 7", stats.ReviewsCompletedToday)
+		}
+	}
+	get(t, dashboardApp(tx, 10), "/stats", 200, &stats)
+	if stats.ReviewsCompletedToday != 20 {
+		t.Fatalf("other learner's UTC review count = %d, want 20", stats.ReviewsCompletedToday)
+	}
+	get(t, dashboardApp(tx, 10), "/dates", 200, &dates)
+	if dates.Today != today.Format(time.DateOnly) || !reflect.DeepEqual(dates.Dates, []string{dates.Today, "2024-11-03"}) {
+		t.Fatalf("invalid time zone fallback: %+v", dates)
+	}
+	get(t, dashboardApp(tx, 11), "/dates", 200, &dates)
+	if !reflect.DeepEqual(dates.Dates, []string{"2024-11-03"}) {
+		t.Fatalf("repeated daylight-saving hour: %+v", dates)
+	}
+	exec("DROP TABLE pg_temp.progress")
+	get(t, app, "/stats", 500, nil)
+}

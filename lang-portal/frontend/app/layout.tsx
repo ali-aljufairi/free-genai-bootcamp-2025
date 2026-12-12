@@ -1,138 +1,58 @@
-import type React from "react";
-import type { Metadata } from "next";
-import { headers } from "next/headers";
-import Script from "next/script";
-import { Inter } from "next/font/google";
-import "@/styles/globals.css";
-import { ClerkProvider } from "@clerk/nextjs";
-import ClientLayout from "./ClientLayout";
-import { clerkAppearance } from "@/lib/clerk-appearance";
+import type { Metadata } from "next"
+import { headers } from "next/headers"
+import localFont from "next/font/local"
+import Script from "next/script"
+import { ClerkProvider } from "@clerk/nextjs"
+import { clerkAppearance } from "@/lib/clerk-appearance"
+import { siteOrigin } from "@/lib/site"
+import "@/styles/globals.css"
+import ClientLayout from "./ClientLayout"
 
-const CLERK_JS_VERSION = process.env.NEXT_PUBLIC_CLERK_JS_VERSION || "5.124.0";
-
-const inter = Inter({
-  subsets: ["latin"],
+const outfit = localFont({
+  src: "./fonts/outfit.woff2",
+  weight: "100 900",
+  variable: "--font-outfit",
+  display: "swap",
   preload: true,
-  display: 'swap',
-  adjustFontFallback: true,
-  fallback: ['system-ui', 'arial']
-});
+})
 
 export const metadata: Metadata = {
-  title: {
-    default: "Sorami - AI-Powered Japanese Language Learning Platform",
-    template: "%s | Sorami"
-  },
-  description: "Elevate your Japanese language learning journey with Sorami's immersive AI-powered tools. Practice with live speaking, interactive flashcards, AI chat tutor, speech-to-image learning, and comprehensive JLPT-aligned content.",
-  keywords: [
-    "Japanese language learning",
-    "JLPT preparation",
-    "AI language tutor",
-    "Japanese flashcards",
-    "kanji learning",
-    "Japanese vocabulary",
-    "language learning app",
-    "Japanese study tools",
-    "AI-powered learning",
-    "Japanese conversation practice"
-  ],
-  authors: [{ name: "Sorami" }],
-  creator: "Sorami",
-  publisher: "Sorami",
-  formatDetection: {
-    email: false,
-    address: false,
-    telephone: false,
-  },
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://sorami.aljufairi.org'),
-  alternates: {
-    canonical: '/',
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    url: '/',
-    siteName: 'Sorami',
-    title: 'Sorami - AI-Powered Japanese Language Learning Platform',
-    description: 'Elevate your Japanese language learning journey with Sorami\'s immersive AI-powered tools. Practice with live speaking, interactive flashcards, AI chat tutor, and comprehensive JLPT-aligned content.',
-    images: [
-      {
-        url: '/logo.svg',
-        width: 1200,
-        height: 630,
-        alt: 'Sorami - Japanese Language Learning Platform',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Sorami - AI-Powered Japanese Language Learning Platform',
-    description: 'Elevate your Japanese language learning journey with Sorami\'s immersive AI-powered tools.',
-    images: ['/logo.svg'],
-    creator: '@sorami',
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-    },
-  },
-  icons: {
-    icon: '/fav.ico',
-    shortcut: '/fav.ico',
-    apple: '/fav.ico',
-  },
-  verification: {
-    // Add verification codes when available
-    // google: 'verification_token',
-    // yandex: 'verification_token',
-  },
-};
+  metadataBase: new URL(siteOrigin),
+  title: { default: "Sorami · Learn Japanese", template: "%s | Sorami" },
+  description:
+    "Start reading Japanese with kana, build vocabulary and practice for the JLPT with short lessons, listening and spaced review.",
+  applicationName: "Sorami",
+  icons: { icon: "/logo.svg", apple: "/apple-touch-icon.png" },
+  formatDetection: { telephone: false },
+}
 
-export default async function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  // Read the per-request nonce set by middleware so Next/Clerk scripts receive it
-  const cspNonce = (await headers()).get("x-nonce") || undefined;
-
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") || undefined
   return (
     <ClerkProvider
       dynamic
       appearance={clerkAppearance}
+      nonce={nonce}
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
-      signInFallbackRedirectUrl="/study"
-      signUpFallbackRedirectUrl="/study"
-      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
-      clerkJSVersion={CLERK_JS_VERSION}
-      nonce={cspNonce}
+      signInFallbackRedirectUrl="/dashboard"
+      signUpFallbackRedirectUrl="/onboarding"
+      clerkJSVersion={process.env.NEXT_PUBLIC_CLERK_JS_VERSION || "5.124.0"}
     >
-      <html
-        lang="en"
-        suppressHydrationWarning
-        className="dark"
-        data-theme="dark"
-        data-color-scheme="dark"
-      >
-        <body
-          className={`${inter.className} bg-linear-to-br from-slate-900/90 via-blue-950/80 to-blue-950/90 dark:from-slate-900/90 dark:via-blue-950/80 dark:to-blue-950/90 kanji-texture atmospheric-bg`}
-          suppressHydrationWarning
-          data-csp-nonce={cspNonce}
-          data-theme="dark"
-          data-color-scheme="dark"
-          style={{ colorScheme: "dark" }}
-        >
-          <ClientLayout nonce={cspNonce}>{children}</ClientLayout>
-          <Script nonce={cspNonce} src="https://metrics.aljufairi.org/script.js" data-website-id="ecc56baf-e000-4052-a434-f179dac587dc" data-paths="/,/pricing" strategy="afterInteractive" />
+      <html lang="en" className={outfit.variable} suppressHydrationWarning>
+        <body data-csp-nonce={nonce}>
+          <ClientLayout nonce={nonce}>{children}</ClientLayout>
+          {process.env.NODE_ENV === "production" && (
+            <Script
+              nonce={nonce}
+              src="https://metrics.aljufairi.org/script.js"
+              data-website-id="ecc56baf-e000-4052-a434-f179dac587dc"
+              data-paths="/,/pricing"
+              strategy="afterInteractive"
+            />
+          )}
         </body>
       </html>
     </ClerkProvider>
-  );
+  )
 }

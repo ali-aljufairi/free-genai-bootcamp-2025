@@ -1,34 +1,17 @@
-import { modelID } from "./providers";
-import { SystemPromptID } from "./prompts";
+import type { SystemPromptID } from "./prompts"
 
-// Available models configuration
-export interface ModelConfig {
-  id: modelID;
-  label: string;
-}
+export const availableModels = [
+  { id: "balanced", label: "Balanced" },
+  { id: "fast", label: "Fast" },
+  { id: "reasoning", label: "Deep reasoning" },
+] as const
 
-export const availableModels: ModelConfig[] = [
-  {
-    id: "llama-3.3-70b-versatile",
-    label: "Llama 3.3 70B (Best Quality)",
-  },
-  {
-    id: "llama-3.1-8b-instant",
-    label: "Llama 3.1 8B (Faster)",
-  },
-  {
-    id: "deepseek-r1-distill-llama-70b",
-    label: "DeepSeek R1 70B",
-  },
-];
+export type TutorModel = (typeof availableModels)[number]["id"]
+export const defaultModel: TutorModel = "balanced"
 
-// Default model
-export const defaultModel: modelID = "llama-3.3-70b-versatile";
-
-// Available prompts configuration
 export interface PromptConfig {
-  id: SystemPromptID;
-  label: string;
+  id: SystemPromptID
+  label: string
 }
 
 export const availablePrompts: PromptConfig[] = [
@@ -60,8 +43,6 @@ export const availablePrompts: PromptConfig[] = [
     id: "vocabulary-builder",
     label: "Vocabulary Builder",
   },
-];
+]
 
-// Default prompt
-export const defaultPrompt: SystemPromptID = "Grammar-Explainer";
-
+export const defaultPrompt: SystemPromptID = "Grammar-Explainer"

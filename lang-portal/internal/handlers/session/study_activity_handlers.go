@@ -18,9 +18,7 @@ func NewStudyActivityHandler(db *gorm.DB) *StudyActivityHandler {
 	return &StudyActivityHandler{db: db}
 }
 
-// GetStudyActivity returns a specific study activity by ID
 func (h *StudyActivityHandler) GetStudyActivity(c *fiber.Ctx) error {
-	// Parse the activity ID from URL parameters
 	activityID, err := strconv.Atoi(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid activity ID"})
@@ -38,15 +36,17 @@ func (h *StudyActivityHandler) GetStudyActivity(c *fiber.Ctx) error {
 	return c.JSON(activity)
 }
 
-// GetStudyActivitySessions returns all study sessions for a specific activity
 func (h *StudyActivityHandler) GetStudyActivitySessions(c *fiber.Ctx) error {
-	// Parse the activity ID from URL parameters
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID <= 0 {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "User not authenticated"})
+	}
+
 	activityID, err := strconv.Atoi(c.Params("id"))
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid activity ID"})
 	}
 
-	// Parse pagination parameters with defaults and basic validation
 	page, err := strconv.Atoi(c.Query("page", "1"))
 	if err != nil || page < 1 {
 		page = 1
@@ -57,22 +57,19 @@ func (h *StudyActivityHandler) GetStudyActivitySessions(c *fiber.Ctx) error {
 	}
 	offset := (page - 1) * itemsPerPage
 
-	var sessions []models.StudySession
+	var sessions []sessionSummary
 	var total int64
 
-	// Count the total sessions for this activity
 	countResult := h.db.
-		Model(&models.StudySession{}).
-		Where("study_activity_id = ?", activityID).
+		Table("study_sessions").
+		Where("user_id = ? AND activity_id = ?", userID, activityID).
 		Count(&total)
 	if countResult.Error != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to get sessions count"})
 	}
 
-	// Retrieve the paginated sessions
-	result := h.db.
-		Model(&models.StudySession{}).
-		Where("study_activity_id = ?", activityID).
+	result := sessionsFor(h.db, userID).
+		Where("activity_id = ?", activityID).
 		Offset(offset).
 		Limit(itemsPerPage).
 		Find(&sessions)
@@ -87,7 +84,6 @@ func (h *StudyActivityHandler) GetStudyActivitySessions(c *fiber.Ctx) error {
 	})
 }
 
-// CreateStudyActivity creates a new study activity
 func (h *StudyActivityHandler) CreateStudyActivity(c *fiber.Ctx) error {
 	var input struct {
 		Name         string              `json:"name"`
@@ -100,7 +96,6 @@ func (h *StudyActivityHandler) CreateStudyActivity(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	// Validate the input
 	if input.Name == "" {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Name is required"})
 	}
@@ -125,9 +120,7 @@ func (h *StudyActivityHandler) CreateStudyActivity(c *fiber.Ctx) error {
 	return c.Status(fiber.StatusCreated).JSON(activity)
 }
 
-// GetStudyActivities returns all study activities
 func (h *StudyActivityHandler) GetStudyActivities(c *fiber.Ctx) error {
-	// Parse pagination parameters with defaults
 	page, err := strconv.Atoi(c.Query("page", "1"))
 	if err != nil || page < 1 {
 		page = 1
@@ -141,7 +134,6 @@ func (h *StudyActivityHandler) GetStudyActivities(c *fiber.Ctx) error {
 	var activities []models.StudyActivity
 	var total int64
 
-	// Count total activities
 	countResult := h.db.Model(&models.StudyActivity{}).Count(&total)
 	if countResult.Error != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
@@ -149,7 +141,6 @@ func (h *StudyActivityHandler) GetStudyActivities(c *fiber.Ctx) error {
 		})
 	}
 
-	// Get activities with pagination
 	result := h.db.
 		Order("created_at DESC").
 		Offset(offset).

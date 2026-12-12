@@ -4,8 +4,11 @@ import (
 	"errors"
 )
 
-// validateSearchParams validates kanji search parameters
 func (h *KanjiHandler) validateSearchParams(params *KanjiSearchParams) error {
+	if params.SortBy != "" && params.SortBy != "default" && params.SortBy != "frequency" {
+		return errors.New("sort_by must be default or frequency")
+	}
+
 	if params.JLPT != nil {
 		jlpt := *params.JLPT
 		if jlpt < 0 || jlpt > 5 {
@@ -49,4 +52,3 @@ func (h *KanjiHandler) validateSearchParams(params *KanjiSearchParams) error {
 
 	return nil
 }
-

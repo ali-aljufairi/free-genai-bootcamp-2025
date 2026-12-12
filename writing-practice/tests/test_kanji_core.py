@@ -1,7 +1,5 @@
 import unittest
 
-from PIL import Image, ImageDraw
-
 from core import (
     calculate_ink_ratio,
     extract_cjk_text,
@@ -9,6 +7,7 @@ from core import (
     score_kanji_attempt,
     select_best_kanji_candidate,
 )
+from PIL import Image, ImageDraw
 
 
 class KanjiCoreUtilsTests(unittest.TestCase):

@@ -1,437 +1,276 @@
 "use client"
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { useRouter } from "next/navigation"
-import { toast } from "sonner"
-import Image from "next/image"
-import { useIsMobile } from "@/hooks/use-mobile"
-import { useMemo, useCallback, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from "framer-motion"
-import { useSidebar } from "@/hooks/use-sidebar"
-import { CARD_IMAGE_DIMENSIONS, studyImages, studyOptions, ENABLED_FEATURES } from "./constants"
-import { createSwapy } from 'swapy'
-import { useSortedStudyOptions, useStudyCardOrderStore } from '@/stores/study-card-order-store'
-import { navigateWithTransition } from '@/lib/view-transitions'
-import type { Swapy, SwapEvent, SwapStartEvent, SwapEndEvent } from '@/types/swapy'
 
-/**
- * Study Session Hub Component
- * 
- * Main component for the study session selection interface.
- * Features:
- * - Drag-and-drop card reordering with Swapy library
- * - Smooth view transitions for navigation
- * - Persistent card order across sessions
- * - Responsive design with mobile optimizations
- * 
- * @returns JSX element containing the study session hub
- */
+import { useState } from "react"
+import Link from "next/link"
+import { LearnerMochi } from "@/components/coach/mochi-rewards"
+import { useRouter, useSearchParams } from "next/navigation"
+import { useAuth } from "@clerk/nextjs"
+import { ArrowDown, ArrowRight, ArrowUp, GripVertical, ListOrdered, RotateCcw, Star } from "lucide-react"
+import { useQuickStats } from "@/hooks/api/useDashboard"
+import { useSubscription } from "@/components/subscription/subscription-gate"
+import { useStudyCardOrderStore } from "@/stores/study-card-order-store"
+import { newStudySessionPath } from "@/lib/study-session-path"
+import { shortcutLimit, useStudyShortcuts } from "@/stores/study-shortcuts"
+import { StudyShortcuts } from "./shortcuts"
+import styles from "./hub.module.css"
+import type { StudyOption } from "./constants"
+
+const groupNames = ["All", "JLPT", "Speak & write", "Get help"]
+const groups = [
+  [],
+  ["words", "kanji", "reading", "grammar"],
+  ["drawing", "speech", "companion-study"],
+  ["chat", "agent"],
+]
+
 export function StudySessionHub() {
   const router = useRouter()
-  // const { createSession, isLoading } = useCreateStudySession()
-  // const { data: groups } = useGroups()
-  const isMobile = useIsMobile()
-  const { isExpanded, setIsExpanded } = useSidebar()
+  const { isSignedIn } = useAuth()
+  const { hasActiveSubscription, isLoaded } = useSubscription()
+  const { data } = useQuickStats()
+  const due = data?.items_in_review ?? 0
+  const review = isSignedIn && hasActiveSubscription && due > 0
+  const { options, customized, setCardOrder, resetOrder } = useStudyCardOrderStore()
+  const { pinned, toggle, full } = useStudyShortcuts()
+  const tourStep = useSearchParams().get("tour")
+  const [selected, setFilter] = useState(0)
+  const filter =
+    tourStep && options.some((o) => o.type === tourStep) && !groups[selected].includes(tourStep)
+      ? 0
+      : selected
+  const [editing, setEditing] = useState(false)
+  const [announcement, setAnnouncement] = useState("")
+  const [drag, setDrag] = useState<number | null>(null)
 
-  // Swapy refs and state for drag-and-drop functionality
-  const containerRef = useRef<HTMLDivElement>(null)
-  const swapyInstance = useRef<Swapy | null>(null)
+  function move(from: number, to: number) {
+    if (from === to || !options[from] || !options[to]) return
+    const order = options.map((option) => option.type)
+    const [item] = order.splice(from, 1)
+    order.splice(to, 0, item)
+    setCardOrder(order)
+    setAnnouncement(`${options[from].title} moved to position ${to + 1}.`)
+  }
 
-  // Get sorted study options based on user's preferred order
-  // This ensures cards appear in the order the user has arranged them
-  const sortedStudyOptions = useSortedStudyOptions()
-
-
-  // Move prefetching to useEffect to ensure it only runs on client
-  useEffect(() => {
-    studyOptions.forEach(option => {
-      router.prefetch(`/study/${option.type}`)
-    })
-  }, [router])
-
-  // Preload study images using the window.Image constructor
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      Object.values(studyImages).forEach((src) => {
-        const img = new window.Image();
-        img.src = src;
-      });
-    }
-  }, []);
-
-  // Initialize Swapy for drag-and-drop functionality
-  // Disabled on mobile to prevent swipe/scroll conflicts
-  useEffect(() => {
-    // Skip Swapy initialization on mobile devices or during hydration
-    // Only initialize when we're certain it's desktop (isMobile === false)
-    if (isMobile === true || isMobile === undefined) {
-      return;
-    }
-
-    if (containerRef.current && sortedStudyOptions.length > 0) {
-      // Add a small delay to ensure DOM is ready
-      const timer = setTimeout(() => {
-        if (containerRef.current) {
-          // Create Swapy instance with smooth animations
-          swapyInstance.current = createSwapy(containerRef.current, {
-            animation: 'dynamic',  // Smooth dynamic animations
-            swapMode: 'drop',      // Trigger swap on drop
-            dragAxis: 'both',      // Allow dragging in both directions
-          });
-
-          // Handle swap events to persist new order
-          swapyInstance.current.onSwap((event: SwapEvent) => {
-            const newOrder = event.newSlotItemMap.asArray.map((item) => item.item);
-
-            // Convert item IDs back to type names (remove 'item-' prefix)
-            const typeOrder = newOrder.map(itemId => itemId.replace('item-', ''));
-
-            // Update the store with new order to persist across sessions
-            const { setCardOrder } = useStudyCardOrderStore.getState();
-            setCardOrder(typeOrder);
-          });
-
-          // Handle drag start for visual feedback
-          swapyInstance.current.onSwapStart((event: SwapStartEvent) => {
-          });
-
-          // Handle drag end for cleanup and feedback
-          swapyInstance.current.onSwapEnd((event: SwapEndEvent) => {
-          });
-        }
-      }, 100);
-
-      return () => {
-        clearTimeout(timer);
-        // Cleanup Swapy instance on unmount to prevent memory leaks
-        if (swapyInstance.current) {
-          swapyInstance.current.destroy();
-        }
-      };
-    }
-  }, [sortedStudyOptions, isMobile]); // Re-run when sortedStudyOptions or isMobile changes
-
-  /**
-   * Start a study session with smooth view transitions
-   * 
-   * @param type - The type of study session to start
-   * @param disabled - Whether the session is disabled
-   */
-  const startSession = useCallback(async (type: string, disabled?: boolean) => {
-    try {
-      // Always minimize sidebar when clicking a card for better UX
-      setIsExpanded(false)
-
-      if (disabled || !ENABLED_FEATURES.has(type)) {
-        toast.error("Feature disabled during database migration")
-        return
-      }
-
-      // For word, kanji, grammar, reading flashcards, and word-builder, route directly with view transition
-      if (type === "words" || type === "kanji" || type === "grammar" || type === "reading" || type === "word-builder") {
-        await navigateWithTransition(router, `/study/${type}`, {
-          transitionName: 'page',  // Use page transition for smooth navigation
-        })
-        return
-      }
-
-      // For chat, generate a session ID and route to chat page
-      if (type === "chat") {
-        // Generate a unique session ID (using timestamp + random for uniqueness)
-        const sessionId = `chat-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-        await navigateWithTransition(router, `/study/chat/${sessionId}`, {
-          transitionName: 'page',
-        })
-        return
-      }
-
-      // For agent (Learning Resources), generate a session ID and route to agent page
-      if (type === "agent") {
-        // Generate a unique session ID (using timestamp + random for uniqueness)
-        const sessionId = `agent-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-        await navigateWithTransition(router, `/study/agent/${sessionId}`, {
-          transitionName: 'page',
-        })
-        return
-      }
-
-      // For drawing (Writing Practice), generate a session ID and route to drawing page
-      if (type === "drawing") {
-        // Generate a unique session ID (using timestamp + random for uniqueness)
-        const sessionId = `drawing-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-        await navigateWithTransition(router, `/study/drawing/${sessionId}`, {
-          transitionName: 'page',
-        })
-        return
-      }
-
-      // For speech study, generate a session ID and route to speech page
-      if (type === "speech") {
-        // Generate a unique session ID (using timestamp + random for uniqueness)
-        const sessionId = `speech-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-        await navigateWithTransition(router, `/study/speech/${sessionId}`, {
-          transitionName: 'page',
-        })
-        return
-      }
-
-      // For companion-study, generate a session ID and route to companion page
-      if (type === "companion-study") {
-        // Generate a unique session ID (using timestamp + random for uniqueness)
-        const sessionId = `companion-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-        await navigateWithTransition(router, `/study/companion-study/${sessionId}`, {
-          transitionName: 'page',
-        })
-        return
-      }
-
-      // TEMPORARILY DISABLED DUE TO DATABASE MIGRATION ISSUES
-      // For other features, show disabled message
-      toast.error("This feature is temporarily disabled due to database migration")
-    } catch (error) {
-      console.error('Failed to create session:', error)
-      toast.error("Failed to start session")
-    }
-  }, [router, setIsExpanded])
-
-  /**
-   * Mobile-specific StudyCard component with horizontal rectangular layout
-   * 
-   * Features:
-   * - Content on left, image on right
-   * - No button - entire card is clickable
-   * - Compact design optimized for mobile
-   */
-  const MobileStudyCard = useMemo(() => ({
-    title,
-    description,
-    icon,
-    image,
-    type
-  }: {
-    title: string;
-    description: string;
-    icon: React.ReactNode;
-    image: string;
-    type: string;
-    disabled?: boolean;
-    reason?: string;
-  }) => {
-    const isEnabled = ENABLED_FEATURES.has(type)
-
-    return (
-      <motion.div
-        whileTap={{ scale: 0.97 }}
-        transition={{ duration: 0.2 }}
-      >
-        <Card
-          className={`glass-card relative overflow-hidden flex flex-row h-full ${isEnabled ? 'cursor-pointer' : 'opacity-60'}`}
-          onClick={() => startSession(type, !isEnabled)}
-        >
-          {/* Content on left */}
-          <div className="grow flex flex-col justify-center p-4 z-10 min-w-0">
-            <div className="flex items-center gap-2 mb-1.5">
-              {icon}
-              <h3 className="text-base font-semibold leading-tight line-clamp-1">{title}</h3>
-            </div>
-            <p className="text-xs text-muted-foreground line-clamp-2">
-              {description}
-              {!isEnabled && (
-                <span className="block text-[10px] text-amber-500 mt-1">Temporarily disabled</span>
-              )}
-            </p>
-          </div>
-
-          {/* Image on right */}
-          <div className="shrink-0 w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center p-3 z-10">
-            <motion.div
-              className="relative w-full h-full"
-              whileTap={{ scale: 0.9 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Image
-                src={image}
-                alt={`${title} background`}
-                width={CARD_IMAGE_DIMENSIONS.medium.width}
-                height={CARD_IMAGE_DIMENSIONS.medium.height}
-                className="object-contain"
-                sizes="(max-width: 640px) 96px, 112px"
-                priority={true}
-                loading="eager"
-                placeholder="blur"
-                blurDataURL="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='100%25' height='100%25' fill='%23f3f4f6'/%3E%3C/svg%3E"
-              />
-              {!isEnabled && (
-                <div className="absolute inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center text-white text-[10px] font-medium">
-                  Disabled
-                </div>
-              )}
-            </motion.div>
-          </div>
-        </Card>
-      </motion.div>
+  function item(option: StudyOption, index: number) {
+    const { type, title, icon: Icon } = option
+    const saved = pinned.includes(type)
+    const pinLabel = (saved ? "Unpin " : "Pin ") + title
+    const body = (
+      <>
+        <Icon size={23} strokeWidth={1.8} aria-hidden />
+        <span>
+          <strong>{title}</strong>
+          <small>{option.description}</small>
+        </span>
+        {!editing && !isSignedIn && <ArrowRight className={styles.arrow} size={18} aria-hidden />}
+      </>
     )
-  }, [startSession]);
-
-  /**
-   * Memoized StudyCard component for optimal performance (Desktop)
-   * 
-   * Each card represents a study option with:
-   * - Interactive hover and tap animations
-   * - Disabled state handling
-   * - Responsive design for mobile/desktop
-   * - Integration with Swapy for drag-and-drop
-   */
-  const StudyCard = useMemo(() => ({
-    title,
-    description,
-    icon,
-    image,
-    type
-  }: {
-    title: string;
-    description: string;
-    icon: React.ReactNode;
-    image: string;
-    type: string;
-    disabled?: boolean;
-    reason?: string;
-  }) => (
-    <motion.div
-      whileHover={{ scale: 1.02 }}  // Subtle hover effect
-      whileTap={{ scale: 0.95 }}    // Tap feedback
-      transition={{ duration: 0.2 }}
-    >
-      <Card
-        className={`glass-card relative overflow-hidden flex flex-col h-full min-h-[320px] ${ENABLED_FEATURES.has(type) ? 'cursor-pointer' : 'opacity-60'}`}
-        onClick={() => startSession(type, !ENABLED_FEATURES.has(type))}
+    return (
+      <li
+        className={styles.entry}
+        data-study-type={type}
+        id={`study-card-${type}`}
+        key={type}
+        onDragOver={(event) => {
+          if (drag !== null) event.preventDefault()
+        }}
+        onDrop={(event) => {
+          if (drag !== null) {
+            event.preventDefault()
+            move(drag, index)
+            setDrag(null)
+          }
+        }}
       >
-        <CardHeader className="z-10 pb-0 shrink-0">
-          <CardTitle className="flex items-center gap-2 text-base sm:text-lg mb-2">
-            {icon}
-            {title}
-          </CardTitle>
-          <CardDescription className="text-xs sm:text-sm line-clamp-2 min-h-10">
-            {description}
-            {!ENABLED_FEATURES.has(type) && (
-              <span className="block text-[10px] sm:text-xs text-amber-500 mt-1">Temporarily disabled</span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grow flex justify-center items-center py-2 sm:py-4 z-10">
-          <motion.div
-            className="relative w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.9 }}
-            transition={{ duration: 0.2 }}
-          >
-            <Image
-              src={image}
-              alt={`${title} background`}
-              width={CARD_IMAGE_DIMENSIONS.large.width}
-              height={CARD_IMAGE_DIMENSIONS.large.height}
-              className="object-contain"
-              sizes="(max-width: 640px) 80px, (max-width: 768px) 112px, 128px"
-              priority={true}
-              loading="eager"
-              placeholder="blur"
-              blurDataURL="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='100%25' height='100%25' fill='%23f3f4f6'/%3E%3C/svg%3E"
-            />
-            {!ENABLED_FEATURES.has(type) && (
-              <div className="absolute inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center text-white text-xs sm:text-sm font-medium">
-                Disabled
-              </div>
-            )}
-          </motion.div>
-        </CardContent>
-        <CardFooter className="z-10 pt-0 pb-4 px-6">
-          <motion.div
-            className="w-full"
-            whileTap={{ scale: 0.95 }}
-            transition={{ duration: 0.2 }}
-          >
-            <Button
-              className="w-full text-sm sm:text-base font-medium bg-primary text-primary-foreground hover:brightness-95 border-0 shadow-md"
-              disabled={!ENABLED_FEATURES.has(type)}
+        {editing ? (
+          <>
+            <div
+              className={styles.row}
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer.setData("text/plain", type)
+                setDrag(index)
+              }}
+              onDragEnd={() => setDrag(null)}
             >
-              {ENABLED_FEATURES.has(type)
-                ? (isMobile ? `Start ${title.split(' ')[0]}` : `Start ${title}`)
-                : 'Disabled'}
-            </Button>
-          </motion.div>
-        </CardFooter>
-      </Card>
-    </motion.div>
-  ), [isMobile, startSession]);
+              <GripVertical size={16} aria-hidden />
+              {body}
+            </div>
+            {[-1, 1].map((step) => (
+              <button
+                key={step}
+                type="button"
+                className={styles.control}
+                aria-label={`Move ${title} ${step === -1 ? "up" : "down"}`}
+                disabled={!options[index + step]}
+                onClick={() => move(index, index + step)}
+              >
+                {step === -1 ? <ArrowUp size={17} /> : <ArrowDown size={17} />}
+              </button>
+            ))}
+          </>
+        ) : (
+          <>
+            {option.session ? (
+              <button
+                type="button"
+                className={styles.row}
+                onClick={() => router.push(newStudySessionPath(type))}
+              >
+                {body}
+              </button>
+            ) : (
+              <Link className={styles.row} href={`/study/${type}`}>
+                {body}
+              </Link>
+            )}
+            {isSignedIn && (
+              <button
+                type="button"
+                aria-pressed={saved}
+                aria-label={pinLabel}
+                title={full && !saved ? "Unpin an activity to add another" : pinLabel}
+                className={styles.control}
+                disabled={full && !saved}
+                onClick={() => {
+                  const stored = toggle(type)
+                  const message = saved ? title + " unpinned." : title + " pinned."
+                  setAnnouncement(stored === false ? message + " Saved for this tab only." : message)
+                }}
+              >
+                <Star aria-hidden size={21} strokeWidth={1.7} />
+              </button>
+            )}
+          </>
+        )}
+      </li>
+    )
+  }
+
+  function category(title: string, ids: string[]) {
+    return (
+      <section>
+        <h3>{title}</h3>
+        <ol>{options.filter((option) => ids.includes(option.type)).map(item)}</ol>
+      </section>
+    )
+  }
 
   return (
-    <motion.div
-      className="space-y-4 sm:space-y-8 px-2 sm:px-0"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
-      {/* 
-        Grid container with Swapy integration:
-        - ref={containerRef} connects to Swapy instance
-        - data-swapy-slot attributes identify draggable slots
-        - data-swapy-item attributes identify draggable items
-        - Responsive grid layout for different screen sizes
-        - Mobile: Rectangular cards with flexible height
-        - Desktop: Square cards with fixed minimum height
-      */}
-      <div
-        ref={containerRef}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-stretch"
-        style={isMobile ? {} : { gridAutoRows: 'minmax(320px, auto)' }}
+    <div className={styles.hub}>
+      <section
+        id="study-hub-header"
+        className="relative isolate flex items-center justify-between overflow-hidden bg-[var(--blue)] px-5 py-7 text-[var(--paper)] sm:px-10 sm:py-9"
       >
-        <AnimatePresence>
-          {sortedStudyOptions.map((option, index) => (
-            <motion.div
-              key={option.type}
-              data-swapy-slot={`slot-${option.type}`}  // Swapy slot identifier
-              className="h-full"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{
-                duration: 0.3,
-                delay: index * 0.05  // Staggered animation for visual appeal
+        <div className="relative z-10">
+          <h1 className="max-w-[9ch] text-[clamp(1.8rem,5vw,4.6rem)] sm:max-w-[13ch] leading-[1.02] font-bold tracking-[-.05em]">
+            {review ? (
+              <>
+                You have{" "}
+                <span className="text-[var(--sun)]">
+                  {due} {due === 1 ? "review" : "reviews"}.
+                </span>
+              </>
+            ) : hasActiveSubscription ? (
+              <>
+                Time to <span className="text-[var(--sun)]">practice.</span>
+              </>
+            ) : (
+              <>
+                Your first <span className="text-[var(--sun)]">Japanese words.</span>
+              </>
+            )}
+          </h1>
+          <Link
+            href={review ? "/srs-review" : hasActiveSubscription ? "/study/words" : "/learn"}
+            className="mt-5 inline-flex min-h-12 items-center gap-4 bg-[var(--sun)] px-4 font-semibold text-[var(--ink)] hover:underline sm:gap-8 sm:px-6 sm:text-lg"
+          >
+            {review ? "Review now" : hasActiveSubscription ? "Practice words" : "Try a free lesson"}
+            <ArrowRight className="size-5" aria-hidden />
+          </Link>
+        </div>
+        <LearnerMochi
+          width={320}
+          height={285}
+          pose="hello"
+          alt=""
+          className="absolute right-3 top-[8%] z-0 h-[56%] w-[38%] object-contain object-right sm:right-[5%] sm:h-[86%] sm:w-[35%]"
+        />
+      </section>
+
+      {isSignedIn && !editing && !tourStep && <StudyShortcuts />}
+      <section aria-labelledby="activities" className={styles.activities} data-editing={editing || undefined}>
+        <div className={styles.top}>
+          <h2 id="activities" className={styles.title}>
+            Study activities
+          </h2>
+          <div className={styles.actions}>
+            {editing && (
+              <button type="button" onClick={resetOrder}>
+                <RotateCcw size={16} />
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={editing}
+              onClick={() => {
+                setFilter(0)
+                setEditing(!editing)
               }}
             >
-              <div 
-                data-swapy-item={`item-${option.type}`} 
-                id={`study-card-${option.type}`}
-                className="h-full"
+              <ListOrdered size={17} />
+              {editing ? "Done" : "Reorder"}
+            </button>
+          </div>
+        </div>
+        {!hasActiveSubscription && isLoaded && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            These activities require a study plan.{" "}
+            <Link href="/pricing" className="font-semibold text-primary underline underline-offset-4">
+              See plans
+            </Link>
+          </p>
+        )}
+        {!editing && (
+          <div className={styles.filters}>
+            {groupNames.map((name, index) => (
+              <button
+                type="button"
+                key={name}
+                onClick={() => setFilter(index)}
+                aria-pressed={filter === index}
               >
-                {isMobile ? (
-                  <MobileStudyCard
-                    title={option.title}
-                    description={option.description}
-                    icon={option.icon}
-                    image={option.image}
-                    type={option.type}
-                    disabled={option.disabled}
-                    reason={option.reason}
-                  />
-                ) : (
-                  <StudyCard
-                    title={option.title}
-                    description={option.description}
-                    icon={option.icon}
-                    image={option.image}
-                    type={option.type}
-                    disabled={option.disabled}
-                    reason={option.reason}
-                  />
-                )}
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-    </motion.div>
+                {name}
+              </button>
+            ))}
+            <Link href="/study/courses">
+              Courses <ArrowRight size={16} />
+            </Link>
+          </div>
+        )}
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
+        {full && !editing && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            {shortcutLimit} pinned. Unpin one to add another.
+          </p>
+        )}
+        {!editing && !filter && !customized ? (
+          <div className={styles.grouped}>
+            <div>{category("Read & review", [...groups[1], "word-builder"])}</div>
+            <div>
+              {category(groupNames[2], groups[2])}
+              {category(groupNames[3], groups[3])}
+            </div>
+          </div>
+        ) : (
+          <ol className={styles.flat}>
+            {options.filter((option) => !filter || groups[filter].includes(option.type)).map(item)}
+          </ol>
+        )}
+      </section>
+    </div>
   )
 }
-
-

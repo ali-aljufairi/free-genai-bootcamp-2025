@@ -1,10 +1,5 @@
 package kanji
 
-import (
-	"encoding/json"
-)
-
-// convertModelToKanji converts database model to response type
 func convertModelToKanji(k KanjiModel) Kanji {
 	meanings := make([]string, 0)
 	if len(k.Meanings) > 0 {
@@ -29,7 +24,6 @@ func convertModelToKanji(k KanjiModel) Kanji {
 	}
 }
 
-// convertModelsToKanji converts slice of database models to response types
 func convertModelsToKanji(kanji []KanjiModel) []Kanji {
 	result := make([]Kanji, len(kanji))
 	for i, k := range kanji {
@@ -38,7 +32,6 @@ func convertModelsToKanji(kanji []KanjiModel) []Kanji {
 	return result
 }
 
-// buildSearchParams builds search parameters from query strings
 func buildSearchParams(query string, jlpt *int, strokesMin *int, strokesMax *int, hasSVG *bool,
 	frequencyMin *int, frequencyMax *int, onyomi *bool, kunyomi *bool, components *string,
 	groupIDs []int64, limit *int, offset *int) KanjiSearchParams {
@@ -88,26 +81,6 @@ func buildSearchParams(query string, jlpt *int, strokesMin *int, strokesMax *int
 	return params
 }
 
-// parseMeaningsFromJSONB parses JSONB meanings field
-func parseMeaningsFromJSONB(data interface{}) []string {
-	if data == nil {
-		return []string{}
-	}
-
-	var meanings []string
-	bytes, ok := data.([]byte)
-	if !ok {
-		return []string{}
-	}
-
-	if err := json.Unmarshal(bytes, &meanings); err != nil {
-		return []string{}
-	}
-
-	return meanings
-}
-
-// calculateTotalPages calculates total pages from total count and page size
 func calculateTotalPages(total int64, pageSize int) int64 {
 	if pageSize <= 0 {
 		return 0

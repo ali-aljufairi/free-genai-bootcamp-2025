@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Check development dependencies
 set -euo pipefail
 
 echo "Checking dependencies..."
-deps=(go bun docker)
+deps=(go node pnpm docker)
 optional=(air psql)
 missing=()
 for dep in "${deps[@]}"; do

@@ -1,14 +1,16 @@
 package grammar
 
 import (
+	"errors"
 	"fmt"
-	"lang-portal/internal/repositories"
 	"strconv"
 
+	"lang-portal/internal/repositories"
+
 	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
 )
 
-// GrammarBrowseHandler handles grammar browsing operations
 type GrammarBrowseHandler struct {
 	store *repositories.GrammarStore
 }
@@ -17,23 +19,20 @@ func NewGrammarBrowseHandler(store *repositories.GrammarStore) *GrammarBrowseHan
 	return &GrammarBrowseHandler{store: store}
 }
 
-// getUserID gets user ID from context - requires authentication
 func (h *GrammarBrowseHandler) getUserID(c *fiber.Ctx) (int64, error) {
-	// Get user ID from context (set by auth middleware)
 	userIDInterface := c.Locals("user_id")
 	if userIDInterface == nil {
 		return 0, fmt.Errorf("user not authenticated")
 	}
 
 	userID, ok := userIDInterface.(int64)
-	if !ok || userID == 0 {
+	if !ok || userID <= 0 {
 		return 0, fmt.Errorf("invalid user ID in context")
 	}
 
 	return userID, nil
 }
 
-// ListGrammarPoints lists all grammar points for user's JLPT level (and below)
 func (h *GrammarBrowseHandler) ListGrammarPoints(c *fiber.Ctx) error {
 	userID, err := h.getUserID(c)
 	if err != nil {
@@ -52,7 +51,6 @@ func (h *GrammarBrowseHandler) ListGrammarPoints(c *fiber.Ctx) error {
 	return c.JSON(grammarPoints)
 }
 
-// GetGrammarPointDetail gets a full grammar point with all details
 func (h *GrammarBrowseHandler) GetGrammarPointDetail(c *fiber.Ctx) error {
 	userID, err := h.getUserID(c)
 	if err != nil {
@@ -61,15 +59,8 @@ func (h *GrammarBrowseHandler) GetGrammarPointDetail(c *fiber.Ctx) error {
 		})
 	}
 
-	grammarIDStr := c.Params("id")
-	if grammarIDStr == "" {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "Grammar point ID is required",
-		})
-	}
-
-	grammarID, err := strconv.ParseInt(grammarIDStr, 10, 64)
-	if err != nil {
+	grammarID, err := strconv.ParseInt(c.Params("id"), 10, 32)
+	if err != nil || grammarID <= 0 {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error": "Invalid grammar point ID",
 		})
@@ -82,10 +73,8 @@ func (h *GrammarBrowseHandler) GetGrammarPointDetail(c *fiber.Ctx) error {
 		})
 	}
 
-	// Check if user has already learned this grammar point
 	isLearned, err := h.store.CheckGrammarLearnedStatus(userID, grammarID)
 	if err == nil {
-		// Add learned status to response (we'll extend the type on frontend)
 		response := map[string]interface{}{
 			"id":         detail.ID,
 			"key":        detail.Key,
@@ -103,7 +92,6 @@ func (h *GrammarBrowseHandler) GetGrammarPointDetail(c *fiber.Ctx) error {
 	return c.JSON(detail)
 }
 
-// GetRecentGrammarProgress gets user's recently studied grammar points for chat context
 func (h *GrammarBrowseHandler) GetRecentGrammarProgress(c *fiber.Ctx) error {
 	userID, err := h.getUserID(c)
 	if err != nil {
@@ -112,7 +100,6 @@ func (h *GrammarBrowseHandler) GetRecentGrammarProgress(c *fiber.Ctx) error {
 		})
 	}
 
-	// Get limit from query param, default to 10
 	limitStr := c.Query("limit", "10")
 	limit, err := strconv.Atoi(limitStr)
 	if err != nil || limit < 1 || limit > 50 {
@@ -129,7 +116,6 @@ func (h *GrammarBrowseHandler) GetRecentGrammarProgress(c *fiber.Ctx) error {
 	return c.JSON(recentGrammar)
 }
 
-// MarkGrammarAsLearned marks a grammar point as learned and adds it to SRS
 func (h *GrammarBrowseHandler) MarkGrammarAsLearned(c *fiber.Ctx) error {
 	userID, err := h.getUserID(c)
 	if err != nil {
@@ -138,30 +124,19 @@ func (h *GrammarBrowseHandler) MarkGrammarAsLearned(c *fiber.Ctx) error {
 		})
 	}
 
-	grammarIDStr := c.Params("id")
-	if grammarIDStr == "" {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error": "Grammar point ID is required",
-		})
-	}
-
-	grammarID, err := strconv.ParseInt(grammarIDStr, 10, 64)
-	if err != nil {
+	grammarID, err := strconv.ParseInt(c.Params("id"), 10, 32)
+	if err != nil || grammarID <= 0 {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
 			"error": "Invalid grammar point ID",
 		})
 	}
 
-	// Verify grammar point exists
-	_, err = h.store.GetGrammarPointDetail(grammarID)
-	if err != nil {
+	err = h.store.MarkGrammarAsLearned(userID, grammarID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
 			"error": "Grammar point not found",
 		})
 	}
-
-	// Mark as learned using SRS function (correct = true means learned)
-	err = h.store.MarkGrammarAsLearned(userID, grammarID)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to mark grammar as learned",

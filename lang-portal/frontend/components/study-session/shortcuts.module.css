@@ -1,0 +1,37 @@
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 965px) {
+  .mobile {
+    display: block;
+  }
+  .mobile [role="group"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 18px;
+    border-block-end: 1px solid var(--border);
+    padding-block: 5px;
+  }
+  .mobile .label {
+    width: 100%;
+    padding-block: 5px 0;
+  }
+  .mobile :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    font-size: 15px;
+    font-weight: 550;
+  }
+  .mobile :is(a, button):hover,
+  .mobile svg {
+    color: var(--primary);
+  }
+}
