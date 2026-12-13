@@ -36,7 +36,7 @@ func start(db *gorm.DB, kind Kind, userID int64, config Config) (*Session, error
 		return nil, err
 	}
 	err = db.Raw(`INSERT INTO enhanced_study_sessions (user_id, session_type, notes, started_at)
-        VALUES (?, 'jlpt_practice', ?, ?) RETURNING id`, userID, string(notes), s.StartedAt).Scan(&s.ID).Error
+        VALUES (?, ?, ?, ?) RETURNING id`, userID, kind.sessionType(), string(notes), s.StartedAt).Scan(&s.ID).Error
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func grade(kind Kind, questions []Question, submission Submission, duration time
 
 func sessions(db *gorm.DB, kind Kind, userID int64) *gorm.DB {
 	return db.Table("enhanced_study_sessions").
-		Where("user_id = ? AND session_type IN ('jlpt_practice', 'vocabulary_review')", userID).
+		Where("user_id = ? AND session_type IN ('jlpt_practice', 'vocabulary_review', ?)", userID, kind.sessionType()).
 		Where("notes -> CAST(? AS text) IS NOT NULL", kind.configKey())
 }
 

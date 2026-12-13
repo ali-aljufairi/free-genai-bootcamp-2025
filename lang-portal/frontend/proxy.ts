@@ -97,6 +97,12 @@ function getAllowedHttpsSources(): string[] {
   ])
 }
 
+// Private origin that serves clips cut from the owner's Jellyfin library, such as
+// https://sorami-clips.example.ts.net. Allowed for video and posters only.
+function getClipMediaSources(): string[] {
+  return uniqueSources([toCspSource(process.env["MEDIA_CLIPS_ORIGIN"])])
+}
+
 function getAdditionalConnectHttpsSources(): string[] {
   return uniqueSources([
     toCspOrigin(process.env["SENTRY_DSN"]),
@@ -171,6 +177,7 @@ export default clerkMiddleware(
   () => {
     const isProduction = process.env["NODE_ENV"] === "production"
     const allowedHttpsSources = getAllowedHttpsSources()
+    const clipSources = getClipMediaSources()
     const connectHttpsSources = uniqueSources([...allowedHttpsSources, ...getAdditionalConnectHttpsSources()])
     const allowedWssSources = uniqueSources(allowedHttpsSources.map(toWebSocketSource))
     const devHttpSources = isProduction ? [] : ["http://localhost:*", "http://127.0.0.1:*"]
@@ -187,7 +194,7 @@ export default clerkMiddleware(
             "blob:",
           ]),
           "style-src": allowedHttpsSources,
-          "img-src": uniqueSources([...allowedHttpsSources, "data:", "blob:"]),
+          "img-src": uniqueSources([...allowedHttpsSources, ...clipSources, "data:", "blob:"]),
           "font-src": uniqueSources(["self", ...allowedHttpsSources, "data:"]),
           "connect-src": uniqueSources([
             "https://metrics.aljufairi.org",
@@ -197,7 +204,7 @@ export default clerkMiddleware(
             ...devWsSources,
           ]),
           "frame-src": uniqueSources([...allowedHttpsSources, "blob:", "data:", "about:"]),
-          "media-src": uniqueSources(["self", ...allowedHttpsSources, "blob:", "data:"]),
+          "media-src": uniqueSources(["self", ...allowedHttpsSources, ...clipSources, "blob:", "data:"]),
           "object-src": ["none"],
           "base-uri": ["self"],
           "form-action": allowedHttpsSources,

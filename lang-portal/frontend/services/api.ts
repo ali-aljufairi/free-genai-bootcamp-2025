@@ -18,6 +18,9 @@ import type {
   ReadingQuizSession,
   ReadingSubmission,
   ReadingResult,
+  ClipLibrary,
+  ClipQuizConfig,
+  ClipQuizSession,
   WordBuilderConfig,
   WordBuilderSession,
   WordBuilderRefreshRequest,
@@ -89,6 +92,13 @@ export function createApiService(client: ApiClient) {
       client.post<ReadingResult>(endpoint("/reading/submit"), submission),
   }
 
+  const clipsApi = {
+    library: () => client.get<ClipLibrary>(endpoint("/clips/library")),
+    start: (config: ClipQuizConfig) => client.post<ClipQuizSession>(endpoint("/clips/start"), config),
+    submit: (submission: GrammarSubmission) =>
+      client.post<GrammarResult>(endpoint("/clips/submit"), submission),
+  }
+
   const wordBuilderApi = {
     start: (config: WordBuilderConfig) =>
       client.post<WordBuilderSession>(endpoint("/word-builder/start"), config),
@@ -125,6 +135,7 @@ export function createApiService(client: ApiClient) {
     flashcardsV2: flashcardsV2Api,
     grammar: grammarApi,
     reading: readingApi,
+    clips: clipsApi,
     wordBuilder: wordBuilderApi,
     subscription: subscriptionApi,
   }

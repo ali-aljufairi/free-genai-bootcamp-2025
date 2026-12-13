@@ -23,6 +23,7 @@ const pages = [
   "/srs-review/vocabulary",
   "/study",
   "/study/[type]/[id]",
+  "/study/clips",
   "/study/companion-study/[id]",
   "/study/courses",
   "/study/flashcards",

@@ -339,6 +339,48 @@ export interface ReadingSubmission {
   answers: ReadingAnswer[]
 }
 
+export type ClipQuestionType = "listening" | "cloze" | "meaning" | "all"
+
+export interface ClipQuizConfig {
+  level: 0
+  question_type: ClipQuestionType
+  use_srs: boolean
+  question_count: number
+  shuffle_options: boolean
+  required_correct_count?: number
+  series?: string
+}
+
+export interface ClipMedia {
+  url: string
+  poster_url?: string | null
+  series: string
+  title: string
+  episode?: string
+  duration_ms: number
+}
+
+export interface ClipQuestion extends GrammarQuestion {
+  clip?: ClipMedia
+}
+
+export interface ClipQuizSession {
+  id: number
+  user_id: number
+  config: ClipQuizConfig
+  questions: ClipQuestion[]
+  started_at: string
+  ended_at?: string
+  score?: number
+  total: number
+}
+
+export interface ClipLibrary {
+  series: { title: string; clips: number; due: number }[]
+  total: number
+  due: number
+}
+
 export interface ReadingResult {
   session_id: number
   score: number

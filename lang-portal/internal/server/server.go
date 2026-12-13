@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"lang-portal/internal/handlers/clips"
 	"log"
 
 	"github.com/gofiber/fiber/v2"
@@ -11,6 +12,8 @@ import (
 type FiberServer struct {
 	App        *fiber.App
 	postgresDB *gorm.DB
+	// clipSync is nil unless the home media server sync is configured.
+	clipSync *clips.Settings
 }
 
 func NewFiberServer(postgresDB *gorm.DB) (*FiberServer, error) {
@@ -23,11 +26,17 @@ func NewFiberServer(postgresDB *gorm.DB) (*FiberServer, error) {
 		return nil, fmt.Errorf("initialize Clerk authentication: %w", err)
 	}
 
+	clipSync, err := clips.SettingsFromEnv()
+	if err != nil {
+		return nil, err
+	}
+
 	server := &FiberServer{
 		App: fiber.New(fiber.Config{
 			DisableStartupMessage: false,
 		}),
 		postgresDB: postgresDB,
+		clipSync:   clipSync,
 	}
 
 	server.App.Hooks().OnShutdown(func() error {

@@ -1,10 +1,11 @@
 import { LearnerMochi, EarnedPoints } from "@/components/coach/mochi-rewards"
 import Link from "next/link"
 import { Check, RotateCcw, X } from "lucide-react"
-import type { Session, Score } from "./session"
+import { ClipPlayer } from "@/components/study/clips/clip-player"
+import type { Prompt, Score } from "./session"
 
 interface ResultsProps {
-  session: Session
+  session: { prompts: Prompt[] }
   result: Score
   review: boolean
   start: () => void
@@ -63,6 +64,14 @@ export function Results({ session, result, review, start, reset }: ResultsProps)
                 )}
                 <p className="font-medium text-[var(--success)]">{prompt.options[answer.correct_index]}</p>
                 {prompt.explanation && <p className="whitespace-pre-line">{prompt.explanation}</p>}
+                {prompt.clip && (
+                  <details>
+                    <summary className="cursor-pointer text-primary">Replay clip</summary>
+                    <div className="mt-2 max-w-xl">
+                      <ClipPlayer clip={prompt.clip} />
+                    </div>
+                  </details>
+                )}
                 {prompt.passage && (
                   <details>
                     <summary className="cursor-pointer text-primary">Read passage</summary>

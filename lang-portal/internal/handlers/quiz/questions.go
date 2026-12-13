@@ -22,6 +22,9 @@ const ValidQuestionSQL = `NULLIF(TRIM(q.question_text), '') IS NOT NULL
     ELSE FALSE END`
 
 func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question, error) {
+	if kind == Clips {
+		return clipQuestions(db, userID, config)
+	}
 	table, tag, passage := "jlpt_reading_questions AS q", "read", readingPassageSQL
 	if kind == Grammar {
 		table, tag = "jlpt_grammar_questions AS q", "grammar"
