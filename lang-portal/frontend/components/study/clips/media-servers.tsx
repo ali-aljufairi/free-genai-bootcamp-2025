@@ -172,7 +172,7 @@ export function MediaServers({ userId }: { userId: string }) {
           </label>
           <button type="submit" className="action" disabled={create.isPending || !name.trim()}>
             {create.isPending ? <LoaderCircle className="size-4 animate-spin" /> : null}
-            Link a server
+            <span>Link a server</span>
           </button>
           {create.isError && (
             <p role="alert" className="w-full">
