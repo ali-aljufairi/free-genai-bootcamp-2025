@@ -125,7 +125,42 @@ async function commandSearch(page) {
   await expect(input).toHaveValue("")
   await expect(input).toBeFocused()
   await input.press("ArrowUp")
-  await expect(selected).toBeInViewport({ ratio: 1 })
+  await expect(selected)
+    .toBeInViewport({ ratio: 1 })
+    .catch(async (error) => {
+      // Temporary readings to find why the last command is clipped on narrow screens.
+      const sizes = await selected.evaluate((option) => {
+        const box = (el) => {
+          if (!el) return null
+          const r = el.getBoundingClientRect()
+          const s = getComputedStyle(el)
+          return {
+            top: r.top,
+            bottom: r.bottom,
+            height: r.height,
+            clientHeight: el.clientHeight,
+            scrollHeight: el.scrollHeight,
+            scrollTop: el.scrollTop,
+            maxHeight: s.maxHeight,
+            paddingBlock: s.paddingTop + " " + s.paddingBottom,
+            overflowY: s.overflowY,
+          }
+        }
+        const list = option.closest('[role="listbox"]')
+        return {
+          window: [innerWidth, innerHeight],
+          visualViewport: visualViewport && [visualViewport.height, visualViewport.offsetTop],
+          html: box(document.documentElement),
+          option: box(option),
+          listbox: box(list),
+          palette: box(list?.parentElement),
+          options: list?.children.length,
+        }
+      })
+      throw new Error(error.message + "\nCommand menu sizes: " + JSON.stringify(sizes, null, 2), {
+        cause: error,
+      })
+    })
   await input.press("ArrowDown")
   await expect(selected).toHaveText("Today")
   await input.press("Tab")
