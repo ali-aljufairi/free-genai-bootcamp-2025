@@ -185,7 +185,12 @@ export function useCompanionCallSession({ sessionId, onComplete }: CompanionStud
           call_started: String(Boolean(started)),
         },
         contexts: {
-          vapi: { type: details.type, stage: details.stage, status: details.status, message: details.message },
+          vapi: {
+            type: details.type,
+            stage: details.stage,
+            status: details.status,
+            message: details.message,
+          },
         },
         extra: { sessionId, assistantId, attempts, vapiEvent: error },
       })

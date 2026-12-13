@@ -81,6 +81,10 @@ function findStatus(value: unknown, depth = 0): number | undefined {
   return undefined
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+}
+
 function asText(value: unknown) {
   return value == null ? undefined : String(value)
 }
@@ -90,8 +94,8 @@ export function describeVapiError(error: unknown): VapiErrorDetails {
   if (error instanceof Error) {
     return { message: error.message || error.name, code: asText((error as { code?: unknown }).code) }
   }
-  const record = (error && typeof error === "object" ? error : {}) as Record<string, unknown>
-  const nested = (record.error && typeof record.error === "object" ? record.error : {}) as Record<string, unknown>
+  const record = asRecord(error)
+  const nested = asRecord(record.error)
   return {
     type: typeof record.type === "string" ? record.type : undefined,
     stage: typeof record.stage === "string" ? record.stage : undefined,
@@ -106,7 +110,11 @@ export function describeVapiError(error: unknown): VapiErrorDetails {
 // reason, so report Vapi errors as a real Error whose message says what failed.
 export function toVapiException(error: unknown, details = describeVapiError(error)): Error {
   if (error instanceof Error) return error
-  const where = [details.type, details.stage && `stage ${details.stage}`, details.status && `HTTP ${details.status}`]
+  const where = [
+    details.type,
+    details.stage && `stage ${details.stage}`,
+    details.status && `HTTP ${details.status}`,
+  ]
     .filter(Boolean)
     .join(", ")
   const exception = new Error(where ? `${details.message} (${where})` : details.message)
@@ -118,7 +126,9 @@ export function isRecoverableError(error: unknown) {
   const details = describeVapiError(error)
   const { status } = details
   if (status !== undefined && status >= 400 && status < 500 && status !== 408) return false
-  const description = [details.message, details.type, details.code, details.nestedType].join(" ").toLowerCase()
+  const description = [details.message, details.type, details.code, details.nestedType]
+    .join(" ")
+    .toLowerCase()
   if (/unauthorized|forbidden|invalid|permission|not allowed|not found|401|403|404/.test(description))
     return false
   return /network|timeout|timed out|connection|socket|disconnected|failed to connect|failed to fetch/.test(
