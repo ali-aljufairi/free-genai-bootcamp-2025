@@ -135,12 +135,20 @@ async function commandSearch(page) {
           const r = el.getBoundingClientRect()
           const s = getComputedStyle(el)
           return {
+            name: el.tagName.toLowerCase() + (el.className ? "." + el.className : ""),
             top: r.top,
             bottom: r.bottom,
+            left: r.left,
+            right: r.right,
             height: r.height,
+            width: r.width,
             clientHeight: el.clientHeight,
             scrollHeight: el.scrollHeight,
             scrollTop: el.scrollTop,
+            clientWidth: el.clientWidth,
+            scrollWidth: el.scrollWidth,
+            scrollLeft: el.scrollLeft,
+            overflowX: s.overflowX,
             maxHeight: s.maxHeight,
             paddingBlock: s.paddingTop + " " + s.paddingBottom,
             overflowY: s.overflowY,
@@ -155,6 +163,13 @@ async function commandSearch(page) {
           listbox: box(list),
           palette: box(list?.parentElement),
           options: list?.children.length,
+          clippingAncestors: [
+            ...(function* (el) {
+              while ((el = el.parentElement)) yield el
+            })(option),
+          ]
+            .filter((el) => getComputedStyle(el).overflow !== "visible")
+            .map(box),
         }
       })
       throw new Error(error.message + "\nCommand menu sizes: " + JSON.stringify(sizes, null, 2), {
