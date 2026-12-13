@@ -4,6 +4,9 @@
   display: grid;
   height: 100dvh;
   grid-template-rows: auto auto minmax(0, 1fr);
+  /* Keep the column to the screen width. An auto column grew to the open command menu's
+     384px minimum width and pushed the menu past the edge of a 320px screen. */
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
 }
 .account {
