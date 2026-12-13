@@ -50,7 +50,9 @@ function Setup({ made, onDone }: { made: NewMediaLink; onDone: () => void }) {
   const origin = typeof window === "undefined" ? "" : window.location.origin
   return (
     <section className="space-y-4 rounded-sm border border-border p-4" aria-labelledby="link-ready">
-      <h3 id="link-ready" className="text-lg font-semibold">{made.link.name} is ready to connect</h3>
+      <h3 id="link-ready" className="text-lg font-semibold">
+        {made.link.name} is ready to connect
+      </h3>
       <p className="text-muted-foreground">
         Copy the token now. Sorami shows it only once; if you lose it, remove this server and link it again.
       </p>
@@ -70,7 +72,9 @@ function Setup({ made, onDone }: { made: NewMediaLink; onDone: () => void }) {
         </li>
         <li>Run the Sorami clip sync task once, or wait for its daily run.</li>
       </ol>
-      <button type="button" className="action" onClick={onDone}>Done</button>
+      <button type="button" className="action" onClick={onDone}>
+        Done
+      </button>
     </section>
   )
 }
@@ -107,7 +111,9 @@ export function MediaServers({ userId }: { userId: string }) {
   return (
     <section className="max-w-2xl space-y-4 border-t border-border py-6" aria-labelledby="media-servers">
       <div className="space-y-1">
-        <h2 id="media-servers" className="text-xl font-semibold">Your media servers</h2>
+        <h2 id="media-servers" className="text-xl font-semibold">
+          Your media servers
+        </h2>
         <p className="text-muted-foreground">
           Link a Jellyfin server and the Sorami plugin cuts short clips from shows with Japanese subtitles.
           The clips stay on your server, and Sorami keeps the lines and timings.
