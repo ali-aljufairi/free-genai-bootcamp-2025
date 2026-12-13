@@ -13,6 +13,7 @@ import { Question } from "../practice/question"
 import { Results } from "../practice/results"
 import type { Prompt } from "../practice/session"
 import { MediaServers } from "./media-servers"
+import { YouTubeMoments } from "./youtube-moments"
 
 type Run = { id: number; prompts: Prompt[] }
 type Draft = { type: ClipQuestionType; count: number; series: string; due: boolean }
@@ -192,7 +193,8 @@ function ClipSession({ userId }: { userId: string }) {
           <section className="max-w-2xl space-y-2 border-t border-border py-6">
             <h2 className="text-xl font-semibold">No clips synced yet</h2>
             <p className="text-muted-foreground">
-              Clips appear here once a linked Jellyfin server sends lines from shows with Japanese subtitles.
+              Clips appear here once a linked Jellyfin server sends lines from shows with Japanese subtitles,
+              or once you save a YouTube moment below.
             </p>
           </section>
         ) : (
@@ -324,6 +326,7 @@ function ClipSession({ userId }: { userId: string }) {
         />
       )}
       {!run ? <MediaServers userId={userId} /> : null}
+      {!run ? <YouTubeMoments userId={userId} /> : null}
     </div>
   )
 }

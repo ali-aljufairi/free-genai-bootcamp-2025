@@ -62,10 +62,24 @@ Limits: 3,000 clips per sync, clips up to 30 seconds, series and title up to 200
 characters, Japanese line up to 300, English line up to 500, ids are 16 to 64 lowercase
 hex characters. Text fields may not contain `<` or `>`.
 
+## YouTube moments
+
+Learners can also save a moment from any YouTube video on the clips page: a link, a start
+and end time (half a second to 30 seconds apart), the Japanese line they hear and an
+optional English meaning and collection name. Sorami stores only those details; the quiz
+plays the moment in YouTube's privacy-enhanced player (`www.youtube-nocookie.com/embed`),
+so nothing is downloaded or copied. Each learner can save up to 500 moments.
+
+- API: `GET`, `POST /api/langportal/clips/moments` and `DELETE /api/langportal/clips/moments/:id`.
+- Moments live in `media_clips` with `source = 'youtube'` and no link, so removing or
+  syncing a Jellyfin server never touches them.
+- The CSP allows `https://www.youtube-nocookie.com` in `frame-src` and nothing else new.
+
 ## Other sources
 
-- YouTube: the Data API gives caption tracks only to the video's owner, so Sorami cannot
-  pull subtitles for other people's videos. Videos downloaded into Jellyfin with their
-  subtitles work through the plugin like any other item.
+- YouTube subtitles: the Data API gives caption tracks only to the video's owner, so Sorami
+  cannot pull subtitles for other people's videos. Learners type the line in a moment
+  instead, and videos downloaded into Jellyfin with their subtitles work through the
+  plugin like any other item.
 - Netflix: its terms forbid scraping and extracting content, and streams are DRM
   protected, so there is no automatic integration.

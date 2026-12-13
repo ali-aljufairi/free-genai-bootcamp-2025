@@ -17,19 +17,30 @@ const (
 
 const clipBlank = "＿＿＿"
 
-// ClipMedia is what the player needs. The file stays on the learner's server.
+// Clip player kinds.
+const (
+	ClipVideo   = "video"   // a clip file on the learner's own media server
+	ClipYouTube = "youtube" // a saved moment, played in YouTube's embedded player
+)
+
+// ClipMedia is what the player needs. Files stay on the learner's server; a
+// YouTube moment plays from the embed address between StartMS and EndMS.
 type ClipMedia struct {
+	Kind       string  `json:"kind"`
 	URL        string  `json:"url"`
 	PosterURL  *string `json:"poster_url,omitempty"`
 	Series     string  `json:"series"`
 	Title      string  `json:"title"`
 	Episode    string  `json:"episode,omitempty"`
 	DurationMS int     `json:"duration_ms"`
+	StartMS    int     `json:"start_ms,omitempty"`
+	EndMS      int     `json:"end_ms,omitempty"`
 }
 
 // clipRow is one stored clip.
 type clipRow struct {
 	ID       int64   `gorm:"column:id"`
+	Source   string  `gorm:"column:source"`
 	Series   string  `gorm:"column:series"`
 	Title    string  `gorm:"column:title"`
 	Season   *int    `gorm:"column:season"`
@@ -43,7 +54,10 @@ type clipRow struct {
 }
 
 func (c clipRow) media() *ClipMedia {
-	m := &ClipMedia{URL: c.MediaURL, PosterURL: c.Poster, Series: c.Series, Title: c.Title, DurationMS: c.EndMS - c.StartMS}
+	m := &ClipMedia{Kind: ClipVideo, URL: c.MediaURL, PosterURL: c.Poster, Series: c.Series, Title: c.Title, DurationMS: c.EndMS - c.StartMS}
+	if c.Source == "youtube" {
+		m.Kind, m.StartMS, m.EndMS = ClipYouTube, c.StartMS, c.EndMS
+	}
 	switch {
 	case c.Season != nil && c.Episode != nil:
 		m.Episode = fmt.Sprintf("S%02dE%02d", *c.Season, *c.Episode)

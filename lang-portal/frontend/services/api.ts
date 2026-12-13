@@ -21,6 +21,9 @@ import type {
   ClipLibrary,
   MediaLinks,
   NewMediaLink,
+  NewYouTubeMoment,
+  YouTubeMoment,
+  YouTubeMoments,
   ClipQuizConfig,
   ClipQuizSession,
   WordBuilderConfig,
@@ -102,6 +105,10 @@ export function createApiService(client: ApiClient) {
     links: () => client.get<MediaLinks>(endpoint("/clips/links")),
     link: (name: string) => client.post<NewMediaLink>(endpoint("/clips/links"), { name }),
     unlink: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/links/" + id)),
+    moments: () => client.get<YouTubeMoments>(endpoint("/clips/moments")),
+    saveMoment: (input: NewYouTubeMoment) =>
+      client.post<{ moment: YouTubeMoment }>(endpoint("/clips/moments"), input),
+    removeMoment: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/moments/" + id)),
   }
 
   const wordBuilderApi = {

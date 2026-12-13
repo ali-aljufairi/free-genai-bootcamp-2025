@@ -134,3 +134,16 @@ func TestClipConfigValidation(t *testing.T) {
 		t.Fatal("grammar sets must not take a series")
 	}
 }
+
+func TestClipMediaKinds(t *testing.T) {
+	video := clipRow{Source: "jellyfin", Series: "Frieren", Title: "Episode 1", Season: ptr(1), Episode: ptr(2), StartMS: 61000, EndMS: 63500, MediaURL: "https://media.example.test/Sorami/Clips/a.mp4"}
+	m := video.media()
+	if m.Kind != ClipVideo || m.StartMS != 0 || m.EndMS != 0 || m.DurationMS != 2500 || m.Episode != "S01E02" {
+		t.Fatalf("video media = %+v", m)
+	}
+	moment := clipRow{Source: "youtube", Series: "YouTube", Title: "From 1:01", StartMS: 61000, EndMS: 63500, MediaURL: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"}
+	m = moment.media()
+	if m.Kind != ClipYouTube || m.StartMS != 61000 || m.EndMS != 63500 || m.URL != moment.MediaURL {
+		t.Fatalf("youtube media = %+v", m)
+	}
+}

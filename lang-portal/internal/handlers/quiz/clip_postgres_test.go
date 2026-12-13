@@ -88,4 +88,15 @@ func TestPostgresClipQuiz(t *testing.T) {
 	if _, total, err = history(db, Grammar, 1, 10, 0); err != nil || total != 0 {
 		t.Fatalf("clip sets must not show in grammar history: %d %v", total, err)
 	}
+
+	// A saved YouTube moment is quizzed like any clip and plays between its saved times.
+	sql(t, db, `INSERT INTO media_clips(user_id,source,external_id,source_item_id,series_title,item_title,start_ms,end_ms,japanese_text,media_url)
+        VALUES (1,'youtube','cccccccccccccccc1','dQw4w9WgXcQ','YouTube','From 1:01',61000,63500,'行ってきます。','https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')`)
+	moments, err := questions(db, Clips, 1, Config{QuestionType: "listening", QuestionCount: 10, Series: "YouTube", RequiredCorrectCount: ptr(5)})
+	if err != nil || len(moments) != 1 {
+		t.Fatalf("youtube moment: %+v %v", moments, err)
+	}
+	if m := moments[0].Clip; m.Kind != ClipYouTube || m.StartMS != 61000 || m.EndMS != 63500 {
+		t.Fatalf("youtube media %+v", m)
+	}
 }

@@ -352,12 +352,16 @@ export interface ClipQuizConfig {
 }
 
 export interface ClipMedia {
+  /** "youtube" moments play in YouTube's own embed between start_ms and end_ms. */
+  kind?: "video" | "youtube"
   url: string
   poster_url?: string | null
   series: string
   title: string
   episode?: string
   duration_ms: number
+  start_ms?: number
+  end_ms?: number
 }
 
 export interface ClipQuestion extends GrammarQuestion {
@@ -399,6 +403,31 @@ export interface MediaLinks {
 export interface NewMediaLink {
   link: MediaLink
   token: string
+}
+
+export interface YouTubeMoment {
+  id: number
+  video_id: string
+  series: string
+  start_ms: number
+  end_ms: number
+  japanese: string
+  english: string | null
+  created_at: string
+}
+
+export interface YouTubeMoments {
+  moments: YouTubeMoment[]
+  max: number
+}
+
+export interface NewYouTubeMoment {
+  video: string
+  start_ms: number
+  end_ms: number
+  japanese: string
+  english?: string | null
+  series?: string
 }
 
 export interface ReadingResult {

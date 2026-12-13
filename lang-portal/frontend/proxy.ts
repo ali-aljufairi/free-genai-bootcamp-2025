@@ -106,6 +106,12 @@ function getClipMediaSources(): string[] {
   return ["https:"]
 }
 
+// YouTube moments play in YouTube's privacy-enhanced embed, which is the only
+// outside frame the study pages load.
+function getClipFrameSources(): string[] {
+  return ["https://www.youtube-nocookie.com"]
+}
+
 function getAdditionalConnectHttpsSources(): string[] {
   return uniqueSources([
     toCspOrigin(process.env["SENTRY_DSN"]),
@@ -181,6 +187,7 @@ export default clerkMiddleware(
     const isProduction = process.env["NODE_ENV"] === "production"
     const allowedHttpsSources = getAllowedHttpsSources()
     const clipSources = getClipMediaSources()
+    const frameSources = getClipFrameSources()
     const connectHttpsSources = uniqueSources([...allowedHttpsSources, ...getAdditionalConnectHttpsSources()])
     const allowedWssSources = uniqueSources(allowedHttpsSources.map(toWebSocketSource))
     const devHttpSources = isProduction ? [] : ["http://localhost:*", "http://127.0.0.1:*"]
@@ -206,7 +213,7 @@ export default clerkMiddleware(
             ...devHttpSources,
             ...devWsSources,
           ]),
-          "frame-src": uniqueSources([...allowedHttpsSources, "blob:", "data:", "about:"]),
+          "frame-src": uniqueSources([...allowedHttpsSources, ...frameSources, "blob:", "data:", "about:"]),
           "media-src": uniqueSources(["self", ...allowedHttpsSources, ...clipSources, "blob:", "data:"]),
           "object-src": ["none"],
           "base-uri": ["self"],

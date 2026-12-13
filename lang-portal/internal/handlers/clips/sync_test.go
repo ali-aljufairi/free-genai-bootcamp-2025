@@ -57,6 +57,9 @@ func app(db *gorm.DB) *fiber.App {
 	a.Get("/links", signedIn, h.Links)
 	a.Post("/links", signedIn, h.CreateLink)
 	a.Delete("/links/:id", signedIn, h.DeleteLink)
+	a.Get("/moments", signedIn, h.Moments)
+	a.Post("/moments", signedIn, h.CreateMoment)
+	a.Delete("/moments/:id", signedIn, h.DeleteMoment)
 	return a
 }
 
