@@ -1,0 +1,186 @@
+"use client"
+
+import { useState } from "react"
+import { Check, Copy, LoaderCircle } from "lucide-react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useApiClient } from "@/hooks/useApiClient"
+import { createApiService } from "@/services/api"
+import type { MediaLink, NewMediaLink } from "@/types/api"
+
+// Where Jellyfin finds the Sorami plugin once a release is published.
+export const PLUGIN_REPOSITORY =
+  "https://github.com/ali-aljufairi/sorami/releases/download/jellyfin-plugin-repo/manifest.json"
+
+const control = "mt-1 block h-11 w-full min-w-0 rounded-sm border border-border bg-background px-3"
+const code = "block min-w-0 flex-1 truncate rounded-sm border border-border bg-muted px-3 py-2 text-sm"
+const square = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border"
+
+const stamp: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" }
+
+function synced(link: MediaLink) {
+  if (!link.last_sync_at) return "Not synced yet"
+  const when = new Date(link.last_sync_at).toLocaleString(undefined, stamp)
+  const where = link.media_origin ? " from " + link.media_origin.replace(/^https:\/\//, "") : ""
+  return `${link.clips} ${link.clips === 1 ? "clip" : "clips"}, last synced ${when}${where}`
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="min-w-0">
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <div className="mt-1 flex min-w-0 items-center gap-2">
+        <code className={code}>{value}</code>
+        <button
+          type="button"
+          className={square}
+          aria-label={`Copy ${label.toLowerCase()}`}
+          onClick={() => {
+            void navigator.clipboard?.writeText(value).then(() => setCopied(true))
+          }}
+        >
+          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Setup({ made, onDone }: { made: NewMediaLink; onDone: () => void }) {
+  const origin = typeof window === "undefined" ? "" : window.location.origin
+  return (
+    <section className="space-y-4 rounded-sm border border-border p-4" aria-labelledby="link-ready">
+      <h3 id="link-ready" className="text-lg font-semibold">{made.link.name} is ready to connect</h3>
+      <p className="text-muted-foreground">
+        Copy the token now. Sorami shows it only once; if you lose it, remove this server and link it again.
+      </p>
+      <CopyField label="Link token" value={made.token} />
+      <ol className="list-decimal space-y-3 pl-5 text-sm">
+        <li className="space-y-2">
+          <p>In Jellyfin, open Dashboard, then Plugins, then Repositories, and add this repository.</p>
+          <CopyField label="Plugin repository" value={PLUGIN_REPOSITORY} />
+        </li>
+        <li>Install Sorami from the plugin catalog and restart Jellyfin.</li>
+        <li className="space-y-2">
+          <p>
+            Open the Sorami plugin settings. Paste this Sorami address and the link token, and enter the https
+            address you use to open Jellyfin.
+          </p>
+          {origin ? <CopyField label="Sorami address" value={origin} /> : null}
+        </li>
+        <li>Run the Sorami clip sync task once, or wait for its daily run.</li>
+      </ol>
+      <button type="button" className="action" onClick={onDone}>Done</button>
+    </section>
+  )
+}
+
+export function MediaServers({ userId }: { userId: string }) {
+  const api = createApiService(useApiClient())
+  const cache = useQueryClient()
+  const [name, setName] = useState("My Jellyfin")
+  const [made, setMade] = useState<NewMediaLink | null>(null)
+  const [removing, setRemoving] = useState<number | null>(null)
+  const key = ["clips", userId, "links"]
+
+  const links = useQuery({ queryKey: key, queryFn: api.clips.links, retry: false })
+  const create = useMutation({
+    mutationFn: (value: string) => api.clips.link(value),
+    retry: false,
+    onSuccess: (next) => {
+      setMade(next)
+      void cache.invalidateQueries({ queryKey: key })
+    },
+  })
+  const remove = useMutation({
+    mutationFn: (id: number) => api.clips.unlink(id),
+    retry: false,
+    onSuccess: () => {
+      setRemoving(null)
+      void cache.invalidateQueries({ queryKey: ["clips", userId] })
+    },
+  })
+
+  const list = links.data?.links ?? []
+  const full = list.length >= (links.data?.max ?? 5)
+
+  return (
+    <section className="max-w-2xl space-y-4 border-t border-border py-6" aria-labelledby="media-servers">
+      <div className="space-y-1">
+        <h2 id="media-servers" className="text-xl font-semibold">Your media servers</h2>
+        <p className="text-muted-foreground">
+          Link a Jellyfin server and the Sorami plugin cuts short clips from shows with Japanese subtitles.
+          The clips stay on your server, and Sorami keeps the lines and timings.
+        </p>
+      </div>
+      {links.isLoading ? (
+        <p role="status">Loading your media servers…</p>
+      ) : links.isError ? (
+        <p role="alert">Couldn’t load your media servers. Check your connection and try again.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {list.map((link) => (
+            <li key={link.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{link.name}</p>
+                <p className="truncate text-sm text-muted-foreground">{synced(link)}</p>
+              </div>
+              {removing === link.id ? (
+                <span className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    className="min-h-11 font-medium text-destructive underline"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(link.id)}
+                  >
+                    Remove server and its clips
+                  </button>
+                  <button type="button" className="min-h-11 underline" onClick={() => setRemoving(null)}>
+                    Keep
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="min-h-11 underline" onClick={() => setRemoving(link.id)}>
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {remove.isError && <p role="alert">Couldn’t remove that server. Try again.</p>}
+      {made ? (
+        <Setup made={made} onDone={() => setMade(null)} />
+      ) : full ? (
+        <p className="text-sm text-muted-foreground">You’ve linked as many servers as Sorami allows.</p>
+      ) : (
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!create.isPending && name.trim()) create.mutate(name.trim())
+          }}
+        >
+          <label className="block min-w-0 flex-1 text-sm font-medium text-muted-foreground">
+            Server name
+            <input
+              className={control}
+              value={name}
+              maxLength={80}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <button type="submit" className="action" disabled={create.isPending || !name.trim()}>
+            {create.isPending ? <LoaderCircle className="size-4 animate-spin" /> : null}
+            Link a server
+          </button>
+          {create.isError && (
+            <p role="alert" className="w-full">
+              {create.error.message || "Couldn’t link the server. Try again."}
+            </p>
+          )}
+        </form>
+      )}
+    </section>
+  )
+}

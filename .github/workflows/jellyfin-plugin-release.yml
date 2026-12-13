@@ -1,0 +1,77 @@
+name: Jellyfin plugin release
+
+# Publishes a plugin version: a GitHub release with the zip, and an updated
+# manifest.json on the fixed "jellyfin-plugin-repo" release that Jellyfin
+# servers read. Run by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Plugin version, like 0.1.0"
+        required: true
+      changelog:
+        description: "One line on what changed"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jellyfin-plugin-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/jellyfin
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANGELOG: ${{ inputs.changelog }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Version must look like 0.1.0" >&2
+            exit 1
+          fi
+          if gh release view "jellyfin-plugin-v$VERSION" --repo "$REPO" >/dev/null 2>&1; then
+            echo "jellyfin-plugin-v$VERSION is already released" >&2
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build and test
+        run: |
+          dotnet restore Jellyfin.Plugin.Sorami.sln
+          dotnet test Jellyfin.Plugin.Sorami.sln --configuration Release --no-restore -p:Version="$VERSION" -p:AssemblyVersion="$VERSION.0" -p:FileVersion="$VERSION.0"
+          dotnet publish Jellyfin.Plugin.Sorami/Jellyfin.Plugin.Sorami.csproj --configuration Release --no-restore --output build -p:Version="$VERSION" -p:AssemblyVersion="$VERSION.0" -p:FileVersion="$VERSION.0"
+      - name: Package
+        run: |
+          zip="dist/sorami_${VERSION}.zip"
+          checksum=$(python3 scripts/package.py package --version "$VERSION" --dll build/Jellyfin.Plugin.Sorami.dll --out "$zip" --changelog "$CHANGELOG")
+          echo "CHECKSUM=$checksum" >> "$GITHUB_ENV"
+      - name: Publish the version
+        run: |
+          gh release create "jellyfin-plugin-v$VERSION" "dist/sorami_${VERSION}.zip" \
+            --repo "$REPO" --target "$GITHUB_SHA" \
+            --title "Sorami Jellyfin plugin $VERSION" --notes "${CHANGELOG:-Sorami Jellyfin plugin $VERSION}"
+      - name: Update the plugin repository
+        run: |
+          mkdir -p repo
+          if ! gh release view jellyfin-plugin-repo --repo "$REPO" >/dev/null 2>&1; then
+            gh release create jellyfin-plugin-repo --repo "$REPO" --target "$GITHUB_SHA" --latest=false \
+              --title "Sorami Jellyfin plugin repository" \
+              --notes "Add manifest.json from this release as a plugin repository in Jellyfin."
+          fi
+          gh release download jellyfin-plugin-repo --repo "$REPO" --pattern manifest.json --dir repo || true
+          python3 scripts/package.py manifest --version "$VERSION" --checksum "$CHECKSUM" --changelog "$CHANGELOG" \
+            --url "https://github.com/$REPO/releases/download/jellyfin-plugin-v$VERSION/sorami_${VERSION}.zip" \
+            --existing repo/manifest.json --out repo/manifest.json
+          gh release upload jellyfin-plugin-repo repo/manifest.json --repo "$REPO" --clobber

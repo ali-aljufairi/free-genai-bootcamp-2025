@@ -14,6 +14,8 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/sso-callback",
   "/health",
+  // Media servers sync clips here with a learner's link token; the API checks it.
+  "/api/media-clips/sync",
 ])
 const isAccount = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback"])
 
@@ -97,10 +99,11 @@ function getAllowedHttpsSources(): string[] {
   ])
 }
 
-// Private origin that serves clips cut from the owner's Jellyfin library, such as
-// https://sorami-clips.example.ts.net. Allowed for video and posters only.
+// Clips play from each learner's own Jellyfin server, whatever its address, so
+// video and posters may load from any https origin. Scripts and connections stay
+// on the fixed list.
 function getClipMediaSources(): string[] {
-  return uniqueSources([toCspSource(process.env["MEDIA_CLIPS_ORIGIN"])])
+  return ["https:"]
 }
 
 function getAdditionalConnectHttpsSources(): string[] {

@@ -12,6 +12,7 @@ import type { ClipQuestionType, ClipQuizConfig, GrammarResult } from "@/types/ap
 import { Question } from "../practice/question"
 import { Results } from "../practice/results"
 import type { Prompt } from "../practice/session"
+import { MediaServers } from "./media-servers"
 
 type Run = { id: number; prompts: Prompt[] }
 type Draft = { type: ClipQuestionType; count: number; series: string; due: boolean }
@@ -191,7 +192,7 @@ function ClipSession({ userId }: { userId: string }) {
           <section className="max-w-2xl space-y-2 border-t border-border py-6">
             <h2 className="text-xl font-semibold">No clips synced yet</h2>
             <p className="text-muted-foreground">
-              Clips appear here once your Jellyfin server sends lines from shows with Japanese subtitles.
+              Clips appear here once a linked Jellyfin server sends lines from shows with Japanese subtitles.
             </p>
           </section>
         ) : (
@@ -322,6 +323,7 @@ function ClipSession({ userId }: { userId: string }) {
           onSettings={reset}
         />
       )}
+      {!run ? <MediaServers userId={userId} /> : null}
     </div>
   )
 }

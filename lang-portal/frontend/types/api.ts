@@ -381,6 +381,26 @@ export interface ClipLibrary {
   due: number
 }
 
+export interface MediaLink {
+  id: number
+  name: string
+  source: "jellyfin"
+  media_origin: string | null
+  created_at: string
+  last_sync_at: string | null
+  clips: number
+}
+
+export interface MediaLinks {
+  links: MediaLink[]
+  max: number
+}
+
+export interface NewMediaLink {
+  link: MediaLink
+  token: string
+}
+
 export interface ReadingResult {
   session_id: number
   score: number

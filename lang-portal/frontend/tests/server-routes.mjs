@@ -84,6 +84,7 @@ const verify = await import("../app/api/subscription/verify/route.ts")
 const agent = await import("../app/api/agent/[...path]/route.ts")
 const writing = await import("../app/api/writing/[...path]/route.ts")
 const portal = await import("../app/api/langportal/[...path]/route.ts")
+const clipSync = await import("../app/api/media-clips/sync/route.ts")
 const { availableModels, availablePrompts } = await import("../ai/config.ts")
 const { readPending } = await import("../components/chat/transcript.ts")
 
@@ -295,6 +296,40 @@ test("proxies refuse a missing verified token and unsafe paths", async () => {
     assert.equal((await route.POST(request({}), context("sessions"))).status, 401)
   }
   assert.equal(network.mock.callCount(), 0)
+})
+
+test("media servers sync clips with a link token only, never a browser session", async () => {
+  const token = "Bearer smc_" + "A".repeat(43)
+  const sync = (headers, body = JSON.stringify({ source: "jellyfin", clips: [] })) =>
+    clipSync.POST(
+      new Request("https://app.example.test/api/media-clips/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: "secret", ...headers },
+        body,
+      }),
+    )
+  session = null
+  network.mock.mockImplementation(async () =>
+    Response.json({ saved: 0, removed: 0 }, { status: 200, headers: { "Retry-After": "10" } }),
+  )
+  const response = await sync({ Authorization: token })
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { saved: 0, removed: 0 })
+  const [url, options] = network.mock.calls.at(-1).arguments
+  const headers = new Headers(options.headers)
+  assert.equal(String(url), "https://go.example.test/api/internal/media-clips/sync")
+  assert.equal(options.redirect, "error")
+  assert.equal(headers.get("authorization"), token)
+  assert.equal(headers.get("cookie"), null)
+  assert.equal(response.headers.get("retry-after"), "10")
+
+  const calls = network.mock.callCount()
+  assert.equal((await sync({})).status, 401)
+  assert.equal((await sync({ Authorization: "Bearer verified" })).status, 401)
+  assert.equal((await sync({ Authorization: token, Origin: "https://evil.example.test" })).status, 403)
+  assert.equal((await sync({ Authorization: token, "Content-Type": "text/plain" })).status, 415)
+  assert.equal((await sync({ Authorization: token }, "x".repeat(4 * 1024 * 1024 + 1))).status, 413)
+  assert.equal(network.mock.callCount(), calls)
 })
 
 test("invalid models, prompts, roles and remote files never reach a provider", async () => {

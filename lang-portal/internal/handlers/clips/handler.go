@@ -3,6 +3,7 @@ package clips
 import (
 	"errors"
 	"log"
+	"strconv"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -11,36 +12,20 @@ import (
 )
 
 type Handler struct {
-	db       *gorm.DB
-	settings *Settings
+	db *gorm.DB
 }
 
-func New(db *gorm.DB, settings *Settings) *Handler {
-	return &Handler{db: db, settings: settings}
+func New(db *gorm.DB) *Handler {
+	return &Handler{db: db}
 }
 
 func fail(c *fiber.Ctx, status int, msg string) error {
 	return c.Status(status).JSON(fiber.Map{"error": msg})
 }
 
-// RequireToken guards the server-to-server sync route.
-func (h *Handler) RequireToken(c *fiber.Ctx) error {
-	c.Set(fiber.HeaderCacheControl, "no-store")
-	if h.settings == nil {
-		return fail(c, fiber.StatusNotFound, "Not found")
-	}
-	if c.Get(fiber.HeaderOrigin) != "" {
-		// Browsers never call this route; the home server does.
-		return fail(c, fiber.StatusForbidden, "Browser requests are not accepted")
-	}
-	if !tokenMatches(c.Get(fiber.HeaderAuthorization), h.settings.token) {
-		return fail(c, fiber.StatusUnauthorized, "Invalid sync token")
-	}
-	return c.Next()
-}
-
 type row struct {
 	UserID       int64     `gorm:"column:user_id"`
+	LinkID       int       `gorm:"column:link_id"`
 	Source       string    `gorm:"column:source"`
 	ExternalID   string    `gorm:"column:external_id"`
 	SourceItemID string    `gorm:"column:source_item_id"`
@@ -59,18 +44,24 @@ type row struct {
 
 func (row) TableName() string { return "media_clips" }
 
-var errNoOwner = errors.New("owner not found")
+var (
+	errBusy        = errors.New("synced moments ago")
+	errTooManyClip = errors.New("too many clips")
+)
 
-// save upserts the clips and, for a complete sync, removes the owner's other
-// clips from the same source. Progress rows for removed clips are kept.
-func save(db *gorm.DB, ownerClerkID, source string, clips []Clip, complete bool) (saved int, removed int64, err error) {
+// save upserts the clips for one link and, for a complete sync, removes the
+// link's other clips. Progress rows for removed clips are kept, so a clip that
+// comes back keeps its reviews.
+func save(db *gorm.DB, link linkRef, origin, source string, clips []Clip, complete bool) (saved int, removed int64, err error) {
 	err = db.Transaction(func(tx *gorm.DB) error {
-		var owner int64
-		if err := tx.Raw("SELECT id FROM users WHERE clerk_id = ?", ownerClerkID).Scan(&owner).Error; err != nil {
-			return err
+		pause := tx.Exec(`UPDATE media_links SET last_sync_at = NOW(), media_origin = ?
+            WHERE id = ? AND (last_sync_at IS NULL OR last_sync_at < NOW() - make_interval(secs => ?))`,
+			origin, link.ID, syncPause.Seconds())
+		if pause.Error != nil {
+			return pause.Error
 		}
-		if owner <= 0 {
-			return errNoOwner
+		if pause.RowsAffected == 0 {
+			return errBusy
 		}
 		now := time.Now().UTC()
 		rows := make([]row, 0, len(clips))
@@ -78,15 +69,15 @@ func save(db *gorm.DB, ownerClerkID, source string, clips []Clip, complete bool)
 		for _, c := range clips {
 			ids = append(ids, c.ExternalID)
 			rows = append(rows, row{
-				UserID: owner, Source: source, ExternalID: c.ExternalID, SourceItemID: c.SourceItemID,
-				SeriesTitle: c.Series, ItemTitle: c.Title, Season: c.Season, Episode: c.Episode,
-				StartMS: c.StartMS, EndMS: c.EndMS, Japanese: c.Japanese, English: c.English,
-				MediaURL: c.MediaURL, PosterURL: c.PosterURL, UpdatedAt: now,
+				UserID: link.UserID, LinkID: link.ID, Source: source, ExternalID: c.ExternalID,
+				SourceItemID: c.SourceItemID, SeriesTitle: c.Series, ItemTitle: c.Title, Season: c.Season,
+				Episode: c.Episode, StartMS: c.StartMS, EndMS: c.EndMS, Japanese: c.Japanese,
+				English: c.English, MediaURL: c.MediaURL, PosterURL: c.PosterURL, UpdatedAt: now,
 			})
 		}
 		if len(rows) > 0 {
 			err := tx.Clauses(clause.OnConflict{
-				Columns: []clause.Column{{Name: "user_id"}, {Name: "source"}, {Name: "external_id"}},
+				Columns: []clause.Column{{Name: "link_id"}, {Name: "external_id"}},
 				DoUpdates: clause.AssignmentColumns([]string{
 					"source_item_id", "series_title", "item_title", "season_number", "episode_number",
 					"start_ms", "end_ms", "japanese_text", "english_text", "media_url", "poster_url", "updated_at",
@@ -98,7 +89,7 @@ func save(db *gorm.DB, ownerClerkID, source string, clips []Clip, complete bool)
 		}
 		saved = len(rows)
 		if complete {
-			stale := tx.Where("user_id = ? AND source = ?", owner, source)
+			stale := tx.Where("link_id = ?", link.ID)
 			if len(ids) > 0 {
 				stale = stale.Where("external_id NOT IN ?", ids)
 			}
@@ -108,25 +99,40 @@ func save(db *gorm.DB, ownerClerkID, source string, clips []Clip, complete bool)
 			}
 			removed = result.RowsAffected
 		}
+		var total int64
+		if err := tx.Model(&row{}).Where("link_id = ?", link.ID).Count(&total).Error; err != nil {
+			return err
+		}
+		if total > MaxClipsPerSync {
+			return errTooManyClip
+		}
 		return nil
 	})
 	return saved, removed, err
 }
 
-// Sync receives the home server's clip list.
+// Sync receives a linked media server's clip list.
 func (h *Handler) Sync(c *fiber.Ctx) error {
+	link, ok := c.Locals("media_link").(linkRef)
+	if !ok || link.ID <= 0 {
+		return fail(c, fiber.StatusUnauthorized, "Invalid link token")
+	}
 	var input Sync
 	if err := c.BodyParser(&input); err != nil {
 		return fail(c, fiber.StatusBadRequest, "Send the clips as JSON")
 	}
-	clips, err := input.Validate(h.settings.origin)
+	origin, clips, err := input.Validate()
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
-	saved, removed, err := save(h.db.WithContext(c.UserContext()), h.settings.owner, input.Source, clips, input.Complete)
+	saved, removed, err := save(h.db.WithContext(c.UserContext()), link, origin, input.Source, clips, input.Complete)
 	switch {
-	case errors.Is(err, errNoOwner):
-		return fail(c, fiber.StatusConflict, "The clip owner has not signed in to Sorami yet")
+	case errors.Is(err, errBusy):
+		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(int(syncPause.Seconds())))
+		return fail(c, fiber.StatusTooManyRequests, "This server synced moments ago; try again shortly")
+	case errors.Is(err, errTooManyClip):
+		return fail(c, fiber.StatusRequestEntityTooLarge,
+			"A media server can keep at most "+strconv.Itoa(MaxClipsPerSync)+" clips; send a complete sync")
 	case err != nil:
 		log.Printf("clip sync failed: %v", err)
 		return fail(c, fiber.StatusInternalServerError, "Could not save the clips")
@@ -142,7 +148,7 @@ type Series struct {
 
 // Library lists the learner's synced series with clip and review counts.
 func (h *Handler) Library(c *fiber.Ctx) error {
-	userID, _ := c.Locals("user_id").(int64)
+	userID := learner(c)
 	if userID <= 0 {
 		return fail(c, fiber.StatusUnauthorized, "User not authenticated")
 	}

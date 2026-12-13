@@ -1,11 +1,26 @@
 -- +goose Up
--- Short clips cut from a learner's own media library (for example Jellyfin on
--- a home server). Sorami stores only the subtitle text, timing and a link to
--- the clip file, which stays on the learner's server. Each clip belongs to one
--- learner and is quizzed through the shared quiz engine as a clip_question.
+-- Short clips cut from a learner's own media library by the Sorami plugin for
+-- Jellyfin. Each learner links one or more media servers; a server signs in
+-- with its own link token, and Sorami stores only the subtitle text, timing and
+-- links to the clip files, which stay on that server. Clips are quizzed through
+-- the shared quiz engine as clip_question items.
+CREATE TABLE IF NOT EXISTS media_links (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    source TEXT NOT NULL DEFAULT 'jellyfin' CHECK (source IN ('jellyfin')),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    token_hash BYTEA NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+    media_origin TEXT CHECK (media_origin LIKE 'https://%' AND length(media_origin) <= 255),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_sync_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_links_user ON media_links (user_id);
+
 CREATE TABLE IF NOT EXISTS media_clips (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    link_id INT NOT NULL REFERENCES media_links (id) ON DELETE CASCADE,
     source TEXT NOT NULL CHECK (source IN ('jellyfin')),
     external_id TEXT NOT NULL CHECK (external_id ~ '^[a-f0-9]{16,64}$'),
     source_item_id TEXT NOT NULL CHECK (length(source_item_id) BETWEEN 1 AND 64),
@@ -21,7 +36,7 @@ CREATE TABLE IF NOT EXISTS media_clips (
     poster_url TEXT CHECK (poster_url LIKE 'https://%' AND length(poster_url) <= 2048),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (user_id, source, external_id)
+    UNIQUE (link_id, external_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_clips_user_series ON media_clips (user_id, series_title);

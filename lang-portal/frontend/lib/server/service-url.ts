@@ -11,7 +11,7 @@ export function encodeServicePath(segments: string[]) {
   return segments.map(encodeURIComponent).join("/")
 }
 
-export function serviceUrl(service: Service, path: string): URL {
+function configuredBase(service: Service): { configured: URL; prefix: string } {
   const base = {
     langportal: process.env.GO_BACKEND_URL,
     agent: process.env.AGENT_SERVICE_URL || "http://localhost:8002",
@@ -29,8 +29,11 @@ export function serviceUrl(service: Service, path: string): URL {
   ) {
     throw new Error("Invalid service URL")
   }
+  return { configured, prefix: configured.pathname.replace(/\/+$/, "") }
+}
 
-  const prefix = configured.pathname.replace(/\/+$/, "")
+export function serviceUrl(service: Service, path: string): URL {
+  const { configured, prefix } = configuredBase(service)
   const target = new URL(configured.origin + prefix + path)
   if (
     target.origin !== configured.origin ||
@@ -40,4 +43,11 @@ export function serviceUrl(service: Service, path: string): URL {
     throw new Error("Invalid service path")
   }
   return target
+}
+
+// The one lang-portal route outside /api/langportal: media servers post their
+// clip lists here with a learner's link token instead of a Clerk session.
+export function mediaClipSyncUrl(): URL {
+  const { configured, prefix } = configuredBase("langportal")
+  return new URL(configured.origin + prefix + "/api/internal/media-clips/sync")
 }

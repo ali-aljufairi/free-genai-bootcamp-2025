@@ -14,13 +14,14 @@ func TestPostgresClipQuiz(t *testing.T) {
 	db := postgresFixture(t)
 	applyMigration(t, db, "00042_media_clips")
 	sql(t, db, `
-        INSERT INTO media_clips(user_id,source,external_id,source_item_id,series_title,item_title,season_number,episode_number,start_ms,end_ms,japanese_text,english_text,media_url)
-        VALUES (1,'jellyfin','aaaaaaaaaaaaaaa1','item1','Detective Conan','Kid vs. Hakuba',34,8,1000,3500,'真実はいつもひとつ！','There is only one truth!','https://clips.example.test/1.mp4'),
-               (1,'jellyfin','aaaaaaaaaaaaaaa2','item1','Detective Conan','Kid vs. Hakuba',34,8,5000,7000,'怪盗キッドが現れた。','Kaito Kid has appeared.','https://clips.example.test/2.mp4'),
-               (1,'jellyfin','aaaaaaaaaaaaaaa3','item1','Detective Conan','Kid vs. Hakuba',34,8,9000,11000,'警察を呼んでください。',NULL,'https://clips.example.test/3.mp4'),
-               (1,'jellyfin','aaaaaaaaaaaaaaa4','item2','Frieren','Episode 1',1,1,0,2000,'魔法はイメージの世界だ。','Magic is a world of imagination.','https://clips.example.test/4.mp4'),
-               (1,'jellyfin','aaaaaaaaaaaaaaa5','item2','Frieren','Episode 1',1,1,3000,5000,'エルフの寿命は長い。','Elves live a long time.','https://clips.example.test/5.mp4'),
-               (2,'jellyfin','bbbbbbbbbbbbbbb1','item9','Private Show','Episode 9',1,9,0,2000,'他の人のセリフです。','Someone else''s line.','https://clips.example.test/9.mp4');
+        INSERT INTO media_links(user_id,name,token_hash) VALUES (1,'Home',sha256('one')),(2,'Theirs',sha256('two'));
+        INSERT INTO media_clips(user_id,link_id,source,external_id,source_item_id,series_title,item_title,season_number,episode_number,start_ms,end_ms,japanese_text,english_text,media_url)
+        VALUES (1,1,'jellyfin','aaaaaaaaaaaaaaa1','item1','Detective Conan','Kid vs. Hakuba',34,8,1000,3500,'真実はいつもひとつ！','There is only one truth!','https://clips.example.test/1.mp4'),
+               (1,1,'jellyfin','aaaaaaaaaaaaaaa2','item1','Detective Conan','Kid vs. Hakuba',34,8,5000,7000,'怪盗キッドが現れた。','Kaito Kid has appeared.','https://clips.example.test/2.mp4'),
+               (1,1,'jellyfin','aaaaaaaaaaaaaaa3','item1','Detective Conan','Kid vs. Hakuba',34,8,9000,11000,'警察を呼んでください。',NULL,'https://clips.example.test/3.mp4'),
+               (1,1,'jellyfin','aaaaaaaaaaaaaaa4','item2','Frieren','Episode 1',1,1,0,2000,'魔法はイメージの世界だ。','Magic is a world of imagination.','https://clips.example.test/4.mp4'),
+               (1,1,'jellyfin','aaaaaaaaaaaaaaa5','item2','Frieren','Episode 1',1,1,3000,5000,'エルフの寿命は長い。','Elves live a long time.','https://clips.example.test/5.mp4'),
+               (2,2,'jellyfin','bbbbbbbbbbbbbbb1','item9','Private Show','Episode 9',1,9,0,2000,'他の人のセリフです。','Someone else''s line.','https://clips.example.test/9.mp4');
     `)
 	var others []int64
 	if err := db.Raw("SELECT id FROM media_clips WHERE user_id = 2").Scan(&others).Error; err != nil || len(others) != 1 {

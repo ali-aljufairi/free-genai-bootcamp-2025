@@ -1,0 +1,162 @@
+using Jellyfin.Plugin.Sorami.Clips;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Jellyfin.Plugin.Sorami.Tests;
+
+public sealed class ClipSyncTests : IDisposable
+{
+    private const string Srt = """
+        1
+        00:00:01,000 --> 00:00:03,000
+        今日は学校に行きます
+
+        2
+        00:01:00,000 --> 00:01:03,000
+        明日、駅で待っています
+        """;
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "sorami-sync-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, true);
+        }
+    }
+
+    private static MediaEntry Entry(string id, string version = "1") =>
+        new(id, "/media/" + id + ".mkv", "Show <>", "Episode", 1, 2, 3, null, 1, version);
+
+    private sealed class FakeLibrary : IMediaLibrary
+    {
+        public List<MediaEntry> Entries { get; } = [];
+
+        public int Reads { get; set; }
+
+        public bool Fail { get; set; }
+
+        public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies) => Entries;
+
+        public Task<string> SubtitlesAsync(MediaEntry item, int stream, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return Fail ? throw new IOException("broken") : Task.FromResult(Srt);
+        }
+    }
+
+    private sealed class FakeCutter : IClipCutter
+    {
+        public int Cuts { get; private set; }
+
+        public Task CutAsync(MediaEntry item, ClipLine line, string video, string poster, CancellationToken cancellationToken)
+        {
+            Cuts++;
+            Directory.CreateDirectory(Path.GetDirectoryName(video)!);
+            File.WriteAllText(video, "v");
+            File.WriteAllText(poster, "p");
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeSorami : ISoramiClient
+    {
+        public List<SyncRequest> Sent { get; } = [];
+
+        public Task<SyncResult> SendAsync(Uri syncUrl, string token, SyncRequest request, CancellationToken cancellationToken)
+        {
+            Assert.Equal(ClipSettingsTests.Token, token);
+            Sent.Add(request);
+            return Task.FromResult(new SyncResult(request.Clips.Count, 0));
+        }
+    }
+
+    private (ClipSync Sync, FakeLibrary Library, FakeCutter Cutter, FakeSorami Sorami, ClipFiles Files) Build()
+    {
+        var library = new FakeLibrary();
+        var cutter = new FakeCutter();
+        var sorami = new FakeSorami();
+        var files = new ClipFiles(_root);
+        return (new ClipSync(library, cutter, sorami, files, NullLogger<ClipSync>.Instance), library, cutter, sorami, files);
+    }
+
+    [Fact]
+    public async Task CutsOnceAndSendsTheWholeList()
+    {
+        var (sync, library, cutter, sorami, _) = Build();
+        library.Entries.Add(Entry("a"));
+        var settings = ClipSettings.From(ClipSettingsTests.Config());
+
+        var first = await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(2, first.Clips);
+        Assert.Equal(2, cutter.Cuts);
+        var request = Assert.Single(sorami.Sent);
+        Assert.True(request.Complete);
+        Assert.Equal("https://media.example.net", request.MediaOrigin);
+        var clip = request.Clips[0];
+        Assert.Equal("Show", clip.Series);
+        Assert.StartsWith("https://media.example.net/jellyfin/Sorami/Clips/", clip.MediaUrl, StringComparison.Ordinal);
+        Assert.EndsWith(".mp4", clip.MediaUrl, StringComparison.Ordinal);
+
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(2, cutter.Cuts);
+        Assert.Equal(1, library.Reads);
+        Assert.Equal(request.Clips.Select(c => c.ExternalId), sorami.Sent[1].Clips.Select(c => c.ExternalId));
+    }
+
+    [Fact]
+    public async Task KeepsWithinLimitsAndRemovesGoneItems()
+    {
+        var (sync, library, cutter, sorami, files) = Build();
+        library.Entries.Add(Entry("a"));
+        library.Entries.Add(Entry("b"));
+        var config = ClipSettingsTests.Config();
+        config.MaxNewClipsPerRun = 3;
+        var settings = ClipSettings.From(config);
+
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(3, cutter.Cuts);
+        Assert.Equal(3, sorami.Sent[0].Clips.Count);
+
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(4, sorami.Sent[1].Clips.Count);
+
+        library.Entries.RemoveAt(1);
+        var summary = await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(2, sorami.Sent[2].Clips.Count);
+        Assert.Equal(4, summary.Removed);
+        Assert.Equal(4, Directory.GetFiles(files.Folder).Length);
+    }
+
+    [Fact]
+    public async Task DoesNotEmptySoramiWhenTheLibraryLooksEmpty()
+    {
+        var (sync, library, _, sorami, _) = Build();
+        library.Entries.Add(Entry("a"));
+        var settings = ClipSettings.From(ClipSettingsTests.Config());
+        await sync.RunAsync(settings, null, CancellationToken.None);
+
+        library.Entries.Clear();
+        var summary = await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Single(sorami.Sent);
+        Assert.Null(summary.Sorami);
+    }
+
+    [Fact]
+    public async Task SkipsUnreadableSubtitles()
+    {
+        var (sync, library, cutter, sorami, _) = Build();
+        library.Entries.Add(Entry("a"));
+        library.Fail = true;
+        await sync.RunAsync(ClipSettings.From(ClipSettingsTests.Config()), null, CancellationToken.None);
+        Assert.Equal(0, cutter.Cuts);
+        Assert.Empty(sorami.Sent[0].Clips);
+    }
+
+    [Theory]
+    [InlineData("Show <b>", "Show b")]
+    [InlineData("  ", "Untitled")]
+    [InlineData("<>", "Untitled")]
+    public void KeepsNamesPlain(string name, string expected) => Assert.Equal(expected, ClipSync.Limit(name, 200, "Untitled"));
+}

@@ -47,8 +47,9 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	contentHandler := roothandlers.NewContentSearchHandler(s.postgresDB)
 	s.App.Get("/api/public/stats", contentHandler.GetContentStats)
 
-	// The home media server posts its clip list here with a shared token.
-	clipHandler := clips.New(s.postgresDB, s.clipSync)
+	// A linked media server (the Sorami plugin for Jellyfin) posts its clip list
+	// here with the link token its learner made in Sorami.
+	clipHandler := clips.New(s.postgresDB)
 	s.App.Post("/api/internal/media-clips/sync", clipHandler.RequireToken, clipHandler.Sync)
 
 	if strings.ToLower(os.Getenv("APP_ENV")) != "prod" {
@@ -154,6 +155,9 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 
 	clipQuizHandler := quiz.New(s.postgresDB, quiz.Clips)
 	s.App.Get("/api/langportal/clips/library", clipHandler.Library)
+	s.App.Get("/api/langportal/clips/links", clipHandler.Links)
+	s.App.Post("/api/langportal/clips/links", clipHandler.CreateLink)
+	s.App.Delete("/api/langportal/clips/links/:id", clipHandler.DeleteLink)
 	s.App.Post("/api/langportal/clips/start", clipQuizHandler.Start)
 	s.App.Post("/api/langportal/clips/submit", clipQuizHandler.Submit)
 	s.App.Get("/api/langportal/clips/history", clipQuizHandler.History)

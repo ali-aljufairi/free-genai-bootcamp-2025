@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Sorami</title>
+</head>
+<body>
+    <div id="SoramiConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="SoramiConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Sorami</h2>
+                        <p>Cuts short clips from episodes and movies with Japanese text subtitles and sends the lines to your Sorami account for listening quizzes. Make a link token on Sorami's Clips page first.</p>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="url" id="SoramiUrl" required label="Sorami address" />
+                        <div class="fieldDescription">Usually https://sorami.aljufairi.org.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="password" id="LinkToken" autocomplete="off" required label="Link token" />
+                        <div class="fieldDescription">Starts with smc_. Sorami shows it once when you link a server.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="url" id="PublicServerUrl" required label="Public server address" />
+                        <div class="fieldDescription">The https address you open Jellyfin at. Sorami plays clips from here, so it must work in the browser you study in.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="number" id="ClipsPerItem" min="1" max="20" label="Clips per episode or movie" />
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="number" id="MaxNewClipsPerRun" min="1" max="1000" label="New clips per run" />
+                        <div class="fieldDescription">Cutting takes a few seconds per clip. Later runs continue where this one stopped.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="number" id="MaxClips" min="1" max="3000" label="Most clips to keep" />
+                    </div>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="IncludeMovies" />
+                            <span>Include movies</span>
+                        </label>
+                    </div>
+                    <div class="verticalSection">
+                        <h3 class="sectionTitle">Libraries</h3>
+                        <div class="fieldDescription">Leave all unticked to read every library.</div>
+                        <div id="SoramiLibraries"></div>
+                    </div>
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                    <p class="fieldDescription">After saving, run "Sync Sorami clips" under Scheduled Tasks, or wait for its daily run.</p>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '9dfa955e-d87c-4b00-b298-d047f184443d';
+                var page = document.querySelector('#SoramiConfigPage');
+                var fields = ['SoramiUrl', 'LinkToken', 'PublicServerUrl', 'ClipsPerItem', 'MaxNewClipsPerRun', 'MaxClips'];
+
+                function field(id) {
+                    return page.querySelector('#' + id);
+                }
+
+                function showLibraries(folders, chosen) {
+                    var list = field('SoramiLibraries');
+                    list.replaceChildren();
+                    folders.forEach(function (folder) {
+                        var label = document.createElement('label');
+                        var box = document.createElement('input');
+                        box.type = 'checkbox';
+                        box.setAttribute('is', 'emby-checkbox');
+                        box.className = 'soramiLibrary';
+                        box.value = folder.ItemId;
+                        box.checked = chosen.indexOf(folder.ItemId) !== -1;
+                        var name = document.createElement('span');
+                        name.textContent = folder.Name;
+                        label.append(box, name);
+                        var row = document.createElement('div');
+                        row.className = 'checkboxContainer';
+                        row.append(label);
+                        list.append(row);
+                    });
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getVirtualFolders()]).then(function (results) {
+                        var config = results[0];
+                        fields.forEach(function (id) {
+                            field(id).value = config[id] == null ? '' : config[id];
+                        });
+                        field('IncludeMovies').checked = !!config.IncludeMovies;
+                        showLibraries(results[1] || [], config.LibraryIds || []);
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.querySelector('#SoramiConfigForm').addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.SoramiUrl = field('SoramiUrl').value.trim();
+                        config.LinkToken = field('LinkToken').value.trim();
+                        config.PublicServerUrl = field('PublicServerUrl').value.trim();
+                        config.ClipsPerItem = parseInt(field('ClipsPerItem').value, 10) || 6;
+                        config.MaxNewClipsPerRun = parseInt(field('MaxNewClipsPerRun').value, 10) || 150;
+                        config.MaxClips = parseInt(field('MaxClips').value, 10) || 2000;
+                        config.IncludeMovies = field('IncludeMovies').checked;
+                        config.LibraryIds = Array.prototype.map.call(
+                            page.querySelectorAll('.soramiLibrary:checked'),
+                            function (box) { return box.value; });
+                        ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        });
+                    });
+                    return false;
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>

@@ -19,6 +19,8 @@ import type {
   ReadingSubmission,
   ReadingResult,
   ClipLibrary,
+  MediaLinks,
+  NewMediaLink,
   ClipQuizConfig,
   ClipQuizSession,
   WordBuilderConfig,
@@ -97,6 +99,9 @@ export function createApiService(client: ApiClient) {
     start: (config: ClipQuizConfig) => client.post<ClipQuizSession>(endpoint("/clips/start"), config),
     submit: (submission: GrammarSubmission) =>
       client.post<GrammarResult>(endpoint("/clips/submit"), submission),
+    links: () => client.get<MediaLinks>(endpoint("/clips/links")),
+    link: (name: string) => client.post<NewMediaLink>(endpoint("/clips/links"), { name }),
+    unlink: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/links/" + id)),
   }
 
   const wordBuilderApi = {

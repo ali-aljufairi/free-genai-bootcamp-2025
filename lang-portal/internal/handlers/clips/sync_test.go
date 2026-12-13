@@ -2,11 +2,11 @@ package clips
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"io"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,8 +15,6 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
 )
-
-const secret = "a-very-long-shared-secret-for-tests-only"
 
 func database(t *testing.T) *gorm.DB {
 	t.Helper()
@@ -43,18 +41,22 @@ func database(t *testing.T) *gorm.DB {
 	return db
 }
 
-func app(db *gorm.DB, owner string) *fiber.App {
-	h := New(db, &Settings{token: sha256.Sum256([]byte(secret)), owner: owner, origin: origin})
+func app(db *gorm.DB) *fiber.App {
+	h := New(db)
 	a := fiber.New()
 	a.Post("/sync", h.RequireToken, h.Sync)
-	a.Get("/library", func(c *fiber.Ctx) error {
+	signedIn := func(c *fiber.Ctx) error {
 		if c.Get("Account") == "second" {
 			c.Locals("user_id", int64(22))
 		} else {
 			c.Locals("user_id", int64(11))
 		}
-		return h.Library(c)
-	})
+		return c.Next()
+	}
+	a.Get("/library", signedIn, h.Library)
+	a.Get("/links", signedIn, h.Links)
+	a.Post("/links", signedIn, h.CreateLink)
+	a.Delete("/links/:id", signedIn, h.DeleteLink)
 	return a
 }
 
@@ -80,16 +82,35 @@ func call(t *testing.T, a *fiber.App, method, path, token, body string, headers 
 
 func payload(t *testing.T, complete bool, clips ...Clip) string {
 	t.Helper()
-	raw, err := json.Marshal(Sync{Source: "jellyfin", Complete: complete, Clips: clips})
+	raw, err := json.Marshal(Sync{Source: "jellyfin", Complete: complete, MediaOrigin: origin, Clips: clips})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(raw)
 }
 
+// link makes a media link as the first learner and returns its id and token.
+func link(t *testing.T, a *fiber.App, name string) (float64, string) {
+	t.Helper()
+	status, out := call(t, a, "POST", "/links", "", `{"name":"`+name+`"}`)
+	token, _ := out["token"].(string)
+	made, _ := out["link"].(map[string]any)
+	if status != 201 || token == "" || made == nil {
+		t.Fatalf("create link: %d %v", status, out)
+	}
+	return made["id"].(float64), token
+}
+
 func TestSyncAndLibrary(t *testing.T) {
 	db := database(t)
-	a := app(db, "learner1")
+	a := app(db)
+	_, token := link(t, a, "Living room Jellyfin")
+	ready := func() {
+		// Each link may sync once every few seconds; tests skip the wait.
+		if err := db.Exec("UPDATE media_links SET last_sync_at = NULL").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	first, second := good(), good()
 	second.ExternalID = "fedcba9876543210"
 	second.Series = "Frieren"
@@ -99,25 +120,28 @@ func TestSyncAndLibrary(t *testing.T) {
 	if status, _ := call(t, a, "POST", "/sync", "", body); status != 401 {
 		t.Fatalf("missing token: %d", status)
 	}
-	if status, _ := call(t, a, "POST", "/sync", "wrong-token", body); status != 401 {
-		t.Fatalf("wrong token: %d", status)
+	if status, _ := call(t, a, "POST", "/sync", "smc_"+strings.Repeat("A", 43), body); status != 401 {
+		t.Fatalf("unknown token: %d", status)
 	}
-	if status, _ := call(t, a, "POST", "/sync", secret, body, "Origin", "https://evil.example.test"); status != 403 {
+	if status, _ := call(t, a, "POST", "/sync", token, body, "Origin", "https://evil.example.test"); status != 403 {
 		t.Fatalf("browser request: %d", status)
 	}
-	if status, _ := call(t, app(db, "nobody"), "POST", "/sync", secret, body); status != 409 {
-		t.Fatalf("missing owner: %d", status)
-	}
-	if status, _ := call(t, New(db, nil).app(), "POST", "/sync", secret, body); status != 404 {
-		t.Fatalf("sync without settings: %d", status)
+	elsewhere := good()
+	elsewhere.MediaURL = "https://evil.example.test/a.mp4"
+	if status, _ := call(t, a, "POST", "/sync", token, payload(t, false, elsewhere)); status != 400 {
+		t.Fatalf("clip on another origin: %d", status)
 	}
 
-	status, out := call(t, a, "POST", "/sync", secret, body)
+	status, out := call(t, a, "POST", "/sync", token, body)
 	if status != 200 || out["saved"] != float64(2) || out["removed"] != float64(0) {
 		t.Fatalf("first sync: %d %v", status, out)
 	}
+	if status, _ := call(t, a, "POST", "/sync", token, body); status != 429 {
+		t.Fatalf("second sync straight away: %d", status)
+	}
+	ready()
 	second.Japanese = "エルフの寿命は長い。"
-	status, out = call(t, a, "POST", "/sync", secret, payload(t, false, second))
+	status, out = call(t, a, "POST", "/sync", token, payload(t, false, second))
 	if status != 200 || out["saved"] != float64(1) {
 		t.Fatalf("update: %d %v", status, out)
 	}
@@ -135,8 +159,18 @@ func TestSyncAndLibrary(t *testing.T) {
 	if status != 200 || out["total"] != float64(0) {
 		t.Fatalf("another learner sees clips: %d %v", status, out)
 	}
+	status, out = call(t, a, "GET", "/links", "", "")
+	links, _ := out["links"].([]any)
+	if status != 200 || len(links) != 1 {
+		t.Fatalf("links: %d %v", status, out)
+	}
+	listed := links[0].(map[string]any)
+	if listed["clips"] != float64(2) || listed["media_origin"] != origin || listed["token"] != nil {
+		t.Fatalf("listed link: %v", listed)
+	}
 
-	status, out = call(t, a, "POST", "/sync", secret, payload(t, true, second))
+	ready()
+	status, out = call(t, a, "POST", "/sync", token, payload(t, true, second))
 	if status != 200 || out["removed"] != float64(1) {
 		t.Fatalf("complete sync should remove the missing clip: %d %v", status, out)
 	}
@@ -147,8 +181,38 @@ func TestSyncAndLibrary(t *testing.T) {
 	}
 }
 
-func (h *Handler) app() *fiber.App {
-	a := fiber.New()
-	a.Post("/sync", h.RequireToken, h.Sync)
-	return a
+func TestLinks(t *testing.T) {
+	db := database(t)
+	a := app(db)
+	id, token := link(t, a, "Main server")
+	if status, _ := call(t, a, "POST", "/links", "", `{"name":"<b>bad</b>"}`); status != 400 {
+		t.Fatalf("markup in name: %d", status)
+	}
+	for i := 1; i < MaxLinksPerUser; i++ {
+		link(t, a, "Server")
+	}
+	if status, _ := call(t, a, "POST", "/links", "", `{"name":"One too many"}`); status != 409 {
+		t.Fatalf("link limit: %d", status)
+	}
+	if status, _ := call(t, a, "POST", "/links", "", `{"name":"Theirs"}`, "Account", "second"); status != 201 {
+		t.Fatalf("second learner has their own limit: %d", status)
+	}
+	if status, out := call(t, a, "POST", "/sync", token, payload(t, true, good())); status != 200 {
+		t.Fatalf("sync: %d %v", status, out)
+	}
+	path := "/links/" + strconv.Itoa(int(id))
+	if status, _ := call(t, a, "DELETE", path, "", "", "Account", "second"); status != 404 {
+		t.Fatalf("another learner removed the link: %d", status)
+	}
+	if status, _ := call(t, a, "DELETE", path, "", ""); status != 200 {
+		t.Fatalf("remove link: %d", status)
+	}
+	var left int64
+	db.Raw("SELECT COUNT(*) FROM media_clips").Scan(&left)
+	if left != 0 {
+		t.Fatalf("clips kept after unlinking: %d", left)
+	}
+	if status, _ := call(t, a, "POST", "/sync", token, payload(t, true, good())); status != 401 {
+		t.Fatalf("removed link still syncs: %d", status)
+	}
 }
