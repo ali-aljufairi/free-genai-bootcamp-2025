@@ -22,6 +22,12 @@ var analyzer = sync.OnceValues(func() (*tokenizer.Tokenizer, error) {
 	return tokenizer.New(ipa.Dict(), tokenizer.OmitBosEos())
 })
 
+// WarmUp loads the embedded dictionary before the API starts accepting requests.
+func WarmUp() error {
+	_, err := analyzer()
+	return err
+}
+
 // Span is one kanji reading annotation returned with opt-in page data. Start
 // and End count Unicode code points, matching Array.from in the client.
 type Span struct {

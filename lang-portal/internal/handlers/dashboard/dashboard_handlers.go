@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"context"
 	"database/sql"
 	"strconv"
 	"time"
@@ -15,7 +16,8 @@ import (
 )
 
 type DashboardHandler struct {
-	DB *gorm.DB
+	DB    *gorm.DB
+	zones map[string]bool
 }
 
 type StudyProgress struct {
@@ -43,7 +45,22 @@ type QuickStats struct {
 }
 
 func NewDashboardHandler(db *gorm.DB) *DashboardHandler {
-	return &DashboardHandler{DB: db}
+	h := &DashboardHandler{DB: db}
+	if db == nil || db.Dialector.Name() != "postgres" {
+		return h
+	}
+	// PostgreSQL computes offsets for every entry each time it reads this view.
+	// Only the names are shared. PostgreSQL still applies DST at each event time.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var names []string
+	if err := db.WithContext(ctx).Raw("SELECT name FROM pg_catalog.pg_timezone_names").Scan(&names).Error; err == nil && len(names) > 0 {
+		h.zones = make(map[string]bool, len(names))
+		for _, name := range names {
+			h.zones[name] = true
+		}
+	}
+	return h
 }
 
 func (h *DashboardHandler) GetLastStudySession(c *fiber.Ctx) error {
@@ -93,15 +110,25 @@ func (h *DashboardHandler) GetStudyProgress(c *fiber.Ctx) error {
 	return c.JSON(progress)
 }
 
+func (h *DashboardHandler) learnerZone(userID int64) (string, error) {
+	query := "SELECT COALESCE(timezone, 'UTC') FROM user_settings WHERE user_id = ?"
+	if h.zones == nil {
+		// Preserve validation if the catalog was unavailable at startup.
+		query += " AND timezone IN (SELECT name FROM pg_catalog.pg_timezone_names)"
+	}
+	var zone string
+	if err := h.DB.Raw(query, userID).Scan(&zone).Error; err != nil {
+		return "", err
+	}
+	if zone == "" || (h.zones != nil && !h.zones[zone]) {
+		return "UTC", nil
+	}
+	return zone, nil
+}
+
 const learnerClockSQL = `
-	WITH learner AS (
-		SELECT COALESCE((
-			SELECT z.name FROM user_settings s
-			JOIN pg_catalog.pg_timezone_names z ON z.name = s.timezone
-			WHERE s.user_id = @uid
-		), 'UTC') AS zone
-	), clock AS (
-		SELECT zone, DATE(CURRENT_TIMESTAMP AT TIME ZONE zone) AS today FROM learner
+	WITH clock AS (
+		SELECT CAST(@zone AS text) AS zone, DATE(CURRENT_TIMESTAMP AT TIME ZONE @zone) AS today
 	)`
 
 func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
@@ -110,8 +137,12 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
+	zone, err := h.learnerZone(userID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
 	var stats QuickStats
-	err := h.DB.Raw(learnerClockSQL+`
+	err = h.DB.Raw(learnerClockSQL+`
 		SELECT COUNT(*) AS total_study_sessions, COUNT(ended_at) AS total_sessions_completed,
 			COALESCE(SUM(COALESCE(total_correct, 0) + COALESCE(total_incorrect, 0)) FILTER (
 				WHERE DATE(ended_at AT TIME ZONE zone) = today AND (
@@ -125,7 +156,7 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 				)
 			), 0) AS reviews_completed_today
 		FROM enhanced_study_sessions CROSS JOIN clock
-		WHERE user_id = @uid`, sql.Named("uid", userID)).Scan(&stats).Error
+		WHERE user_id = @uid`, sql.Named("uid", userID), sql.Named("zone", zone)).Scan(&stats).Error
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
@@ -153,7 +184,7 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	}
 	stats.ReviewCounts = counts
 	stats.ItemsInReview = counts.Vocabulary + counts.Kanji + counts.Grammar + counts.Reading + counts.Clips
-	calendar, err := h.activityDays(userID)
+	calendar, err := h.activityDays(userID, zone)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
@@ -208,7 +239,7 @@ type activityCalendar struct {
 	Dates pq.StringArray `json:"dates" gorm:"type:text[]"`
 }
 
-func (h *DashboardHandler) activityDays(userID int64) (activityCalendar, error) {
+func (h *DashboardHandler) activityDays(userID int64, zone string) (activityCalendar, error) {
 	var calendar activityCalendar
 	err := h.DB.Raw(learnerClockSQL+`, events AS (
 			SELECT ended_at AS studied_at FROM enhanced_study_sessions
@@ -234,7 +265,7 @@ func (h *DashboardHandler) activityDays(userID int64) (activityCalendar, error) 
 		SELECT TO_CHAR(today, 'YYYY-MM-DD') AS today, ARRAY(
 			SELECT TO_CHAR(studied_on, 'YYYY-MM-DD') FROM studied
 			WHERE studied_on <= today ORDER BY studied_on DESC
-		) AS dates FROM clock`, sql.Named("uid", userID)).Scan(&calendar).Error
+		) AS dates FROM clock`, sql.Named("uid", userID), sql.Named("zone", zone)).Scan(&calendar).Error
 	return calendar, err
 }
 
@@ -263,7 +294,11 @@ func (h *DashboardHandler) GetActivityDates(c *fiber.Ctx) error {
 	if !ok || userID <= 0 {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
-	calendar, err := h.activityDays(userID)
+	zone, err := h.learnerZone(userID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
+	calendar, err := h.activityDays(userID, zone)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}

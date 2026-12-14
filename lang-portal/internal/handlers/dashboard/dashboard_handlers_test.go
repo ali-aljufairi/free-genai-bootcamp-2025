@@ -6,8 +6,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
+
+	"lang-portal/internal/handlers/furigana"
+	"lang-portal/internal/testdb"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/driver/postgres"
@@ -84,10 +88,51 @@ func TestDashboardRequiresLearner(t *testing.T) {
 	}
 }
 
+func TestZoneCatalogDoesNotCacheLearners(t *testing.T) {
+	db := testdb.Open(t, `
+		CREATE TEMP TABLE user_settings (user_id bigint PRIMARY KEY, timezone text);
+		INSERT INTO user_settings VALUES (1, 'Asia/Tokyo'), (2, 'America/Los_Angeles'), (3, 'Invalid/Zone'), (4, NULL);
+	`)
+	catalogReads := 0
+	if err := db.Callback().Row().After("gorm:row").Register("test:count_zone_reads", func(tx *gorm.DB) {
+		if strings.Contains(tx.Statement.SQL.String(), "pg_timezone_names") {
+			catalogReads++
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewDashboardHandler(db)
+	check := func(id int64, want string) {
+		t.Helper()
+		if got, err := h.learnerZone(id); err != nil || got != want {
+			t.Fatalf("learner %d zone = %q, %v, want %q", id, got, err, want)
+		}
+	}
+	check(1, "Asia/Tokyo")
+	check(2, "America/Los_Angeles")
+	check(3, "UTC")
+	check(4, "UTC")
+	check(5, "UTC")
+	if err := db.Exec("UPDATE user_settings SET timezone = 'Pacific/Honolulu' WHERE user_id = 1").Error; err != nil {
+		t.Fatal(err)
+	}
+	check(1, "Pacific/Honolulu")
+	check(2, "America/Los_Angeles")
+	if catalogReads != 1 {
+		t.Fatalf("expected one catalog read, got %d", catalogReads)
+	}
+	h.zones = nil
+	check(1, "Pacific/Honolulu")
+	check(3, "UTC")
+}
+
 func TestDashboardPostgres(t *testing.T) {
 	dsn := os.Getenv("SORAMI_DASHBOARD_TEST_DSN")
 	if dsn == "" {
 		t.Skip("set SORAMI_DASHBOARD_TEST_DSN for PostgreSQL integration checks")
+	}
+	if err := furigana.WarmUp(); err != nil {
+		t.Fatal(err)
 	}
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
 	if err != nil {
