@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"lang-portal/internal/config"
+	"lang-portal/internal/handlers/furigana"
 	"lang-portal/internal/server"
 	"log"
 	"os"
@@ -55,6 +56,10 @@ func run() error {
 		return fmt.Errorf("failed to connect to PostgreSQL database: %w", err)
 	}
 	log.Printf("Connected to PostgreSQL database")
+
+	if err := furigana.WarmUp(); err != nil {
+		log.Print("Furigana dictionary unavailable, continuing without readings")
+	}
 
 	fiberServer, err := server.NewFiberServer(postgresDB)
 	if err != nil {

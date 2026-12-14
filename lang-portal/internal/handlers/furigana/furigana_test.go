@@ -4,12 +4,34 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/gofiber/fiber/v2"
-	"lang-portal/internal/testdb"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"lang-portal/internal/testdb"
+
+	"github.com/gofiber/fiber/v2"
 )
+
+func TestWarmUpReusesTheRequestTokenizer(t *testing.T) {
+	if err := WarmUp(); err != nil {
+		t.Fatal(err)
+	}
+	first, err := analyzer()
+	if err != nil || first == nil {
+		t.Fatalf("tokenizer unavailable after startup: %v", err)
+	}
+	if err := WarmUp(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := analyzer()
+	if err != nil || next != first {
+		t.Fatal("dictionary was not reused")
+	}
+	if spans := annotate(next, "学校"); len(spans) != 1 || spans[0].Kana != "がっこう" {
+		t.Fatalf("unexpected reading after startup: %+v", spans)
+	}
+}
 
 func TestAnnotateLinesGuardrails(t *testing.T) {
 	if got, err := AnnotateLines(nil, context.Background(), nil); err != nil || len(got) != 0 {

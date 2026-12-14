@@ -53,8 +53,8 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	clipHandler := clips.New(s.postgresDB)
 	s.App.Post("/api/internal/media-clips/sync", clipHandler.RequireToken, clipHandler.Sync)
 
+	dashboardHandler := dashboard.NewDashboardHandler(s.postgresDB)
 	if strings.ToLower(os.Getenv("APP_ENV")) != "prod" {
-		dashboardHandler := dashboard.NewDashboardHandler(s.postgresDB)
 		s.App.Get("/test/sentry", dashboardHandler.TestSentry)
 	}
 
@@ -86,7 +86,6 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	s.App.Get("/api/langportal/subscription/usage", subscriptionHandler.GetUsageCount)
 	s.App.Get("/api/langportal/subscription/check-limit", subscriptionHandler.CheckCompanionStudyLimit)
 
-	dashboardHandler := dashboard.NewDashboardHandler(s.postgresDB)
 	s.App.Get("/api/langportal/dashboard/last_study_session", dashboardHandler.GetLastStudySession)
 	s.App.Get("/api/langportal/dashboard/study_progress", dashboardHandler.GetStudyProgress)
 	s.App.Get("/api/langportal/dashboard/learning", dashboardHandler.GetLearning)
