@@ -6,7 +6,13 @@ import * as Sentry from "@sentry/nextjs"
 import { toast } from "sonner"
 import { useApiClient } from "@/hooks/useApiClient"
 import { createApiService } from "@/services/api"
-import { MAX_RECONNECT_ATTEMPTS, VAPI_PUBLIC_KEY, isRecoverableError } from "./constants"
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  VAPI_PUBLIC_KEY,
+  describeVapiError,
+  isRecoverableError,
+  toVapiException,
+} from "./constants"
 import type { CallStatus, CompanionStudyProps, TranscriptMessage } from "./types"
 
 type CallControls = {
@@ -168,9 +174,25 @@ export function useCompanionCallSession({ sessionId, onComplete }: CompanionStud
       const type = (error as { type?: string } | null)?.type
       if (type === "audio-processing-setup-error" || type === "audio-processor-recovery-error") return
       const recoverable = isRecoverableError(error)
-      Sentry.captureException(error, {
-        tags: { location: "companion-study", component: "VapiSDK", recoverable: String(recoverable) },
-        extra: { sessionId, assistantId, attempts },
+      const details = describeVapiError(error)
+      Sentry.captureException(toVapiException(error, details), {
+        tags: {
+          location: "companion-study",
+          component: "VapiSDK",
+          recoverable: String(recoverable),
+          vapi_error_type: details.type ?? "unknown",
+          vapi_stage: details.stage ?? "unknown",
+          call_started: String(Boolean(started)),
+        },
+        contexts: {
+          vapi: {
+            type: details.type,
+            stage: details.stage,
+            status: details.status,
+            message: details.message,
+          },
+        },
+        extra: { sessionId, assistantId, attempts, vapiEvent: error },
       })
       if (!started) {
         failStart("Couldn’t connect to your partner. Check your connection and try again.")

@@ -90,7 +90,13 @@ async function checkLayout(page, name) {
     })
   const problems = await page.evaluate(() => {
     const result = []
-    if (Array.from(document.fonts).some((face) => face.status === "error")) result.push("Blocked font")
+    // next/font adds a metric-matching "<name> Fallback" face whose only source is local(Arial).
+    // It errors wherever Arial isn't installed (such as CI runners), which is harmless, so only
+    // report faces that load a real font file.
+    for (const face of document.fonts) {
+      if (face.status === "error" && !face.family.replace(/["']/g, "").endsWith(" Fallback"))
+        result.push("Blocked font: " + face.family)
+    }
     for (const el of [
       document.documentElement,
       document.querySelector("header"),
