@@ -5,6 +5,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "faster-whisper==1.2.1",
     "numpy>=2.2,<3",
+    "onnxruntime>=1.16,<2",
     "starlette>=0.50,<1.5",
     "uvicorn>=0.35,<1",
 ]

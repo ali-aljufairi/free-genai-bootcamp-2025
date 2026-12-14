@@ -5,8 +5,9 @@ import json
 import unittest
 from types import SimpleNamespace
 
-from service import MAX_BYTES, app, transcribe
 from starlette.requests import Request
+
+from service import MAX_BYTES, app, transcribe
 
 
 class LocalServiceTest(unittest.IsolatedAsyncioTestCase):

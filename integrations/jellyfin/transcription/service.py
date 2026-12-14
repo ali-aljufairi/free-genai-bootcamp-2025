@@ -19,7 +19,10 @@ NO_STORE = {"Cache-Control": "private, no-store"}
 
 @asynccontextmanager
 async def lifespan(app):
+    import onnxruntime
     from faster_whisper import WhisperModel
+
+    onnxruntime.disable_telemetry_events()
 
     token = os.environ.get("SORAMI_WHISPER_TOKEN", "")
     if not re.fullmatch("[a-f0-9]{64}", token):
