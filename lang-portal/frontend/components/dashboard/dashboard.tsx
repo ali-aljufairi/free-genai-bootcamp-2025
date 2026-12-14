@@ -3,7 +3,15 @@
 import { useUser } from "@clerk/nextjs"
 import { LearnerMochi, useMochi } from "@/components/coach/mochi-rewards"
 import Link from "next/link"
-import { ArrowRight, BookOpen, RefreshCw, Repeat2, Shirt, SlidersHorizontal } from "lucide-react"
+import {
+  ArrowRight,
+  BookOpen,
+  ChartNoAxesColumn,
+  RefreshCw,
+  Repeat2,
+  Shirt,
+  SlidersHorizontal,
+} from "lucide-react"
 import { useSubscription } from "@/components/subscription/subscription-gate"
 import {
   useActivityDates,
@@ -147,6 +155,16 @@ function Overview({ name }: { name: string | null }) {
             </span>
             <span className={styles.rowLink}>
               Edit <ArrowRight aria-hidden="true" />
+            </span>
+          </Link>
+          <Link className={styles.row} href="/dashboard/learning">
+            <ChartNoAxesColumn aria-hidden="true" />
+            <span>
+              <strong>Learning history</strong>
+              <span>Practice results and AI tutor preferences</span>
+            </span>
+            <span className={styles.rowLink}>
+              View <ArrowRight aria-hidden="true" />
             </span>
           </Link>
           <Link className={styles.row} href={hasActiveSubscription ? "/study/words" : "/study/courses"}>

@@ -2,6 +2,7 @@ import { LearnerMochi, EarnedPoints } from "@/components/coach/mochi-rewards"
 import Link from "next/link"
 import { Check, RotateCcw, X } from "lucide-react"
 import { ClipReplay } from "@/components/study/clips/clip-player"
+import { ReadingText } from "@/components/study/furigana"
 import type { Prompt, Score } from "./session"
 
 interface ResultsProps {
@@ -58,18 +59,28 @@ export function Results({ session, result, review, start, reset }: ResultsProps)
                 aria-label={answer.is_correct ? "Correct" : "Incorrect"}
               />
               <div className="min-w-0 space-y-2 wrap-anywhere">
-                <p className="text-lg font-semibold">{prompt.prompt.join(" · ")}</p>
+                <p className="text-lg font-semibold">
+                  <ReadingText text={prompt.prompt.join(" · ")} />
+                </p>
                 {!answer.is_correct && (
-                  <p className="text-muted-foreground">You chose {prompt.options[answer.user_answer]}</p>
+                  <p className="text-muted-foreground">
+                    You chose <ReadingText text={prompt.options[answer.user_answer]} />
+                  </p>
                 )}
-                <p className="font-medium text-[var(--success)]">{prompt.options[answer.correct_index]}</p>
-                {prompt.explanation && <p className="whitespace-pre-line">{prompt.explanation}</p>}
+                <p className="font-medium text-[var(--success)]">
+                  <ReadingText text={prompt.options[answer.correct_index]} />
+                </p>
+                {prompt.explanation && (
+                  <p className="whitespace-pre-line">
+                    <ReadingText text={prompt.explanation} />
+                  </p>
+                )}
                 {prompt.clip ? <ClipReplay clip={prompt.clip} /> : null}
                 {prompt.passage && (
                   <details>
                     <summary className="cursor-pointer text-primary">Read passage</summary>
                     <p className="mt-2 leading-loose whitespace-pre-line" lang="ja">
-                      {prompt.passage}
+                      <ReadingText text={prompt.passage} />
                     </p>
                   </details>
                 )}

@@ -108,6 +108,20 @@ const api = {
           throw Object.assign(Error("Preferences unavailable"), { status: 403 })
         }
         return settings
+      case "/api/langportal/dashboard/learning":
+        return window.scenario.userId === "alternate"
+          ? { activity: [], terms: [] }
+          : {
+              activity: [
+                { subject: "clips", sessions: 4, correct: 12, answers: 18 },
+                { subject: "flashcards", sessions: 3, correct: 17, answers: 20 },
+                { subject: "chat", sessions: 1, correct: 0, answers: 0 },
+              ],
+              terms: [
+                { subject: "word", term: "約束", misses: 2, attempts: 4 },
+                { subject: "kanji", term: "空", misses: 3, attempts: 6 },
+              ],
+            }
       case "/api/langportal/dashboard/quick-stats":
         if (failStats && calls.filter((call) => call.path === path).length === 1)
           throw Error("Offline fixture")
@@ -170,14 +184,63 @@ const api = {
       return currentPlan()
     }
     calls.push({ method: "post", path, body })
+    if (path === "/api/langportal/furigana")
+      return {
+        lines: body.lines.map((line) =>
+          line === "学校へ行く。"
+            ? [
+                { start: 0, end: 2, level: 5, kana: "がっこう" },
+                { start: 3, end: 4, level: 2, kana: "い" },
+              ]
+            : line === "How do you read 「学校」?"
+              ? [{ start: line.indexOf("学校"), end: line.indexOf("学校") + 2, level: 5, kana: "がっこう" }]
+              : [],
+        ),
+      }
+    if (path === "/api/langportal/clips/youtube") {
+      return body.kind === "playlist"
+        ? { items: [{ id: "abcdefghijk", title: "A walk to school", channel: "Studio" }] }
+        : {
+            items: [
+              {
+                id: "PL1234567890",
+                title: "Japanese stories",
+                channel: "Studio",
+                channel_id: "UC0123456789012345678901",
+              },
+            ],
+          }
+    }
+    if (path === "/api/langportal/clips/moments") return { moment: { id: 99, ...body } }
     if (path === "/api/langportal/clips/start") {
+      if (body.question_type === "familiar" && window.scenario.noPracticedWords) return { questions: [] }
+      const word = body.question_type === "word_meaning"
+      const reading = body.question_type === "word_reading"
+      const study = window.scenario.clipReadings
       return {
         id: 45,
         questions: [
           {
             id: 22,
-            question_text: "Which line do you hear?",
-            answers: ["あ", "い"],
+            question_type: reading ? "word_reading" : word ? "word_meaning" : "listening",
+            question_text: reading
+              ? "How do you read 「学校」?"
+              : word
+                ? "What does 「学校」 mean in English?"
+                : "Which line do you hear?",
+            answers: reading
+              ? ["がっこう", "せんせい"]
+              : word
+                ? ["school", "weather"]
+                : study
+                  ? [
+                      "学校へ行く。",
+                      "一緒に映画を見ませんか。",
+                      "ここから駅まで歩きます。",
+                      "もう少し待ってください。",
+                    ]
+                  : ["あ", "い"],
+            explanation: word ? "学校（がっこう） · school" : undefined,
             correct_index: 0,
             clip: {
               kind: "video",

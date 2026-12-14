@@ -1,5 +1,6 @@
 "use client"
 
+import { ReadingText } from "../furigana"
 import { Translation } from "@/components/study/translation"
 import { useEffect, useState } from "react"
 import { Captions, Loader2, PhoneOff } from "lucide-react"
@@ -110,7 +111,7 @@ export function ActivePanel({
               The transcript is hidden. It will still be saved when the call ends.
             </p>
             <p lang="ja" className="mt-6 text-2xl leading-relaxed font-semibold">
-              {assistant.example}
+              <ReadingText text={assistant.example} />
             </p>
             <p className="mt-2">
               <Translation>{assistant.meaning}</Translation>

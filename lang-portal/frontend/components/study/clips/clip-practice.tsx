@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react"
 import { useAuth } from "@clerk/nextjs"
@@ -22,8 +23,21 @@ const types: { value: ClipQuestionType; label: string }[] = [
   { value: "all", label: "Mixed" },
   { value: "listening", label: "Which line do you hear?" },
   { value: "cloze", label: "Fill the gap" },
-  { value: "meaning", label: "What does it mean?" },
+  { value: "meaning", label: "Line meaning in English" },
+  { value: "familiar", label: "Words I’ve practiced" },
+  { value: "word_meaning", label: "Word meaning in English" },
+  { value: "word_reading", label: "How is this word read?" },
 ]
+const hints: Record<ClipQuestionType, string> = {
+  all: "Mix listening, missing words, English meanings and readings. Look out for words you’ve practiced.",
+  listening: "Listen for the Japanese line and choose what you heard.",
+  cloze: "Use the audio to complete a Japanese line.",
+  meaning:
+    "Choose the English subtitle that matches the Japanese line. This needs matching English subtitles.",
+  familiar: "Listen for a word you’ve answered correctly in vocabulary practice.",
+  word_meaning: "Choose the English meaning of a word from the clip. No English subtitles needed.",
+  word_reading: "Listen for how a word written in kanji is pronounced.",
+}
 const counts = [5, 10, 20]
 const control =
   "mt-1 block h-11 w-full min-w-0 truncate rounded-sm border border-border bg-background px-3 font-normal text-foreground"
@@ -47,14 +61,22 @@ async function begin(api: ReturnType<typeof createApiService>, draft: Draft): Pr
   const prompts: Prompt[] = (response.questions ?? []).map((question) => ({
     id: question.id,
     prompt: [question.question_text],
+    passage: question.question_type === "meaning" ? "What does this line mean in English?" : undefined,
     options: question.answers,
     correct: question.correct_index,
     explanation: question.explanation,
     clip: question.clip,
+    clipType: question.question_type,
   }))
   if (!prompts.length) {
+    if (!draft.due && draft.type === "familiar")
+      throw new ClipSetError(
+        "No practiced words matched these clips. Try another show or Word meaning in English.",
+      )
+    if (!draft.due && draft.type === "meaning")
+      throw new ClipSetError("There aren’t enough matching English subtitles. Try Word meaning in English.")
     throw new ClipSetError(
-      draft.due ? "No clips are due for review right now." : "No clips matched. Try another show or type.",
+      draft.due ? "No due clips match this question type." : "No clips matched. Try another show or type.",
     )
   }
   if (
@@ -103,7 +125,13 @@ function ClipSession({ userId }: { userId: string }) {
   const play = useStudySound()
   const api = createApiService(useApiClient())
   const cache = useQueryClient()
-  const [draft, setDraft] = useState<Draft>({ type: "all", count: 10, series: "", due: false })
+  const params = useSearchParams()
+  const [draft, setDraft] = useState<Draft>({
+    type: "all",
+    count: 10,
+    series: "",
+    due: params.get("review") === "due",
+  })
   const [run, setRun] = useState<Run | null>(null)
   const [index, setIndex] = useState(0)
   const [picks, setPicks] = useState<number[]>([])
@@ -150,6 +178,23 @@ function ClipSession({ userId }: { userId: string }) {
     start.mutate(draft)
   }
 
+  function pick(choice: number) {
+    if (!run || picks.length !== index) return
+    setPicks([...picks, choice])
+    const next = run.prompts[index + 1]?.clip
+    if (next?.kind === "video") {
+      // Warm just the short-lived playback link while the learner reads feedback.
+      // The browser loads private media only when that question is open.
+      void cache.prefetchQuery({
+        queryKey: ["clips", userId, "playback", next.clip_id],
+        queryFn: () => api.clips.playback(next.clip_id),
+        staleTime: 60_000,
+        gcTime: 60_000,
+        retry: false,
+      })
+    }
+  }
+
   function finish() {
     if (!run || inFlight.current || picks.length !== run.prompts.length) return
     inFlight.current = true
@@ -170,22 +215,25 @@ function ClipSession({ userId }: { userId: string }) {
     ? (chosen?.due ?? library.data?.due ?? 0)
     : (chosen?.clips ?? library.data?.total ?? 0)
 
+  const active = !!run && !submit.isPending && !submit.isError && !submit.data
   return (
-    <div className="mx-auto max-w-5xl">
-      <Link
-        href="/study"
-        className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
-      >
-        <ArrowLeft className="size-4" />
-        Study activities
-      </Link>
-      <h1
-        ref={heading}
-        tabIndex={-1}
-        className="mt-1 mb-3 text-3xl font-bold tracking-tight outline-none sm:mb-7 sm:text-4xl"
-      >
-        Clips from your shows
-      </h1>
+    <div data-clip-session={active || undefined} className={active ? "min-w-0" : "mx-auto max-w-5xl"}>
+      <div hidden={active}>
+        <Link
+          href="/study"
+          className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary"
+        >
+          <ArrowLeft className="size-4" />
+          Study activities
+        </Link>
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="mt-1 mb-3 text-3xl font-bold tracking-tight outline-none sm:mb-7 sm:text-4xl"
+        >
+          Clips from your shows
+        </h1>
+      </div>
       {!run ? (
         library.isLoading ? (
           <p role="status">Loading your clips…</p>
@@ -195,8 +243,8 @@ function ClipSession({ userId }: { userId: string }) {
           <section className="max-w-2xl space-y-2 border-t border-border py-6">
             <h2 className="text-xl font-semibold">No clips synced yet</h2>
             <p className="text-muted-foreground">
-              Clips appear here once a linked Jellyfin server sends lines from Japanese subtitles or speech,
-              or once you save a YouTube moment below.
+              Link Jellyfin below to generate clips automatically from your episodes. The plugin uses Japanese
+              subtitles or optional speech transcription. You can also search for YouTube playlists below.
             </p>
           </section>
         ) : (
@@ -232,7 +280,11 @@ function ClipSession({ userId }: { userId: string }) {
                 <select
                   className={control}
                   value={draft.type}
-                  onChange={(event) => setDraft({ ...draft, type: event.target.value as ClipQuestionType })}
+                  aria-describedby="clip-question-hint"
+                  onChange={(event) => {
+                    start.reset()
+                    setDraft({ ...draft, type: event.target.value as ClipQuestionType })
+                  }}
                 >
                   {types.map((type) => (
                     <option key={type.value} value={type.value}>
@@ -265,6 +317,9 @@ function ClipSession({ userId }: { userId: string }) {
                 Only clips due for review
               </label>
             </div>
+            <p id="clip-question-hint" className="text-sm text-muted-foreground" aria-live="polite">
+              {hints[draft.type]}
+            </p>
             {start.error && (
               <p role="alert">
                 {start.error instanceof ClipSetError
@@ -319,7 +374,7 @@ function ClipSession({ userId }: { userId: string }) {
           total={run.prompts.length}
           target={0}
           answer={picks[index]}
-          onPick={(i) => setPicks((previous) => (previous.length === index ? [...previous, i] : previous))}
+          onPick={pick}
           onNext={() => {
             if (index + 1 === run.prompts.length) finish()
             else setIndex(index + 1)

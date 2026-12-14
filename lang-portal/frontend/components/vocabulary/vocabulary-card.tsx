@@ -1,6 +1,7 @@
 "use client"
 
 import { Translation } from "@/components/study/translation"
+import { ReadingText } from "@/components/study/furigana"
 import type { ReactNode } from "react"
 import { ArrowUpRight } from "lucide-react"
 import { type UnifiedItem, entryTerm } from "@/hooks/api/useVocabularyBrowser"
@@ -21,7 +22,11 @@ export function VocabularyCard({ entry, children }: { entry: UnifiedItem; childr
     <li className={rows.entry}>
       <div className={rows.term}>
         <h3 className={styles.term} lang="ja">
-          {term}
+          {word?.kana ? (
+            <ReadingText text={term} kana={word.kana} level={entry.item.jlpt ?? undefined} />
+          ) : (
+            term
+          )}
         </h3>
         <AudioPlayer text={word?.kana || term} audioPath={entry.item.audio_path} />
       </div>

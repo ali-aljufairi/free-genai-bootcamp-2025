@@ -88,6 +88,9 @@ export function useSearchParams() {
 export const usePathname = () => useSyncExternalStore(subscribe, () => location.pathname)
 export const useParams = () => ({ id: usePathname().split("/")[2] })
 const router = {
+  prefetch: (path) => {
+    ;(window.warmedStudyRoutes ??= []).push(path)
+  },
   push: (path) => history.pushState(null, "", path),
   replace: (path) => history.replaceState(null, "", path),
 }

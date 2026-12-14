@@ -105,11 +105,25 @@ const sections = [
           page finder runs locally.
         </p>
         <p>
+          Learning history shows saved activity totals for 30 days and up to five recently practiced
+          dictionary entries with repeated mistakes. When you turn on summary sharing in Today → Learning
+          history, your next questions on this browser include these totals and terms for Ask Mochi (OpenAI)
+          and Chat tutor (Groq). The summary excludes conversations, transcripts, titles and media. You can
+          stop sharing it at any time without deleting your progress.
+        </p>
+        <p>
           When you link Jellyfin, Sorami stores selected lines, titles, timings, clip links and quiz progress.
           Your device plays clips directly from Jellyfin. Private transcription processes audio on the
           Jellyfin host. If you and the server administrator enable cloud transcription, Sorami sends short
           audio samples to Groq to recognize Japanese speech. You can turn off cloud transcription for each
           server in Study → Clips.
+        </p>
+        <p>
+          Sorami uses YouTube API Services to look up public playlists, channels and videos. Your search terms
+          and the identifiers you choose go to YouTube. Opening a video loads the YouTube player on your
+          device. Sorami reads subtitle files on your device and stores only the moments you choose to save,
+          including their text, timing and video ID. You can remove them in Study → Clips. See the{" "}
+          <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.
         </p>
         <p>These third parties have their own privacy policies governing the use of your information.</p>
       </>
@@ -199,5 +213,5 @@ const sections = [
 ]
 
 export default function PrivacyPage() {
-  return <PublicDocument title={title} updated="2026-12-12" sections={sections} />
+  return <PublicDocument title={title} updated="2026-12-15" sections={sections} />
 }

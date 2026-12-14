@@ -4,7 +4,8 @@ import { useStudySound } from "@/components/study/sound-toggle"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { ArrowRight, Check, Clock3, SlidersHorizontal, X } from "lucide-react"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
-import { ClipPlayer } from "@/components/study/clips/clip-player"
+import { ClipQuestionView } from "@/components/study/clips/clip-question"
+import { ReadingText } from "@/components/study/furigana"
 import type { Prompt } from "./session"
 
 type Props = {
@@ -57,8 +58,10 @@ export function Question({
   useLessonTopic(
     [
       prompt.prompt.join(" · "),
-      "Choices: " + prompt.options.join(" / "),
       answered ? "My choice: " + prompt.options[answer] : undefined,
+      answered ? "Correct answer: " + prompt.options[prompt.correct] : undefined,
+      answered ? prompt.explanation : undefined,
+      "Choices: " + prompt.options.join(" / "),
       prompt.passage,
     ]
       .filter(Boolean)
@@ -81,8 +84,10 @@ export function Question({
     const element = answered ? next.current : (passage.current ?? title.current)
     if (!element) return
     element.focus({ preventScroll: true })
-    element.scrollIntoView({ block: element === passage.current ? "start" : "nearest" })
-  }, [answered, index])
+    element.scrollIntoView({
+      block: element === passage.current || (prompt.clip && !answered) ? "start" : "nearest",
+    })
+  }, [answered, index, prompt.clip])
 
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
@@ -108,6 +113,13 @@ export function Question({
     window.addEventListener("keydown", keydown)
     return () => window.removeEventListener("keydown", keydown)
   }, [answered, prompt, pick])
+
+  if (prompt.clip)
+    return (
+      <ClipQuestionView
+        {...{ prompt, index, total, answer, finishLabel, title, next, pick, onNext, onSettings }}
+      />
+    )
 
   return (
     <section className="min-w-0">
@@ -191,10 +203,9 @@ export function Question({
                 Passage question {passagePosition.current} of {passagePosition.total}
               </p>
             )}
-            {prompt.clip && <ClipPlayer clip={prompt.clip} />}
             {prompt.passage && (
               <p ref={passage} tabIndex={-1} className="scroll-mt-4 text-lg leading-[2] outline-none">
-                {prompt.passage}
+                <ReadingText text={prompt.passage} />
               </p>
             )}
             <h2
@@ -202,7 +213,7 @@ export function Question({
               tabIndex={-1}
               className="text-xl leading-relaxed font-semibold outline-none sm:text-2xl"
             >
-              {prompt.prompt[0]}
+              <ReadingText text={prompt.prompt[0]} />
             </h2>
           </div>
         )}
@@ -228,7 +239,7 @@ export function Question({
                       className="min-w-0 flex-1 wrap-anywhere"
                       lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(option) ? "ja" : "en"}
                     >
-                      {option}
+                      <ReadingText text={option} hidden={cards && !answered} />
                     </span>
                     <Icon
                       className={`size-5 shrink-0 ${answered && !match && !missed ? "invisible" : ""}`}
@@ -251,7 +262,9 @@ export function Question({
                   {success ? "Correct!" : `The answer is ${prompt.options[prompt.correct]}.`}
                 </strong>
                 {prompt.explanation && (
-                  <p className="mt-2 leading-relaxed whitespace-pre-line">{prompt.explanation}</p>
+                  <p className="mt-2 leading-relaxed whitespace-pre-line">
+                    <ReadingText text={prompt.explanation} />
+                  </p>
                 )}
               </div>
               <button type="button" ref={next} className="action w-full sm:w-auto" onClick={onNext}>

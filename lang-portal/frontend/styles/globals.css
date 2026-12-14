@@ -33,6 +33,16 @@
   --radius-3xl: var(--radius);
 }
 @layer base {
+  .study-ruby {
+    ruby-position: over;
+    line-height: 1.95;
+  }
+  .study-ruby rt {
+    font-size: max(0.62rem, 0.53em);
+    font-weight: 500;
+    color: var(--muted-foreground);
+    user-select: none;
+  }
   :root {
     --paper: #fff;
     --ink: #10213c;

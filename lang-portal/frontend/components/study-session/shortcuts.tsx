@@ -1,9 +1,8 @@
 "use client"
 
-import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { useStudyShortcuts } from "@/stores/study-shortcuts"
-import { newStudySessionPath } from "@/lib/study-session-path"
+import { StudyLink, SessionButton } from "./study-link"
 import { studyOptions } from "./constants"
 import styles from "./shortcuts.module.css"
 
@@ -17,7 +16,6 @@ type ActivityProps = {
 }
 
 export function ActivityLink({ type, label, shortcut, onNavigate }: ActivityProps) {
-  const router = useRouter()
   const pathname = usePathname()
   const option = activities.get(type)
   if (!option) return null
@@ -31,22 +29,24 @@ export function ActivityLink({ type, label, shortcut, onNavigate }: ActivityProp
   )
   if (option.session)
     return (
-      <button
-        type="button"
+      <SessionButton
+        type={type}
         data-activity={shortcut ? type : undefined}
         aria-current={current}
-        onClick={() => {
-          onNavigate?.()
-          router.push(newStudySessionPath(type))
-        }}
+        onNavigate={onNavigate}
       >
         {content}
-      </button>
+      </SessionButton>
     )
   return (
-    <Link data-activity={shortcut ? type : undefined} href={href} onClick={onNavigate} aria-current={current}>
+    <StudyLink
+      data-activity={shortcut ? type : undefined}
+      href={href}
+      onClick={onNavigate}
+      aria-current={current}
+    >
       {content}
-    </Link>
+    </StudyLink>
   )
 }
 

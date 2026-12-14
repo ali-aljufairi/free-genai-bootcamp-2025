@@ -31,6 +31,7 @@ import {
 import { useStudyPreference } from "@/stores/study-preferences"
 import { studyOptions } from "@/components/study-session/constants"
 import { ActivityLink } from "@/components/study-session/shortcuts"
+import { StudyLink } from "@/components/study-session/study-link"
 import { useStudyShortcuts } from "@/stores/study-shortcuts"
 import Logo from "@/components/ui/Logo"
 import styles from "./study-navigation.module.css"
@@ -102,9 +103,14 @@ function Destination({ entry, onNavigate }: { entry: Entry; onNavigate: () => vo
     </>
   )
   return (
-    <Link href={entry.path} aria-current={active} onClick={onNavigate}>
+    <StudyLink
+      href={entry.path}
+      eager={!active && primary.some((item) => item.path === entry.path)}
+      aria-current={active}
+      onClick={onNavigate}
+    >
       {contents}
-    </Link>
+    </StudyLink>
   )
 }
 
@@ -311,10 +317,16 @@ export function MobileDock({ member, onNavigate }: { member: boolean; onNavigate
     const current =
       href === "/study" ? !inLibrary && (path === href || path.startsWith("/study/")) : matches(path, href)
     return (
-      <Link key={href} href={href} onClick={navigate} aria-current={current && !open ? "page" : undefined}>
+      <StudyLink
+        key={href}
+        href={href}
+        eager={member && path !== href}
+        onClick={navigate}
+        aria-current={current && !open ? "page" : undefined}
+      >
         <Icon aria-hidden size={21} strokeWidth={1.8} />
         {title}
-      </Link>
+      </StudyLink>
     )
   }
   return (

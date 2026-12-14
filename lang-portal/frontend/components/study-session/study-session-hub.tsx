@@ -3,13 +3,13 @@
 import { useState } from "react"
 import Link from "next/link"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import { useAuth } from "@clerk/nextjs"
 import { ArrowDown, ArrowRight, ArrowUp, GripVertical, ListOrdered, RotateCcw, Star } from "lucide-react"
 import { useQuickStats } from "@/hooks/api/useDashboard"
 import { useSubscription } from "@/components/subscription/subscription-gate"
 import { useStudyCardOrderStore } from "@/stores/study-card-order-store"
-import { newStudySessionPath } from "@/lib/study-session-path"
+import { StudyLink, SessionButton } from "./study-link"
 import { shortcutLimit, useStudyShortcuts } from "@/stores/study-shortcuts"
 import { StudyShortcuts } from "./shortcuts"
 import styles from "./hub.module.css"
@@ -24,7 +24,6 @@ const groups = [
 ]
 
 export function StudySessionHub() {
-  const router = useRouter()
   const { isSignedIn } = useAuth()
   const { hasActiveSubscription, isLoaded } = useSubscription()
   const { data } = useQuickStats()
@@ -112,17 +111,13 @@ export function StudySessionHub() {
         ) : (
           <>
             {option.session ? (
-              <button
-                type="button"
-                className={styles.row}
-                onClick={() => router.push(newStudySessionPath(type))}
-              >
+              <SessionButton key={type} type={type} className={styles.row}>
                 {body}
-              </button>
+              </SessionButton>
             ) : (
-              <Link className={styles.row} href={`/study/${type}`}>
+              <StudyLink className={styles.row} href={`/study/${type}`}>
                 {body}
-              </Link>
+              </StudyLink>
             )}
             {isSignedIn && (
               <button
@@ -225,7 +220,7 @@ export function StudySessionHub() {
               {editing ? "Done" : <span className={styles.reorder}>Reorder</span>}
             </button>
             {!editing && isSignedIn ? (
-              <Link href="/study/clips">
+              <Link prefetch href="/study/clips">
                 Clips <ArrowRight size={16} aria-hidden />
               </Link>
             ) : null}

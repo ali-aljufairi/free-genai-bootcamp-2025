@@ -34,6 +34,10 @@
   max-width: var(--page-width);
   margin: auto;
 }
+.content:has([data-clip-session]) {
+  max-width: 1840px;
+  container-type: inline-size;
+}
 .skip {
   position: fixed;
   top: 10px;

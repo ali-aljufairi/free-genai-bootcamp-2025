@@ -24,6 +24,8 @@ import type {
   NewYouTubeMoment,
   YouTubeMoment,
   YouTubeMoments,
+  YouTubeQuery,
+  YouTubeResults,
   ClipQuizConfig,
   ClipQuizSession,
   WordBuilderConfig,
@@ -114,6 +116,7 @@ export function createApiService(client: ApiClient) {
     },
     unlink: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/links/" + id)),
     moments: () => client.get<YouTubeMoments>(endpoint("/clips/moments")),
+    youtube: (input: YouTubeQuery) => client.post<YouTubeResults>(endpoint("/clips/youtube"), input),
     saveMoment: (input: NewYouTubeMoment) =>
       client.post<{ moment: YouTubeMoment }>(endpoint("/clips/moments"), input),
     removeMoment: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/moments/" + id)),
