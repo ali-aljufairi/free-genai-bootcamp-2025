@@ -11,6 +11,7 @@ import Onboarding from "@/components/learn/onboarding"
 import Pricing from "@/app/pricing/page"
 import Dashboard from "@/app/dashboard/page"
 import Study from "@/app/study/page"
+import Clips from "@/app/study/clips/page"
 import StudySession from "@/app/study/[type]/[id]/page"
 import Review from "@/app/srs-review/page"
 import Grammar from "@/app/srs-review/grammar/page"
@@ -35,6 +36,7 @@ const pages = {
   },
   "/dashboard": Dashboard,
   "/study": Study,
+  "/study/clips": Clips,
   "/srs-review": Review,
   "/srs-review/grammar": Grammar,
   "/srs-review/reading": Reading,

@@ -18,6 +18,14 @@ import type {
   ReadingQuizSession,
   ReadingSubmission,
   ReadingResult,
+  ClipLibrary,
+  MediaLinks,
+  NewMediaLink,
+  NewYouTubeMoment,
+  YouTubeMoment,
+  YouTubeMoments,
+  ClipQuizConfig,
+  ClipQuizSession,
   WordBuilderConfig,
   WordBuilderSession,
   WordBuilderRefreshRequest,
@@ -89,6 +97,22 @@ export function createApiService(client: ApiClient) {
       client.post<ReadingResult>(endpoint("/reading/submit"), submission),
   }
 
+  const clipsApi = {
+    playback: (id: number) =>
+      client.get<{ url: string; poster_url?: string }>(endpoint("/clips/" + id + "/playback")),
+    library: () => client.get<ClipLibrary>(endpoint("/clips/library")),
+    start: (config: ClipQuizConfig) => client.post<ClipQuizSession>(endpoint("/clips/start"), config),
+    submit: (submission: GrammarSubmission) =>
+      client.post<GrammarResult>(endpoint("/clips/submit"), submission),
+    links: () => client.get<MediaLinks>(endpoint("/clips/links")),
+    link: (name: string) => client.post<NewMediaLink>(endpoint("/clips/links"), { name }),
+    unlink: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/links/" + id)),
+    moments: () => client.get<YouTubeMoments>(endpoint("/clips/moments")),
+    saveMoment: (input: NewYouTubeMoment) =>
+      client.post<{ moment: YouTubeMoment }>(endpoint("/clips/moments"), input),
+    removeMoment: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/moments/" + id)),
+  }
+
   const wordBuilderApi = {
     start: (config: WordBuilderConfig) =>
       client.post<WordBuilderSession>(endpoint("/word-builder/start"), config),
@@ -125,6 +149,7 @@ export function createApiService(client: ApiClient) {
     flashcardsV2: flashcardsV2Api,
     grammar: grammarApi,
     reading: readingApi,
+    clips: clipsApi,
     wordBuilder: wordBuilderApi,
     subscription: subscriptionApi,
   }

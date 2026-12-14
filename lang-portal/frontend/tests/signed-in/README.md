@@ -22,6 +22,8 @@ The [Ask Mochi checks](coach.mjs) run the real panel and stream parser. They che
 
 The [navigation checks](sidebar.mjs) cover active links across browser history, keyboard focus, the persistent mobile dock, Library links, draft retention, and each learner’s sidebar and sound preferences. They check three pins, recent activity order, fresh session links and account switching. The [answer sound checks](answer-sounds.mjs) verify the sequence of audio cues and silence after a failed save.
 
+The [clip checks](clips.mjs) open Clips from Study, simulate a media error and retry, answer by keyboard, and load a replay only when requested. They use simulated sign-in, API responses and a local lesson recording. Switching learners clears the clip. The Go and plugin tests check ownership and expiring signatures separately.
+
 Live Clerk sessions, billing, server authorization, API response compatibility, Next server rendering and physical devices require separate integration checks.
 
 The sidebar checks verify the logo above navigation, in-place group expansion, and temporary expansion on hover or keyboard focus without moving the lesson. Leaving the sidebar restores its compact icons and closes temporary groups. Mochi checks cover moving the floating window, returning to chat, locked previews, saving and retrying an outfit, point totals and switching learners. These tests simulate the rewards API. The Go suite checks earning points against disposable PostgreSQL data.

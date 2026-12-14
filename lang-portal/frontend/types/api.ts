@@ -339,6 +339,91 @@ export interface ReadingSubmission {
   answers: ReadingAnswer[]
 }
 
+export type ClipQuestionType = "listening" | "cloze" | "meaning" | "all"
+
+export interface ClipQuizConfig {
+  level: 0
+  question_type: ClipQuestionType
+  use_srs: boolean
+  question_count: number
+  shuffle_options: boolean
+  required_correct_count?: number
+  series?: string
+}
+
+export type ClipMedia = {
+  series: string
+  title: string
+  episode?: string
+  duration_ms: number
+} & ({ kind: "video"; clip_id: number } | { kind: "youtube"; url: string; start_ms?: number; end_ms: number })
+
+export interface ClipQuestion extends GrammarQuestion {
+  clip?: ClipMedia
+}
+
+export interface ClipQuizSession {
+  id: number
+  user_id: number
+  config: ClipQuizConfig
+  questions: ClipQuestion[]
+  started_at: string
+  ended_at?: string
+  score?: number
+  total: number
+}
+
+export interface ClipLibrary {
+  series: { title: string; clips: number; due: number }[]
+  total: number
+  due: number
+}
+
+export interface MediaLink {
+  id: number
+  name: string
+  source: "jellyfin"
+  media_origin: string | null
+  created_at: string
+  last_sync_at: string | null
+  clips: number
+}
+
+export interface MediaLinks {
+  links: MediaLink[]
+  max: number
+}
+
+export interface NewMediaLink {
+  link: MediaLink
+  token: string
+}
+
+export interface YouTubeMoment {
+  id: number
+  video_id: string
+  series: string
+  start_ms: number
+  end_ms: number
+  japanese: string
+  english: string | null
+  created_at: string
+}
+
+export interface YouTubeMoments {
+  moments: YouTubeMoment[]
+  max: number
+}
+
+export interface NewYouTubeMoment {
+  video: string
+  start_ms: number
+  end_ms: number
+  japanese: string
+  english?: string | null
+  series?: string
+}
+
 export interface ReadingResult {
   session_id: number
   score: number

@@ -3,6 +3,7 @@ package server
 import (
 	roothandlers "lang-portal/internal/handlers"
 	"lang-portal/internal/handlers/chat"
+	"lang-portal/internal/handlers/clips"
 	"lang-portal/internal/handlers/companion"
 	"lang-portal/internal/handlers/dashboard"
 	"lang-portal/internal/handlers/flashcard"
@@ -45,6 +46,11 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 
 	contentHandler := roothandlers.NewContentSearchHandler(s.postgresDB)
 	s.App.Get("/api/public/stats", contentHandler.GetContentStats)
+
+	// A linked media server (the Sorami plugin for Jellyfin) posts its clip list
+	// here with the link token its learner made in Sorami.
+	clipHandler := clips.New(s.postgresDB)
+	s.App.Post("/api/internal/media-clips/sync", clipHandler.RequireToken, clipHandler.Sync)
 
 	if strings.ToLower(os.Getenv("APP_ENV")) != "prod" {
 		dashboardHandler := dashboard.NewDashboardHandler(s.postgresDB)
@@ -146,6 +152,19 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	s.App.Post("/api/langportal/grammar/start", paid, grammarHandler.Start)
 	s.App.Post("/api/langportal/grammar/submit", grammarHandler.Submit)
 	s.App.Get("/api/langportal/grammar/history", grammarHandler.History)
+
+	clipQuizHandler := quiz.New(s.postgresDB, quiz.Clips)
+	s.App.Get("/api/langportal/clips/library", clipHandler.Library)
+	s.App.Get("/api/langportal/clips/:id/playback", clipHandler.Playback)
+	s.App.Get("/api/langportal/clips/links", clipHandler.Links)
+	s.App.Post("/api/langportal/clips/links", clipHandler.CreateLink)
+	s.App.Delete("/api/langportal/clips/links/:id", clipHandler.DeleteLink)
+	s.App.Get("/api/langportal/clips/moments", clipHandler.Moments)
+	s.App.Post("/api/langportal/clips/moments", clipHandler.CreateMoment)
+	s.App.Delete("/api/langportal/clips/moments/:id", clipHandler.DeleteMoment)
+	s.App.Post("/api/langportal/clips/start", clipQuizHandler.Start)
+	s.App.Post("/api/langportal/clips/submit", clipQuizHandler.Submit)
+	s.App.Get("/api/langportal/clips/history", clipQuizHandler.History)
 
 	readingHandler := quiz.New(s.postgresDB, quiz.Reading)
 	s.App.Post("/api/langportal/reading/start", paid, readingHandler.Start)

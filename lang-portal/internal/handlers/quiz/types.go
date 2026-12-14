@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"time"
+	"unicode/utf8"
 )
 
 type Kind string
@@ -11,10 +12,20 @@ type Kind string
 const (
 	Grammar Kind = "grammar"
 	Reading Kind = "reading"
+	// Clips quizzes a learner's own synced media clips (see media_clips).
+	Clips Kind = "clip"
 )
 
 func (k Kind) progressType() string { return string(k) + "_question" }
 func (k Kind) configKey() string    { return string(k) + "_config" }
+
+// sessionType keeps clip sets out of the JLPT practice counts.
+func (k Kind) sessionType() string {
+	if k == Clips {
+		return "mixed"
+	}
+	return "jlpt_practice"
+}
 
 type Config struct {
 	Level                int    `json:"level"`
@@ -24,10 +35,21 @@ type Config struct {
 	TimeLimit            *int   `json:"time_limit"`
 	ShuffleOptions       bool   `json:"shuffle_options"`
 	RequiredCorrectCount *int   `json:"required_correct_count"`
+	// Series limits a clip set to one show or film. Empty means every clip.
+	Series string `json:"series,omitempty"`
 }
 
 func (c Config) validate(kind Kind) error {
-	if c.Level < 0 || c.Level > 5 || (c.Level == 0 && !c.UseSRS) {
+	if kind == Clips {
+		if c.Level != 0 {
+			return errors.New("Clip sets have no JLPT level")
+		}
+		if utf8.RuneCountInString(c.Series) > 200 {
+			return errors.New("Choose a shorter series name")
+		}
+	} else if c.Series != "" {
+		return errors.New("Only clip sets can be limited to a series")
+	} else if c.Level < 0 || c.Level > 5 || (c.Level == 0 && !c.UseSRS) {
 		return errors.New("Choose a JLPT level between 1 and 5, or 0 for review across levels")
 	}
 	if c.QuestionCount < 1 || c.QuestionCount > 100 {
@@ -45,6 +67,8 @@ func (c Config) validate(kind Kind) error {
 		allowed = []string{"all", "grammar_choice", "passage_grammar", "sentence_composition"}
 	case Reading:
 		allowed = []string{"all", "information_search", "long_passage", "medium_passage", "reading_comprehensive", "reading_topic", "short_passage"}
+	case Clips:
+		allowed = []string{"all", ClipListening, ClipCloze, ClipMeaning}
 	}
 	if !slices.Contains(allowed, c.QuestionType) {
 		return errors.New("Invalid question type")
@@ -62,6 +86,8 @@ type Question struct {
 	CorrectIndex int      `json:"correct_index"`
 	Explanation  *string  `json:"explanation"`
 	Level        int      `json:"level"`
+	// Clip is set only for clip questions.
+	Clip *ClipMedia `json:"clip,omitempty" gorm:"-"`
 }
 
 type Session struct {

@@ -1,5 +1,6 @@
 import type { createApiService } from "@/services/api"
 import type {
+  ClipMedia,
   Flashcard,
   FlashcardConfig,
   FlashcardContent,
@@ -30,6 +31,7 @@ export type Prompt = {
   audio?: { text: string; path?: string | null }
   passage?: string | null
   explanation?: string | null
+  clip?: ClipMedia
 }
 export type Session = {
   id: number

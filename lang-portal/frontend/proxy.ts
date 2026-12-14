@@ -14,6 +14,8 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/sso-callback",
   "/health",
+  // Media servers sync clips here with a learner's link token; the API checks it.
+  "/api/media-clips/sync",
 ])
 const isAccount = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback"])
 
@@ -97,6 +99,19 @@ function getAllowedHttpsSources(): string[] {
   ])
 }
 
+// Clips play from each learner's own Jellyfin server, whatever its address, so
+// video and posters may load from any https origin. Scripts and connections stay
+// on the fixed list.
+function getClipMediaSources(): string[] {
+  return ["https:"]
+}
+
+// YouTube moments play in YouTube's privacy-enhanced embed, which is the only
+// outside frame the study pages load.
+function getClipFrameSources(): string[] {
+  return ["https://www.youtube-nocookie.com"]
+}
+
 function getAdditionalConnectHttpsSources(): string[] {
   return uniqueSources([
     toCspOrigin(process.env["SENTRY_DSN"]),
@@ -171,6 +186,8 @@ export default clerkMiddleware(
   () => {
     const isProduction = process.env["NODE_ENV"] === "production"
     const allowedHttpsSources = getAllowedHttpsSources()
+    const clipSources = getClipMediaSources()
+    const frameSources = getClipFrameSources()
     const connectHttpsSources = uniqueSources([...allowedHttpsSources, ...getAdditionalConnectHttpsSources()])
     const allowedWssSources = uniqueSources(allowedHttpsSources.map(toWebSocketSource))
     const devHttpSources = isProduction ? [] : ["http://localhost:*", "http://127.0.0.1:*"]
@@ -187,7 +204,7 @@ export default clerkMiddleware(
             "blob:",
           ]),
           "style-src": allowedHttpsSources,
-          "img-src": uniqueSources([...allowedHttpsSources, "data:", "blob:"]),
+          "img-src": uniqueSources([...allowedHttpsSources, ...clipSources, "data:", "blob:"]),
           "font-src": uniqueSources(["self", ...allowedHttpsSources, "data:"]),
           "connect-src": uniqueSources([
             "https://metrics.aljufairi.org",
@@ -196,8 +213,8 @@ export default clerkMiddleware(
             ...devHttpSources,
             ...devWsSources,
           ]),
-          "frame-src": uniqueSources([...allowedHttpsSources, "blob:", "data:", "about:"]),
-          "media-src": uniqueSources(["self", ...allowedHttpsSources, "blob:", "data:"]),
+          "frame-src": uniqueSources([...allowedHttpsSources, ...frameSources, "blob:", "data:", "about:"]),
+          "media-src": uniqueSources(["self", ...allowedHttpsSources, ...clipSources, "blob:", "data:"]),
           "object-src": ["none"],
           "base-uri": ["self"],
           "form-action": allowedHttpsSources,

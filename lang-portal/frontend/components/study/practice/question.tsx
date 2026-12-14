@@ -4,6 +4,7 @@ import { useStudySound } from "@/components/study/sound-toggle"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { ArrowRight, Check, Clock3, SlidersHorizontal, X } from "lucide-react"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
+import { ClipPlayer } from "@/components/study/clips/clip-player"
 import type { Prompt } from "./session"
 
 type Props = {
@@ -190,6 +191,7 @@ export function Question({
                 Passage question {passagePosition.current} of {passagePosition.total}
               </p>
             )}
+            {prompt.clip && <ClipPlayer clip={prompt.clip} />}
             {prompt.passage && (
               <p ref={passage} tabIndex={-1} className="scroll-mt-4 text-lg leading-[2] outline-none">
                 {prompt.passage}
