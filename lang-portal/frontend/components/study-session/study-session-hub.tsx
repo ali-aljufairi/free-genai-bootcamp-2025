@@ -1,6 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useApiClient } from "@/hooks/useApiClient"
+import { clipLibraryQuery, coursesQuery, groupsQuery } from "@/hooks/api/study-queries"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { useSearchParams } from "next/navigation"
@@ -9,7 +12,7 @@ import { ArrowDown, ArrowRight, ArrowUp, GripVertical, ListOrdered, RotateCcw, S
 import { useQuickStats } from "@/hooks/api/useDashboard"
 import { useSubscription } from "@/components/subscription/subscription-gate"
 import { useStudyCardOrderStore } from "@/stores/study-card-order-store"
-import { StudyLink, SessionButton } from "./study-link"
+import { canPrefetchStudy, StudyLink, SessionButton } from "./study-link"
 import { shortcutLimit, useStudyShortcuts } from "@/stores/study-shortcuts"
 import { StudyShortcuts } from "./shortcuts"
 import styles from "./hub.module.css"
@@ -24,8 +27,16 @@ const groups = [
 ]
 
 export function StudySessionHub() {
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, userId } = useAuth()
   const { hasActiveSubscription, isLoaded } = useSubscription()
+  const client = useApiClient()
+  const cache = useQueryClient()
+  useEffect(() => {
+    if (!userId || !isSignedIn || !canPrefetchStudy()) return
+    void cache.prefetchQuery(clipLibraryQuery(client, userId))
+    void cache.prefetchQuery(coursesQuery(client, userId))
+    if (isLoaded && hasActiveSubscription) void cache.prefetchQuery(groupsQuery(client, userId))
+  }, [cache, client, userId, isSignedIn, isLoaded, hasActiveSubscription])
   const { data } = useQuickStats()
   const due = data?.items_in_review ?? 0
   const review = isSignedIn && hasActiveSubscription && due > 0
@@ -115,7 +126,11 @@ export function StudySessionHub() {
                 {body}
               </SessionButton>
             ) : (
-              <StudyLink className={styles.row} href={`/study/${type}`}>
+              <StudyLink
+                eager={!!isSignedIn && groups[1].includes(type)}
+                className={styles.row}
+                href={`/study/${type}`}
+              >
                 {body}
               </StudyLink>
             )}
@@ -176,13 +191,13 @@ export function StudySessionHub() {
               </>
             )}
           </h1>
-          <Link
+          <StudyLink
             href={review ? "/srs-review" : hasActiveSubscription ? "/study/words" : "/learn"}
             className="col-span-full row-start-2 inline-flex min-h-12 items-center justify-between gap-4 bg-[var(--sun)] px-4 font-semibold text-[var(--ink)] hover:underline sm:mt-5 sm:gap-8 sm:px-6 sm:text-lg"
           >
             {review ? "Review now" : hasActiveSubscription ? "Practice words" : "Try a free lesson"}
             <ArrowRight className="size-5" aria-hidden />
-          </Link>
+          </StudyLink>
         </div>
         <LearnerMochi
           width={320}
@@ -220,14 +235,14 @@ export function StudySessionHub() {
               {editing ? "Done" : <span className={styles.reorder}>Reorder</span>}
             </button>
             {!editing && isSignedIn ? (
-              <Link prefetch href="/study/clips">
+              <StudyLink eager href="/study/clips">
                 Clips <ArrowRight size={16} aria-hidden />
-              </Link>
+              </StudyLink>
             ) : null}
             {!editing && (
-              <Link href="/study/courses">
+              <StudyLink href="/study/courses">
                 Courses <ArrowRight size={16} aria-hidden />
-              </Link>
+              </StudyLink>
             )}
           </div>
         </div>

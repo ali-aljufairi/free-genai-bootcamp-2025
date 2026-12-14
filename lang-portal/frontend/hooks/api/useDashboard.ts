@@ -1,21 +1,16 @@
 "use client"
 
 import { useAuth } from "@clerk/nextjs"
-import { useQueries, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api-client"
 import { useApiClient } from "@/hooks/useApiClient"
 import { createApiService } from "@/services/api"
 import {
-  historySubjects,
   isCount,
   normalizeActivities,
   normalizeDates,
   normalizeStats,
-  sessionSummary,
-  withResults,
-  type HistorySession,
 } from "@/components/dashboard/dashboard-data"
-import type { RecentActivity } from "@/types/api"
 
 type DashboardApi = ReturnType<typeof createApiService>["dashboard"]
 
@@ -64,34 +59,4 @@ export function useRecentActivities(limit = 10) {
   return useDashboardQuery(`recent-activities-${limit}`, async (api) =>
     normalizeActivities(await api.getRecentActivities(limit)),
   )
-}
-
-export function useSessionScores(items: RecentActivity[] | undefined, limit: number) {
-  const { isSignedIn, userId } = useAuth()
-  const client = useApiClient()
-  const subjects = historySubjects(items)
-  const queries = useQueries({
-    queries: subjects.map((subject) => ({
-      queryKey: ["dashboard", userId, "scores", subject, limit],
-      enabled: !!isSignedIn && !!userId,
-      retry: false,
-      staleTime: 30_000,
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const history = await client.get<{ sessions: HistorySession[] }>(
-          `/api/langportal/${subject}/history?page=1&pageSize=${limit}`,
-          { signal },
-        )
-        return history.sessions.map((session) => sessionSummary(subject, session))
-      },
-    })),
-  })
-  return {
-    items:
-      items &&
-      withResults(
-        items,
-        queries.flatMap((query) => query.data ?? []),
-      ),
-    queries: queries.map((query, i) => ({ label: `${subjects[i]} scores`, query })),
-  }
 }

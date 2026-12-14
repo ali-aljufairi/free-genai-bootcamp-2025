@@ -1,7 +1,7 @@
 "use client"
 
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
-import Link from "next/link"
+import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowRight } from "lucide-react"
 import { useQuickStats } from "@/hooks/api/useDashboard"
 import { reviewQueues } from "@/components/dashboard/dashboard-data"
@@ -35,12 +35,12 @@ export default function ReviewPage() {
             )}
           </p>
           {due === 0 && (
-            <Link
+            <StudyLink
               className="mt-5 inline-flex items-center gap-3 font-semibold text-primary hover:underline"
               href="/study"
             >
               Study something new <ArrowRight className="size-4" />
-            </Link>
+            </StudyLink>
           )}
         </div>
         <LearnerMochi
@@ -52,9 +52,10 @@ export default function ReviewPage() {
         />
       </section>
       {queues.map(({ slug, label, japanese, href, count }) => (
-        <Link
+        <StudyLink
           className="group flex items-center gap-2 border-b border-border py-5 hover:text-primary sm:gap-9 sm:py-7"
           key={slug}
+          eager
           href={href}
         >
           <span lang="ja" className="text-2xl font-bold text-primary sm:text-4xl">
@@ -65,7 +66,7 @@ export default function ReviewPage() {
             {count !== undefined && <span>{count.toLocaleString("en")} due</span>}
             <ArrowRight className="size-5 shrink-0" aria-hidden />
           </span>
-        </Link>
+        </StudyLink>
       ))}
     </div>
   )

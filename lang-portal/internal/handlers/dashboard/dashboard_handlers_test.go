@@ -349,10 +349,70 @@ func TestDashboardPostgres(t *testing.T) {
 		t.Fatalf("due clips: %+v", fresh)
 	}
 	var feed struct{ Items []RecentActivity }
-	get(t, mine, "/recent", 200, &feed)
+	get(t, mine, "/recent?user_id=22", 200, &feed)
 	if len(feed.Items) != 3 || feed.Items[0].Type != "clips" || feed.Items[0].Name != "Clips" {
 		t.Fatal("missing clip activity")
 	}
+	if started := feed.Items[0]; started.Description != "Started" || started.Score != nil || started.Total != nil {
+		t.Fatalf("ungraded clip: %+v", started)
+	}
+	if done := feed.Items[1]; done.ID != 100 || done.Score == nil || *done.Score != 3 || done.Total == nil || *done.Total != 4 {
+		t.Fatalf("graded clip: %+v", done)
+	}
+	t.Run("recent scores", func(t *testing.T) { checkRecentScores(t, tx) })
 	exec("DROP TABLE pg_temp.progress")
 	get(t, app, "/stats", 500, nil)
+}
+
+func checkRecentScores(t *testing.T, tx *gorm.DB) {
+	if err := tx.Exec(`
+	INSERT INTO enhanced_study_sessions(id,user_id,session_type,started_at,ended_at,notes,total_correct,total_incorrect) VALUES
+		(201,31,'vocabulary_review',now(),now(),'{"flashcard_config":{"flashcard_type":"word"}}',0,2),
+		(202,31,'kanji_study',now(),now(),'{"flashcard_config":{"flashcard_type":"kanji"}}',4,1),
+		(203,31,'jlpt_practice',now(),now(),'{"grammar_config":{},"questions":["private"]}',3,2),
+		(204,31,'vocabulary_review',now(),now(),'{"reading_config":{}}',1,2),
+		(205,31,'jlpt_practice',now(),NULL,'{"reading_config":{}}',6,1),
+		(206,31,'speech',now(),now(),'{"transcription":"private"}',3,1),
+		(207,31,'kanji_study',now(),now(),'{"flashcard_config":{"flashcard_type":"word"}}',9,1),
+		(208,31,'jlpt_practice',now(),now(),'{"reading_config":{}}',0,0),
+		(209,31,'jlpt_practice',now(),now(),'{"grammar_config":{}}',NULL,1),
+		(210,32,'mixed',now(),now(),'{"clip_config":{}}',8,2);
+	INSERT INTO chat_sessions VALUES (203,31,'[{"role":"user","content":"private"}]',now());
+	INSERT INTO learning_activities VALUES (203,31,'word_builder',now(),now());
+	`).Error; err != nil {
+		t.Fatal(err)
+	}
+	var feed struct{ Items []RecentActivity }
+	get(t, dashboardApp(tx, 31), "/recent?user_id=32&limit=20", 200, &feed)
+	if len(feed.Items) != 11 {
+		t.Fatalf("expected only this learner's sessions, got %d", len(feed.Items))
+	}
+	type grade struct {
+		id           int64
+		kind         string
+		score, total int64
+	}
+	var got []grade
+	for _, item := range feed.Items {
+		if item.Score == nil && item.Total == nil {
+			continue
+		}
+		if item.Score == nil || item.Total == nil || item.Description != "Completed" {
+			t.Fatalf("incomplete grade: %+v", item)
+		}
+		got = append(got, grade{item.ID, item.Type, *item.Score, *item.Total})
+	}
+	want := []grade{
+		{204, "reading", 1, 3},
+		{203, "quiz", 3, 5},
+		{202, "kanji", 4, 5},
+		{201, "flashcards", 0, 2},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("recent grades = %+v, want %+v", got, want)
+	}
+	get(t, dashboardApp(tx, 32), "/recent?user_id=31", 200, &feed)
+	if len(feed.Items) != 1 || feed.Items[0].Type != "clips" || feed.Items[0].Score == nil || *feed.Items[0].Score != 8 {
+		t.Fatalf("other learner's scores: %+v", feed.Items)
+	}
 }

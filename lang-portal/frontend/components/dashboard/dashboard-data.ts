@@ -160,70 +160,24 @@ export function activityLink(item: { type: string; name: string }): ActivityLink
   }
 }
 
-type HistorySubject = "flashcards" | "grammar" | "reading" | "clips"
-
-export function historySubjects(items: RecentActivity[] = []): HistorySubject[] {
-  const subjects = new Set<HistorySubject>()
-  for (const item of items) {
-    if (item.type === "clips") subjects.add("clips")
-    else if (["flashcards", "words", "vocabulary", "kanji"].includes(item.type)) {
-      subjects.add("flashcards")
-      if (item.type === "flashcards" && item.description === "Flashcard session") subjects.add("reading")
-    } else if (item.type === "quiz" || item.type === "grammar" || item.type === "reading") {
-      subjects.add(activityLink(item) === activities.reading ? "reading" : "grammar")
-    }
-  }
-  return [...subjects]
-}
-
-export interface HistorySession {
-  id: number
-  ended_at: string | null
-  score: number | null
-  total: number
-  config: { flashcard_type?: string }
-}
-
-export function sessionSummary(subject: HistorySubject, session: HistorySession) {
-  const { id, score, total, ended_at, config } = session
-  if (
-    !isCount(id) ||
-    !isCount(total) ||
-    (ended_at && (!isCount(score) || score > total || !Number.isFinite(Date.parse(ended_at))))
-  ) {
-    throw new Error("Invalid session score")
-  }
-  return {
-    id,
-    type: subject === "flashcards" ? (config.flashcard_type === "kanji" ? "kanji" : "words") : subject,
-    finished: !!ended_at,
-    result: !ended_at ? "Started" : total > 0 ? `${score}/${total} correct` : "Finished",
-  }
-}
-
-export function withResults(items: RecentActivity[], sessions: ReturnType<typeof sessionSummary>[]) {
-  const summaries = new Map(sessions.map((session) => [session.id, session]))
-  return items.map((item) => {
-    const session = [
-      "clips",
-      "flashcards",
-      "quiz",
-      "words",
-      "vocabulary",
-      "kanji",
-      "grammar",
-      "reading",
-    ].includes(item.type)
-      ? summaries.get(item.id)
-      : undefined
-    const status =
-      item.description === "Started" || item.description === "Completed" ? item.description : undefined
-    return {
-      ...item,
-      ...activityLink(session ? { ...item, type: session.type } : item),
-      result: session?.result ?? status,
-    }
-  })
+export function activityResult(item: RecentActivity) {
+  const { description, score, total } = item
+  const graded = [
+    "clips",
+    "flashcards",
+    "quiz",
+    "words",
+    "vocabulary",
+    "kanji",
+    "grammar",
+    "reading",
+  ].includes(item.type)
+  const status = description === "Started" || description === "Completed" ? description : undefined
+  const result =
+    graded && status === "Completed" && isCount(score) && isCount(total) && total > 0 && score <= total
+      ? `${score}/${total} correct`
+      : status
+  return { ...item, ...activityLink(item), result }
 }
 
 export function sessionCount(total?: number, completed?: number) {

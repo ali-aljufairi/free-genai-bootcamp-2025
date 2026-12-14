@@ -4,7 +4,12 @@ import { button, inspect, link, visit } from "./browser.mjs"
 
 async function privateClips(page) {
   await visit(page, "/study")
+  const clipReads = () =>
+    page.evaluate(() => window.calls.filter((c) => c.path.includes("/clips/")).map((c) => c.path))
+  await expect.poll(clipReads).toEqual(["/api/langportal/clips/library"])
   await link(page, "Clips").click()
+  await expect(button(page, "Start clips")).toBeEnabled()
+  assert.equal((await clipReads()).filter((path) => path.endsWith("/library")).length, 1)
   await expect(page.getByRole("heading", { name: "Your media servers" })).toBeVisible()
   await expect(page.getByText(/Private servers work/)).toBeVisible()
   await inspect(page)
@@ -198,6 +203,38 @@ async function clipPlayback(page) {
 }
 
 export const clipCases = [
+  [
+    "switching accounts clears study setup data before the first clip opens",
+    { plan: "pro" },
+    async (page) => {
+      await visit(page, "/study")
+      const reads = () =>
+        page.evaluate(() => window.calls.filter((c) => c.path.endsWith("/clips/library")).length)
+      await expect.poll(reads).toBe(1)
+      await page.evaluate(() => window.selectFixtureAccount("alternate"))
+      await expect.poll(reads).toBe(2)
+      await link(page, "Clips").click()
+      await expect(page.getByRole("heading", { name: "No clips synced yet" })).toBeVisible()
+      assert.equal(await reads(), 2)
+    },
+  ],
+  [
+    "data saver defers course, group and clip requests until the learner navigates",
+    { plan: "pro" },
+    async (page) => {
+      await page.addInitScript(() =>
+        Object.defineProperty(navigator, "connection", { value: { saveData: true } }),
+      )
+      await visit(page, "/study")
+      await expect(link(page, "Review now")).toBeVisible()
+      assert.deepEqual(
+        await page.evaluate(() => window.calls.filter((c) => /\/(clips|groups|flashcards)\b/.test(c.path))),
+        [],
+      )
+      await link(page, "Clips").click()
+      await expect(button(page, "Start clips")).toBeEnabled()
+    },
+  ],
   [
     "clip review opens with only due items",
     { plan: "pro" },

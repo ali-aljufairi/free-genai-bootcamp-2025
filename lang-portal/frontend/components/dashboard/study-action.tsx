@@ -1,5 +1,4 @@
-import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { SessionButton, StudyLink } from "@/components/study-session/study-link"
 import type { ReactNode } from "react"
 
 interface StudyActionProps {
@@ -9,24 +8,18 @@ interface StudyActionProps {
 }
 
 export function StudyAction({ target, className, children }: StudyActionProps) {
-  const router = useRouter()
   if (!target) return <div className={className}>{children}</div>
   if (!target.sessionType) {
     return (
-      <Link className={className} href={target.href}>
+      <StudyLink className={className} href={target.href}>
         {children}
-      </Link>
+      </StudyLink>
     )
   }
 
-  const prefix = target.sessionType === "companion-study" ? "companion" : target.sessionType
   return (
-    <button
-      type="button"
-      className={className}
-      onClick={() => router.push(`${target.href}/${prefix}-${crypto.randomUUID()}`)}
-    >
+    <SessionButton type={target.sessionType} className={className}>
       {children}
-    </button>
+    </SessionButton>
   )
 }

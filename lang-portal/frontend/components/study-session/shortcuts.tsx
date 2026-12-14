@@ -41,6 +41,7 @@ export function ActivityLink({ type, label, shortcut, onNavigate }: ActivityProp
   return (
     <StudyLink
       data-activity={shortcut ? type : undefined}
+      eager={!current}
       href={href}
       onClick={onNavigate}
       aria-current={current}
