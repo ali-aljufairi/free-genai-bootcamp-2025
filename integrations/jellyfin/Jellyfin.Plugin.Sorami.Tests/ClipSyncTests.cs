@@ -37,7 +37,13 @@ public sealed class ClipSyncTests : IDisposable
 
         public bool Fail { get; set; }
 
-        public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech) => Entries;
+        public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech, bool animeOnly)
+        {
+            AnimeOnly = animeOnly;
+            return Entries;
+        }
+
+        public bool AnimeOnly { get; private set; }
 
         public Task<string> SubtitlesAsync(MediaEntry item, int stream, CancellationToken cancellationToken)
         {
@@ -115,6 +121,33 @@ public sealed class ClipSyncTests : IDisposable
         config.PrivateTranscriptionToken = new string('b', 64);
         config.PreferSpeech = prefer;
         return ClipSettings.From(config);
+    }
+
+    [Fact]
+    public async Task PreparesOfflineThenLinksWithoutRecutting()
+    {
+        var (sync, library, cutter, sorami, _) = Build();
+        var config = ClipSettingsTests.Config();
+        config.AnimeOnly = true;
+        config.PrepareBeforeLinking = true;
+        config.LinkToken = "";
+        config.TranscriptionMode = "Private";
+        config.PrivateTranscriptionToken = new string('a', 64);
+        library.Entries.Add(Entry("subtitled"));
+        library.Entries.Add(Entry("speech") with { Japanese = null });
+        var settings = ClipSettings.From(config);
+        Assert.False(settings.Movies);
+        var first = await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.True(library.AnimeOnly);
+        Assert.Null(first.Sorami);
+        Assert.Empty(sorami.Sent);
+        Assert.Equal(3, first.Cut);
+        config.LinkToken = ClipSettingsTests.Token;
+        var linked = await sync.RunAsync(ClipSettings.From(config), null, CancellationToken.None);
+        Assert.Equal(0, linked.Cut);
+        Assert.Equal(3, cutter.Cuts);
+        Assert.Equal(1, _speech.Calls);
+        Assert.Equal(3, Assert.Single(sorami.Sent).Clips.Count);
     }
 
     [Fact]
@@ -198,6 +231,25 @@ public sealed class ClipSyncTests : IDisposable
         Assert.Equal(2, cutter.Cuts);
         Assert.Equal(1, library.Reads);
         Assert.Equal(request.Clips.Select(c => c.ExternalId), sorami.Sent[1].Clips.Select(c => c.ExternalId));
+    }
+
+    [Fact]
+    public async Task DefersNewEpisodeReadsWhenThisPassIsFull()
+    {
+        var (sync, library, _, sorami, _) = Build();
+        var config = ClipSettingsTests.Config();
+        config.MaxNewClipsPerRun = 2;
+        var settings = ClipSettings.From(config);
+        library.Entries.Add(Entry("old"));
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        library.Entries.Insert(0, Entry("new"));
+        library.Entries.Insert(1, Entry("deferred"));
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(2, library.Reads);
+        Assert.Equal(4, sorami.Sent[1].Clips.Count);
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(3, library.Reads);
+        Assert.Equal(6, sorami.Sent[2].Clips.Count);
     }
 
     [Fact]

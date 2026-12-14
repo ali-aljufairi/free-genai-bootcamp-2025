@@ -20,6 +20,11 @@ public sealed class SyncClipsTask(ClipSync sync) : IScheduledTask
     {
         var plugin = Plugin.Instance ?? throw new InvalidOperationException("The Sorami plugin is not loaded.");
         var config = plugin.Configuration;
+        if (config.LibraryIds.Length == 0 || (!config.PrepareBeforeLinking && string.IsNullOrWhiteSpace(config.LinkToken)))
+        {
+            return;
+        }
+
         if (string.IsNullOrEmpty(config.InstallSalt))
         {
             config.InstallSalt = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -34,12 +39,17 @@ public sealed class SyncClipsTask(ClipSync sync) : IScheduledTask
         }
     }
 
-    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>
-    [
-        new TaskTriggerInfo
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
+    {
+        if (Plugin.Instance?.Configuration is { PrepareBeforeLinking: true, TranscriptionMode: not "Cloud" })
+        {
+            yield return new TaskTriggerInfo { Type = TaskTriggerInfoType.StartupTrigger };
+        }
+
+        yield return new TaskTriggerInfo
         {
             Type = TaskTriggerInfoType.IntervalTrigger,
             IntervalTicks = TimeSpan.FromHours(24).Ticks,
-        },
-    ];
+        };
+    }
 }

@@ -28,6 +28,21 @@ public sealed class ClipSettingsTests
     }
 
     [Fact]
+    public void UnlinkedPreparationMustBeExplicitAndCannotUseCloud()
+    {
+        var config = Config();
+        config.LinkToken = "";
+        Assert.Throws<InvalidOperationException>(() => ClipSettings.From(config));
+        config.PrepareBeforeLinking = true;
+        Assert.Empty(ClipSettings.From(config).Token);
+        config.TranscriptionMode = "Cloud";
+        Assert.Throws<InvalidOperationException>(() => ClipSettings.From(config));
+        config.TranscriptionMode = "Off";
+        config.LinkToken = "broken";
+        Assert.Throws<InvalidOperationException>(() => ClipSettings.From(config));
+    }
+
+    [Fact]
     public void BuildsAddresses()
     {
         var settings = ClipSettings.From(Config());

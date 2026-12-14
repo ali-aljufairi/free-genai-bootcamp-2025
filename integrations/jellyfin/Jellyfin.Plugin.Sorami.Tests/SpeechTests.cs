@@ -58,6 +58,7 @@ public sealed class SpeechTests
         var args = SpeechTranscriber.Arguments("episode.mkv", 3, 2500);
         Assert.Equal("2.500", args[Array.IndexOf(args, "-ss") + 1]);
         Assert.Equal("0:3", args[Array.IndexOf(args, "-map") + 1]);
+        Assert.Equal("aresample=16000,atrim=end_sample=480000", args[Array.IndexOf(args, "-af") + 1]);
         Assert.Contains("-vn", args);
         Assert.Contains("-sn", args);
         Assert.Equal("pipe:1", args[^1]);
