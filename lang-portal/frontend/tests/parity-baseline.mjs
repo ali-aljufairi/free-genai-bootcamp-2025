@@ -49,6 +49,8 @@ const handlers = {
   "/api/flashcards/submit": ["POST"],
   "/api/generate-image": ["POST"],
   "/api/health": ["GET"],
+  "/api/media-clips/sync": ["POST"],
+  "/api/media-clips/transcribe": ["HEAD", "POST"],
   "/api/langportal/[...path]": proxyMethods,
   "/api/speech-study/save": ["POST"],
   "/api/subscription/cancel": ["POST"],

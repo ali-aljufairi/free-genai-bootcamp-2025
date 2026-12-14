@@ -40,21 +40,21 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
             .ThenBy(s => s.Index)
             .FirstOrDefault();
 
-    /// <summary>Chooses the tracks to use, or null when the item has no Japanese text subtitles.</summary>
-    internal static (int Japanese, int? English, int? Audio)? Tracks(IReadOnlyCollection<MediaStream> streams)
+    /// <summary>Only a known Japanese audio stream is eligible for speech recognition.</summary>
+    internal static (int? Japanese, int? English, int? Audio)? Tracks(IReadOnlyCollection<MediaStream> streams, bool speech = false)
     {
         var japanese = BestText(streams, IsJapanese);
-        if (japanese is null)
-        {
-            return null;
-        }
-
         var english = BestText(streams, IsEnglish);
         var audio = streams
             .Where(s => s.Type == MediaStreamType.Audio && !s.IsExternal && IsJapanese(s))
             .OrderBy(s => s.Index)
             .FirstOrDefault();
-        return (japanese.Index, english?.Index, audio?.Index);
+        if (japanese is null && (!speech || audio is null))
+        {
+            return null;
+        }
+
+        return (japanese?.Index, english?.Index, audio?.Index);
     }
 
     internal static string SubtitleVersion(MediaStream stream)
@@ -68,7 +68,7 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
         return file.Exists ? FormattableString.Invariant($"{file.LastWriteTimeUtc.Ticks}-{file.Length}") : string.Empty;
     }
 
-    public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies)
+    public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech)
     {
         if (libraries.Count == 0)
         {
@@ -92,7 +92,7 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
             }
 
             var streams = item.GetMediaStreams().ToList();
-            if (Tracks(streams) is not { } tracks)
+            if (Tracks(streams, speech) is not { } tracks)
             {
                 continue;
             }

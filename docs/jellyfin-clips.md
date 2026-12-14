@@ -10,8 +10,7 @@ A Jellyfin administrator chooses the libraries for one linked Sorami account per
    row with the SHA-256 of a random `smc_` token and shows the token once. A learner can
    link up to five servers and remove one at any time, which also removes its clips and
    their quiz progress.
-2. The [Jellyfin plugin](../integrations/jellyfin/README.md) reads selected libraries for items with a Japanese
-   text subtitle track, cuts short MP4 clips and posters with Jellyfin's ffmpeg, and
+2. The [Jellyfin plugin](../integrations/jellyfin/README.md) reads selected libraries for Japanese subtitles or optional speech, cuts short MP4 clips and posters with Jellyfin's ffmpeg, and
    serves them from `/Sorami/Clips/` on that server.
 3. The plugin posts the clip list to the public route `POST /api/media-clips/sync` with
    the token as a bearer token. The Next.js route forwards it to the API's
@@ -23,7 +22,7 @@ A Jellyfin administrator chooses the libraries for one linked Sorami account per
 
 ## Playback from a private network
 
-The plugin sends metadata out to Sorami. Only the learner’s browser needs a route
+Only opt-in cloud transcription sends audio samples to Sorami. Only the learner’s browser needs a route
 to the private Jellyfin HTTPS address. The API never connects to that address.
 Open **Study → Clips** from a device on the home network or VPN.
 
@@ -43,11 +42,40 @@ unless the plugin token changes.
 
 ## Rollout
 
-Apply the new [media migration](../lang-portal/internal/database/migrations/00045_media_clips.sql)
-with the matching API before enabling the frontend and plugin. Reserve versions
-42–44 for the other study migrations and apply pending earlier migrations first.
+Apply [media clips](../lang-portal/internal/database/migrations/00045_media_clips.sql) and
+[transcription](../lang-portal/internal/database/migrations/00046_clip_transcription.sql)
+in order before updating the API, frontend and plugin. Both are additive on schema
+41. Apply migrations from main. Account for the higher Goose version if earlier
+unpublished migrations are introduced later.
 Keep `/api/internal/*` private. Allow sync bodies up to 4 MiB at the frontend
 ingress. The plugin release is a separate manual action.
+
+## Speech transcription
+
+Both destinations accept at most 30 seconds of mono 16 kHz signed little-endian
+16-bit PCM per request. Audio is piped from ffmpeg to memory without file metadata.
+They return timed Japanese segments. The plugin checks bounds, restores absolute
+episode timestamps, filters unusable lines and reuses the clip picker. Generated
+lines carry a `transcribed` label. English meanings require a matching English track.
+
+**Private** uses the [loopback service](../integrations/jellyfin/transcription/README.md)
+and a separate local key. The local model receives no Sorami credentials.
+
+**Sorami Cloud** starts disabled. The signed-in owner grants access with
+`PUT /api/langportal/clips/links/:id/transcription` and can revoke it with DELETE
+even after their plan lapses. The plugin must also be configured for cloud.
+For each sample the plugin sends HEAD to `/api/media-clips/transcribe` and requires
+a 204. POST sends the audio as `application/octet-stream`. Both calls require a link
+token and reject browser origins. Next.js calls Go at
+`/api/internal/media-clips/transcription` with only that token.
+Go verifies consent and paid access for the linked owner on both calls.
+POST atomically reserves one of 120 requests per learner per UTC day across all
+links. An attempted provider call counts even if the provider fails.
+
+Next.js packages PCM as WAV and calls [Groq speech to text](https://console.groq.com/docs/speech-to-text)
+with the existing server-side `GROQ_API_KEY`. Sorami stores selected lines and a
+usage counter. Keep tokens, audio and provider responses out of logs. See
+[Groq data controls](https://console.groq.com/docs/your-data) for provider retention.
 
 ## Rules
 
@@ -58,7 +86,7 @@ ingress. The plugin release is a separate manual action.
   policy allows `https:` for media and images.
 - One link syncs at most once every 10 seconds (429 with `Retry-After`), and keeps at
   most 3,000 clips (413).
-- No environment variables are needed.
+- Playback requires no additional Sorami environment variables.
 
 ## Sync payload
 

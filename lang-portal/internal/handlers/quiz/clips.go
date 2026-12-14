@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const clipColumns = `c.id, c.source, c.series_title AS series, c.item_title AS title,
+const clipColumns = `c.id, c.source, c.transcribed, c.series_title AS series, c.item_title AS title,
     c.season_number AS season, c.episode_number AS episode, c.start_ms, c.end_ms,
     c.japanese_text AS japanese, c.english_text AS english, CASE WHEN c.source = 'youtube' THEN c.media_url ELSE '' END AS media_url`
 

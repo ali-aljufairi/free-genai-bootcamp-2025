@@ -84,6 +84,7 @@ const verify = await import("../app/api/subscription/verify/route.ts")
 const agent = await import("../app/api/agent/[...path]/route.ts")
 const writing = await import("../app/api/writing/[...path]/route.ts")
 const portal = await import("../app/api/langportal/[...path]/route.ts")
+const transcription = await import("../app/api/media-clips/transcribe/route.ts")
 const clipSync = await import("../app/api/media-clips/sync/route.ts")
 const { availableModels, availablePrompts } = await import("../ai/config.ts")
 const { readPending } = await import("../components/chat/transcript.ts")
@@ -1094,4 +1095,84 @@ describe("Ask Mochi", () => {
     await response.text()
     assert.equal(network.mock.callCount(), 7)
   })
+})
+
+test("clip transcription separates link verification from a timed, audio-only Groq request", async () => {
+  const token = "Bearer smc_" + "B".repeat(43)
+  const req = (method, headers = {}, size = 64000) =>
+    new Request("https://app.example.test/api/media-clips/transcribe", {
+      method,
+      headers: {
+        "Content-Type": "application/octet-stream",
+        Authorization: token,
+        Cookie: "private",
+        ...headers,
+      },
+      body: method === "HEAD" ? undefined : new Uint8Array(size),
+    })
+  session = null
+  network.mock.mockImplementation(async (url, opts) => {
+    if (String(url) === "https://go.example.test/api/internal/media-clips/transcription") {
+      assert.deepEqual(opts.headers, { Authorization: token })
+      assert.equal(opts.body, undefined)
+      return new Response(null, { status: 204 })
+    }
+    assert.equal(String(url), "https://api.groq.com/openai/v1/audio/transcriptions")
+    assert.deepEqual(opts.headers, { Authorization: "Bearer test-only" })
+    assert.equal(opts.body.get("language"), "ja")
+    assert.equal(opts.body.get("response_format"), "verbose_json")
+    const wave = Buffer.from(await opts.body.get("file").arrayBuffer())
+    assert.equal(wave.toString("ascii", 0, 4), "RIFF")
+    assert.equal(wave.readUInt32LE(24), 16000)
+    assert.equal(wave.readUInt32LE(40), 64000)
+    assert.equal(wave.length, 64044)
+    return Response.json({
+      private: "never return",
+      segments: [
+        { start: 0.1, end: 1.85, text: "今日はいい天気です", tokens: [1] },
+        { start: 0, end: 20, text: "overrun" },
+        { start: 0, end: 1, text: "silence", no_speech_prob: 0.98 },
+        { start: -1, end: 1, text: "negative" },
+      ],
+    })
+  })
+  assert.equal((await transcription.HEAD(req("HEAD"))).status, 204)
+  assert.equal(network.mock.callCount(), 1)
+  const response = await transcription.POST(req("POST"))
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get("Cache-Control"), /no-store/)
+  assert.deepEqual(await response.json(), {
+    segments: [{ start_ms: 100, end_ms: 1850, text: "今日はいい天気です" }],
+  })
+  assert.deepEqual(
+    network.mock.calls.map(({ arguments: [, options] }) => options.method),
+    ["GET", "POST", "POST"],
+  )
+  for (const c of network.mock.calls) assert.equal(c.arguments[1].redirect, "error")
+  for (const [headers, size, status] of [
+    [{ Origin: "https://app.example.test" }, 64000, 403],
+    [{ Authorization: "Bearer user" }, 64000, 401],
+    [{ "Content-Type": "video/mp4" }, 64000, 415],
+    [{}, 960002, 413],
+    [{}, 32001, 400],
+    [{}, 0, 400],
+  ]) {
+    assert.equal((await transcription.POST(req("POST", headers, size))).status, status)
+  }
+  assert.equal(network.mock.callCount(), 3)
+  for (const status of [401, 403, 429, 200, 500]) {
+    network.mock.mockImplementationOnce(async () => new Response("private failure", { status }))
+    const denied = await transcription.POST(req("POST"))
+    assert.equal(denied.status, status === 500 || status === 200 ? 503 : status)
+    assert.doesNotMatch(await denied.text(), /private failure/)
+  }
+  assert.equal(network.mock.callCount(), 8)
+  network.mock.mockImplementation(async (url) =>
+    String(url).startsWith("https://go.example.test/")
+      ? new Response(null, { status: 204 })
+      : new Response("private provider detail", { status: 500 }),
+  )
+  const failed = await transcription.POST(req("POST"))
+  assert.equal(failed.status, 502)
+  assert.doesNotMatch(await failed.text(), /private provider detail/)
 })

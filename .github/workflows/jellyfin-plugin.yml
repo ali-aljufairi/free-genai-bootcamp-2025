@@ -41,3 +41,18 @@ jobs:
           name: jellyfin-plugin-sorami
           path: integrations/jellyfin/dist/*.zip
           if-no-files-found: error
+
+  private-transcription:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: integrations/jellyfin/transcription
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.13.5
+      - run: uv sync --frozen --no-dev
+      - run: uv run --frozen python -m unittest -v

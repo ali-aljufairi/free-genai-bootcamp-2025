@@ -1,8 +1,7 @@
 # Sorami plugin for Jellyfin
 
-Cuts short clips from episodes and movies that have a Japanese text subtitle track and
-sends the lines to a Sorami account, where they become listening quizzes. The clips stay
-on the Jellyfin server. Sorami stores the lines, titles, timings and links.
+Cuts clips from Japanese subtitles or speech for listening quizzes. Video stays
+on Jellyfin. Sorami stores selected lines, titles, timings and playback addresses.
 
 Works with Jellyfin 12.x once the matching Sorami website and plugin release are available.
 
@@ -36,6 +35,29 @@ If the quiz appears but the clip does not play, check that the same browser can
 open Jellyfin, check its local network permission for Sorami and choose **Retry
 clip**. This requests fresh links and preserves your quiz. Check both servers'
 clocks if playback links expire immediately.
+
+## Episodes without subtitles
+
+**Japanese speech transcription** starts at **Off**. The plugin uses full Japanese
+text subtitles first. Missing, unreadable, forced-only, image-only, unusable or
+significantly overlong tracks can fall back to speech. Tag the correct audio
+track as Japanese in Jellyfin. The plugin skips unlabelled audio.
+
+- **Private** uses the [local service](transcription/README.md) on the same host.
+  It never switches to cloud.
+- **Sorami Cloud** sends short audio samples to Sorami and Groq. Under **Study →
+  Clips**, choose **Review and enable** for this server and confirm. Select
+  **Sorami Cloud** in Jellyfin too. Basic or Pro access is required. Turn off
+  access in Sorami to stop new requests. Previously synced lines stay available.
+
+For subtitles from a different episode or cut, **Use speech even when Japanese
+subtitles are available** overrides the text track across all selected libraries.
+
+A pass transcribes at most three new items, using up to one 30-second sample per
+requested clip spread across each video. This generates selected quiz lines.
+Silent samples may yield no questions. Automatic transcripts can contain errors.
+Check the audio language, service key and permissions if the task fails.
+Without English, use listening or fill-the-gap practice.
 
 ## What it does
 

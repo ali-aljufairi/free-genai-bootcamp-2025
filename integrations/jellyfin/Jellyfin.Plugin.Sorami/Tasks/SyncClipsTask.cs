@@ -12,7 +12,7 @@ public sealed class SyncClipsTask(ClipSync sync) : IScheduledTask
     public string Key => "SoramiClipSync";
 
     public string Description =>
-        "Cuts short clips from items with Japanese subtitles and sends their lines to your Sorami account.";
+        "Uses Japanese subtitles or optional speech transcription to make listening clips for Sorami.";
 
     public string Category => "Sorami";
 

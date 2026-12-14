@@ -30,6 +30,12 @@ func database(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	up, _, _ := strings.Cut(string(migration), "-- +goose Down")
+	transcription, err := os.ReadFile("../../database/migrations/00046_clip_transcription.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra, _, _ := strings.Cut(string(transcription), "-- +goose Down")
+	up += extra
 	err = db.Exec(`CREATE TABLE users(id BIGINT PRIMARY KEY, clerk_id TEXT NOT NULL UNIQUE);
         INSERT INTO users VALUES (11,'learner1'),(22,'learner2');
         CREATE TYPE review_item_enum AS ENUM ('word');

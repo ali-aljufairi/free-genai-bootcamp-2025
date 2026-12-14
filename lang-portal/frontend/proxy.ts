@@ -16,6 +16,7 @@ const isPublicRoute = createRouteMatcher([
   "/health",
   // Media servers sync clips here with a learner's link token; the API checks it.
   "/api/media-clips/sync",
+  "/api/media-clips/transcribe",
 ])
 const isAccount = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback"])
 

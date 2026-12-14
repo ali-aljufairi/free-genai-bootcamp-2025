@@ -80,7 +80,9 @@ export function ClipPlayer({ clip }: { clip: ClipMedia }) {
         <p role="alert">This YouTube moment is unavailable.</p>
       )}
       <figcaption className="text-sm text-muted-foreground">
-        {[clip.series, clip.episode, clip.title].filter(Boolean).join(" · ")}
+        {[clip.series, clip.episode, clip.title, clip.transcribed ? "Auto-transcribed" : null]
+          .filter(Boolean)
+          .join(" · ")}
       </figcaption>
     </figure>
   )

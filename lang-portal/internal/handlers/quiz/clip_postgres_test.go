@@ -13,6 +13,7 @@ import (
 func TestPostgresClipQuiz(t *testing.T) {
 	db := postgresFixture(t)
 	applyMigration(t, db, "00045_media_clips")
+	applyMigration(t, db, "00046_clip_transcription")
 	sql(t, db, `
         INSERT INTO media_links(user_id,name,token_hash) VALUES (1,'Home',sha256('one')),(2,'Theirs',sha256('two'));
         INSERT INTO media_clips(user_id,link_id,source,external_id,source_item_id,series_title,item_title,season_number,episode_number,start_ms,end_ms,japanese_text,english_text,media_url)

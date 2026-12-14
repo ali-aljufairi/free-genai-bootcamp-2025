@@ -14,6 +14,7 @@ async function privateClips(page) {
   const video = page.locator("main video")
   await button(page, "Start clips").click()
   await expect(video).toBeVisible()
+  await expect(page.getByText(/Auto-transcribed/)).toBeVisible()
   await video.dispatchEvent("error")
   await expect(page.getByRole("alert")).toContainText("Tailscale")
   await button(page, "Retry clip").click()
@@ -38,6 +39,28 @@ async function privateClips(page) {
   await expect(page.getByRole("alert")).toContainText("YouTube")
 }
 
+async function transcription(page) {
+  await visit(page, "/study/clips")
+  const permission = page.getByRole("group", { name: "Cloud transcription for Study room" })
+  await expect(permission).toContainText("Cloud transcription off")
+  await button(page, "Review and enable").press("Enter")
+  await expect(permission).toContainText("Groq")
+  await inspect(page)
+  await button(page, "Cancel").click()
+  const changes = () =>
+    page.evaluate(() => window.calls.filter((c) => c.path.endsWith("/transcription")).map((c) => c.method))
+  assert.deepEqual(await changes(), [])
+  await button(page, "Review and enable").click()
+  await button(page, "Allow cloud transcription").click()
+  await expect(permission).toContainText("Cloud transcription on")
+  await button(page, "Turn off").click()
+  await expect(permission).toContainText("Cloud transcription off")
+  assert.deepEqual(await changes(), ["put", "delete"])
+  await page.evaluate(() => window.selectFixtureAccount("alternate"))
+  await expect(permission).toHaveCount(0)
+}
+
 export const clipCases = [
+  ["per-server transcription consent and revocation", { plan: "basic" }, transcription],
   ["private clip retry, on-demand replay and account change", { plan: "free" }, privateClips],
 ]

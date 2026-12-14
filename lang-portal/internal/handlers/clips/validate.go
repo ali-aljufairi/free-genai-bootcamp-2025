@@ -21,6 +21,7 @@ var externalID = regexp.MustCompile(`^[a-f0-9]{16,64}$`)
 
 // Clip is one clip as the home server sends it.
 type Clip struct {
+	Transcribed  bool    `json:"transcribed,omitempty"`
 	ExternalID   string  `json:"external_id"`
 	SourceItemID string  `json:"source_item_id"`
 	Series       string  `json:"series"`

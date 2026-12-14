@@ -24,6 +24,7 @@ func fail(c *fiber.Ctx, status int, msg string) error {
 }
 
 type row struct {
+	Transcribed  bool      `gorm:"column:transcribed"`
 	UserID       int64     `gorm:"column:user_id"`
 	LinkID       int       `gorm:"column:link_id"`
 	Source       string    `gorm:"column:source"`
@@ -71,7 +72,7 @@ func save(db *gorm.DB, link linkRef, origin, source string, clips []Clip, comple
 			rows = append(rows, row{
 				UserID: link.UserID, LinkID: link.ID, Source: source, ExternalID: c.ExternalID,
 				SourceItemID: c.SourceItemID, SeriesTitle: c.Series, ItemTitle: c.Title, Season: c.Season,
-				Episode: c.Episode, StartMS: c.StartMS, EndMS: c.EndMS, Japanese: c.Japanese,
+				Episode: c.Episode, StartMS: c.StartMS, EndMS: c.EndMS, Japanese: c.Japanese, Transcribed: c.Transcribed,
 				English: c.English, MediaURL: c.MediaURL, PosterURL: c.PosterURL, UpdatedAt: now,
 			})
 		}
@@ -80,7 +81,7 @@ func save(db *gorm.DB, link linkRef, origin, source string, clips []Clip, comple
 				Columns: []clause.Column{{Name: "link_id"}, {Name: "external_id"}},
 				DoUpdates: clause.AssignmentColumns([]string{
 					"source_item_id", "series_title", "item_title", "season_number", "episode_number",
-					"start_ms", "end_ms", "japanese_text", "english_text", "media_url", "poster_url", "updated_at",
+					"start_ms", "end_ms", "transcribed", "japanese_text", "english_text", "media_url", "poster_url", "updated_at",
 				}),
 			}).CreateInBatches(rows, 500).Error
 			if err != nil {
