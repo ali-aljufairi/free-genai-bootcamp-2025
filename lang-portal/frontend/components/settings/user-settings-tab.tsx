@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Switch } from "@/components/ui/switch"
+import { FuriganaSelect } from "@/components/study/furigana"
 import {
   useUserSettings,
   useUpdateUserSettings,
@@ -102,6 +103,16 @@ function LearningForm({ saved }: { saved: UserSettings }) {
               </option>
             ))}
           </select>
+        </div>
+        <div className={styles.row}>
+          <div>
+            <label htmlFor="study-furigana">Furigana</label>
+            <p>
+              Show kana above harder words and words with no JLPT level. This applies across study tools on
+              this device. Reading answers stay hidden until you respond.
+            </p>
+          </div>
+          <FuriganaSelect id="study-furigana" className={styles.input} />
         </div>
         <div className={styles.row}>
           <div>

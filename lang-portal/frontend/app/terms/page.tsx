@@ -21,6 +21,17 @@ const sections = [
     ),
   },
   {
+    id: "youtube",
+    title: "YouTube practice",
+    body: (
+      <p>
+        Using the YouTube features in Sorami also means you agree to the{" "}
+        <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. Use subtitle files and study
+        material you have permission to use.
+      </p>
+    ),
+  },
+  {
     id: "use-license",
     title: "Use License",
     body: (
@@ -219,5 +230,5 @@ const sections = [
 ]
 
 export default function TermsPage() {
-  return <PublicDocument title={title} updated="2025-12-05" sections={sections} />
+  return <PublicDocument title={title} updated="2026-12-15" sections={sections} />
 }

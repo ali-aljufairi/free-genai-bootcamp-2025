@@ -63,6 +63,14 @@ Each new question includes the current page or Settings section, navigation layo
 
 An earlier local check used a disposable Clerk development account with Pro metadata. Real OpenAI requests asked about progress and looked up 空 from a shared N5 exercise. A repeat check confirmed an English explanation and links to the first hiragana lesson, personal progress and dictionary results. These checks can use API credit and are excluded from the offline suites. They do not establish teaching quality across a course.
 
+## Clips and learning history
+
+The Go API reads `YOUTUBE_API_KEY` from its server environment for public channel and playlist discovery. Enable YouTube Data API v3 for that key. Keep it out of browser settings. Manual links still work without a key. Verify a public playlist with an embeddable video separately. The offline browser suite simulates the YouTube player, discovery, authentication, billing and learner data. It uses a local audio file to check play, pause, replay and fullscreen without contacting a media server.
+
+Use two disposable learners to check that scoring a clip question updates the intended clip and dictionary word once, including after resubmission. Saved sessions populate Learning history. Counts cover 30 days and repeated mistakes are lifetime totals for words or kanji practiced during those days. The history view does not store page visits. The optional summary is off by default for each account in each browser. Check that both tutor requests omit the summary when disabled. When enabled, the server fetches only the current account’s totals and up to five terms. Check that no messages, media addresses, show titles or transcripts appear in the summary.
+
+The authenticated furigana endpoint runs the bundled dictionary locally in the Go API. Verify that the runtime image includes the dictionary notice. No dictionary service key or additional migration is required.
+
 ## Invitation trials
 
 A signed-in Free learner can redeem one code at [Pricing](https://sorami.aljufairi.org/pricing#trial) or Settings → Billing. Two calendar months of Pro begin at redemption, with the expiry calculated in UTC and displayed in the learner's local time. The code does not start a Clerk subscription, create a charge or renew. Ordinary billing determines access after expiry.

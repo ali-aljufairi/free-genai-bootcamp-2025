@@ -127,7 +127,10 @@ public sealed class SpeechTranscriber(IHttpClientFactory clients, Func<string> f
         "-ss", (startMs / 1000.0).ToString("0.000", CultureInfo.InvariantCulture),
         "-i", path, "-t", "30", "-map", "0:" + index.ToString(CultureInfo.InvariantCulture),
         "-vn", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
-        "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1",
+        "-ac", "1", "-ar", "16000",
+        // A time-based cut can round up when resampling. Bound the final PCM by sample count.
+        "-af", "aresample=16000,atrim=end_sample=480000",
+        "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1",
     ];
 
     private async Task<byte[]> ExtractAsync(string path, int index, int startMs, CancellationToken cancellationToken)

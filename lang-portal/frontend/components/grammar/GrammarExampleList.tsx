@@ -5,6 +5,7 @@ import { useState } from "react"
 import type { GrammarExample, GrammarReading } from "@/hooks/api/useGrammar"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
 import { GrammarReadingDisplay } from "./GrammarReadingDisplay"
+import { ReadingText, useFuriganaMode } from "@/components/study/furigana"
 import styles from "@/components/vocabulary/library.module.css"
 import grammar from "./grammar.module.css"
 
@@ -15,7 +16,9 @@ export function GrammarExampleList({
   examples: GrammarExample[]
   readings: GrammarReading[]
 }) {
-  const [showReadings, setShowReadings] = useState(true)
+  const mode = useFuriganaMode()
+  const [override, setShowReadings] = useState<boolean>()
+  const showReadings = override ?? mode !== "off"
   const { visible: translate, show: setTranslate } = useTranslations()
   return (
     <section className={grammar.section}>
@@ -52,10 +55,10 @@ export function GrammarExampleList({
             </span>
             <div className="min-w-0">
               <p className={grammar.sentence} lang="ja">
-                {showReadings && readings.length ? (
+                {showReadings && readings.length && (override || mode === "all") ? (
                   <GrammarReadingDisplay text={example.japanese} readings={readings} />
                 ) : (
-                  example.japanese
+                  <ReadingText text={example.japanese} hidden={!showReadings} />
                 )}
               </p>
               {example.english && translate && (

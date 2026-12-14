@@ -6,6 +6,7 @@
 !cmd/api/*.go
 !internal
 !internal/**/*.go
+!internal/handlers/furigana/NOTICE.txt
 **/*_test.go
 internal/testdb/
 internal/test/

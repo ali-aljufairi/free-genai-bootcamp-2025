@@ -17,6 +17,7 @@ import PostHogUserIdentity from "@/components/providers/posthog-user-identity"
 import { Toaster } from "@/components/ui/sonner"
 import { useRecordStudyVisit } from "@/stores/study-shortcuts"
 import { HideEnglish } from "@/components/study/translation"
+import { FuriganaProvider } from "@/components/study/furigana"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { useUserSettings } from "@/hooks/api/useUserSettings"
 import styles from "@/components/layout/shell.module.css"
@@ -162,7 +163,9 @@ function Content({ children }: { children: ReactNode }) {
               <HideEnglish.Provider
                 value={!!isSignedIn && (settings.data?.hide_english ?? settings.isPending)}
               >
-                <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
+                <FuriganaProvider level={settings.data?.current_jlpt_level}>
+                  <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
+                </FuriganaProvider>
               </HideEnglish.Provider>
             </div>
             {isPublic && <Footer />}

@@ -231,3 +231,14 @@ test("finished introductions lead to a new activity without overriding a changed
   assert.equal(nextStudy({ ...options, completedIntroduction: course, level: 2 }).href, "/learn")
   assert.equal(nextStudy({ ...options, completedIntroduction: course, subscribed: true }).href, "/srs-review")
 })
+
+test("clip outcomes remain distinct from flashcards and open the due set", () => {
+  const counts = { vocabulary: 0, kanji: 0, grammar: 0, reading: 0, clips: 3 }
+  assert.equal(reviewPath(3, counts), "/study/clips?review=due")
+  assert.deepEqual(historySubjects([{ type: "clips" }]), ["clips"])
+  assert.equal(activityLink({ type: "clips" }).href, "/study/clips")
+  assert.equal(
+    withResults([{ id: 1, type: "clips" }], [{ id: 1, type: "clips", result: "3/4 correct" }])[0].result,
+    "3/4 correct",
+  )
+})

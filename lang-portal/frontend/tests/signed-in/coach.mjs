@@ -498,7 +498,33 @@ async function denied(page) {
   await expect(link(panel(page), "See plans")).toHaveAttribute("href", "/pricing")
 }
 
+async function learningSummary(page) {
+  await start(page, "/dashboard")
+  await page.locator('a[href="/dashboard/learning"]').first().click()
+  await expect(page.getByRole("heading", { name: "Learning history" })).toBeVisible()
+  await expect(page.getByRole("cell", { name: "12 / 18" })).toBeVisible()
+  await expect(page.getByText("約束", { exact: true })).toBeVisible()
+  const toggle = page.getByRole("switch", { name: "Share this summary with AI tutors" })
+  await expect(toggle).not.toBeChecked()
+  await inspect(page)
+  await toggle.click()
+  await page.reload()
+  await expect(toggle).toBeChecked()
+  await launcher(page).click()
+  const { context } = await send(page, "What should I revisit?")
+  assert.equal(context.learningSummary, true)
+  assert.equal(context.page, "history")
+  assert.doesNotMatch(JSON.stringify(context), /約束|answers|misses/)
+  await emit(page, { type: "delta", text: "Try a short review." }, { type: "done", links: [] })
+  await button(panel(page), "Close Ask Mochi").click()
+  await page.evaluate(() => window.selectFixtureAccount("alternate"))
+  await expect(page.getByText(/No saved sessions/)).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByText("約束", { exact: true })).toHaveCount(0)
+}
+
 export const coachCases = [
+  ["learning history, optional summary sharing and account change", { plan: "pro" }, learningSummary],
   ...outfitCases,
   ["Ask Mochi moves above an active lesson without resizing it or losing the answer", {}, dragOverLesson],
   ["Ask Mochi navigation, UTF-8 streaming and recommendations", {}, recommend],

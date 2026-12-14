@@ -38,6 +38,12 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether movies are included as well as episodes.</summary>
     public bool IncludeMovies { get; set; } = true;
 
+    /// <summary>Restrict a mixed library to anime series with a Japanese audio track.</summary>
+    public bool AnimeOnly { get; set; }
+
+    /// <summary>Allow local clip preparation before the first account link.</summary>
+    public bool PrepareBeforeLinking { get; set; }
+
     /// <summary>Gets or sets a random value that makes clip addresses impossible to guess.</summary>
     public string InstallSalt { get; set; } = string.Empty;
 }

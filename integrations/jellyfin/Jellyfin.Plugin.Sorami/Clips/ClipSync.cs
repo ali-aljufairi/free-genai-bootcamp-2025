@@ -5,7 +5,7 @@ namespace Jellyfin.Plugin.Sorami.Clips;
 /// <summary>Lists eligible items and reads their text tracks.</summary>
 public interface IMediaLibrary
 {
-    IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech);
+    IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech, bool animeOnly);
 
     Task<string> SubtitlesAsync(MediaEntry item, int stream, CancellationToken cancellationToken);
 }
@@ -80,7 +80,7 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
     public async Task<SyncSummary> RunAsync(ClipSettings settings, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var state = files.LoadState();
-        var items = library.Items(settings.Libraries, settings.Movies, settings.Speech is not null);
+        var items = library.Items(settings.Libraries, settings.Movies, settings.Speech is not null, settings.AnimeOnly);
         if (items.Count == 0 && state.Items.Count > 0)
         {
             // Never empty Sorami because the library answered with nothing; wait for a later pass.
@@ -104,6 +104,11 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
 
             var key = $"{item.Version}|{item.RuntimeMs}|{item.Japanese}|{item.English}|{item.Audio}|{settings.PerItem}|{settings.Speech?.PreferSpeech}";
             state.Items.TryGetValue(item.ItemId, out var cached);
+            if (cached is null && made >= settings.MaxNew)
+            {
+                continue;
+            }
+
             List<ClipLine> lines;
             if (cached is not null && cached.Key == key)
             {
@@ -211,21 +216,26 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
         }
 
         progress?.Report(95);
-        var result = await sorami.SendAsync(
-            settings.SyncUrl,
-            settings.Token,
-            new SyncRequest("jellyfin", true, settings.MediaOrigin, clips),
-            cancellationToken).ConfigureAwait(false);
+        SyncResult? result = null;
+        if (settings.Token.Length > 0)
+        {
+            result = await sorami.SendAsync(
+                settings.SyncUrl,
+                settings.Token,
+                new SyncRequest("jellyfin", true, settings.MediaOrigin, clips),
+                cancellationToken).ConfigureAwait(false);
+        }
         files.SaveState(next);
         var removed = files.Prune(keep);
         progress?.Report(100);
         logger.LogInformation(
-            "Sorami sync sent {Clips} clips from {Items} items: cut {Cut}, failed {Failed}, removed {Removed} files",
+            "Sorami prepared {Clips} clips from {Items} items: cut {Cut}, failed {Failed}, removed {Removed} files, synced {Synced}",
             clips.Count,
             items.Count,
             made,
             failed,
-            removed);
+            removed,
+            result is not null);
         return new SyncSummary(items.Count, clips.Count, made, failed, removed, result);
     }
 

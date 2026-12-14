@@ -12,6 +12,7 @@ import { ChatInput } from "@/components/chat/chat-input"
 import { ChatMessages, tutorModes } from "@/components/chat/chat-messages"
 import { createTranscriptSaver, messageText, readPending } from "@/components/chat/transcript"
 import { tutorFetch } from "@/hooks/api/use-tutor-post"
+import { useShareLearning } from "@/hooks/use-learning-summary"
 import { ApiError } from "@/lib/api-client"
 
 interface ChatProps {
@@ -30,6 +31,7 @@ export function Chat(props: ChatProps) {
 
 function Conversation({ session, sessionId, onComplete }: ChatProps & { session: ClerkSession }) {
   const cache = useQueryClient()
+  const [shareLearning] = useShareLearning()
   const key = `sorami:unsaved-chat:${session.user.id}:${sessionId}`
   const [pending] = useState(() => readPending(key, sessionId))
   const [model, setModel] = useState<TutorModel>(pending?.model_used ?? defaultModel)
@@ -148,7 +150,13 @@ function Conversation({ session, sessionId, onComplete }: ChatProps & { session:
     setNotice("")
     setSaveError("")
     used.current = { model_used: model, prompt_used: prompt }
-    const options = { body: { selectedModel: model, selectedPrompt: prompt } }
+    const options = {
+      body: {
+        ...(shareLearning ? { learningSummary: true } : {}),
+        selectedModel: model,
+        selectedPrompt: prompt,
+      },
+    }
     try {
       if (retry) await regenerate(options)
       else {

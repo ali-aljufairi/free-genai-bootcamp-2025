@@ -32,6 +32,7 @@ export type Prompt = {
   passage?: string | null
   explanation?: string | null
   clip?: ClipMedia
+  clipType?: string
 }
 export type Session = {
   id: number

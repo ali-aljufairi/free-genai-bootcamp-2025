@@ -57,7 +57,7 @@ func postgresFixture(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { pool.Close() })
-	sql(t, db, "CREATE TABLE units(id int PRIMARY KEY); CREATE TABLE kanji(id int PRIMARY KEY); CREATE TABLE words(id int PRIMARY KEY);")
+	sql(t, db, "CREATE TABLE units(id int PRIMARY KEY); CREATE TABLE kanji(id int PRIMARY KEY); CREATE TABLE words(id int PRIMARY KEY, kanji text, kana text, english text);")
 	for _, name := range []string{"00002_enums", "00003_users_rbac", "00005_jlpt_system", "00006_learning_progress", "00008_core_functions", "00035_add_reading_to_review_item_enum", "00037_quiz_question_progress"} {
 		applyMigration(t, db, name)
 	}

@@ -1,4 +1,4 @@
-// Helpers for YouTube moments. They stay free of React so the offline tests can load them directly.
+import type { YouTubeQuery } from "@/types/api"
 
 export const YOUTUBE_EMBED = "https://www.youtube-nocookie.com/embed/"
 
@@ -89,4 +89,102 @@ export function embedSource(url: string, startMs: number, endMs: number): string
   const start = Math.max(0, Math.floor(startMs / 1000))
   const end = Math.max(start + 1, Math.ceil(endMs / 1000))
   return `${YOUTUBE_EMBED}${id}?start=${start}&end=${end}&rel=0&playsinline=1`
+}
+
+type Destination = YouTubeQuery | { kind: "video"; value: string; start: number }
+
+export function youtubeDestination(input: string): Destination | null {
+  const text = input.trim()
+  if (!text) return null
+  const handle = /^@[\p{L}\p{M}\p{N}_.-]{1,30}$/u
+  if (text.startsWith("@")) return handle.test(text) ? { kind: "channel", value: text } : null
+  if (!text.includes("://") && !/^[^\s/]+\.[^\s/]+\//.test(text)) {
+    if (/^UC[\w-]{22}$/.test(text)) return { kind: "channel", value: text }
+    if (/^(PL|UU)[\w-]{14,78}$/.test(text)) return { kind: "playlist", value: text }
+    if (videoShape.test(text)) return { kind: "video", value: text, start: 0 }
+    return text.length <= 100 ? { kind: "search", value: text } : null
+  }
+  try {
+    const url = new URL(text.includes("://") ? text : "https://" + text)
+    const host = url.hostname.replace(/^www\./, "")
+    if (
+      !["https:", "http:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.port ||
+      !(youtubeHosts.has(host) || host === "youtu.be")
+    )
+      return null
+    const parts = decodeURIComponent(url.pathname)
+      .replace(/^\/+|\/+$/g, "")
+      .split("/")
+    if (host !== "youtu.be") {
+      if (parts.length <= 2 && handle.test(parts[0])) return { kind: "channel", value: parts[0] }
+      if (parts[0] === "channel" && /^UC[\w-]{22}$/.test(parts[1] ?? ""))
+        return { kind: "channel", value: parts[1] }
+      const list = url.searchParams.get("list") ?? ""
+      if (parts[0] === "playlist" && /^[\w-]{10,80}$/.test(list)) return { kind: "playlist", value: list }
+    }
+    const video = videoId(text)
+    return video ? { kind: "video", value: video, start: linkStart(url.href) ?? 0 } : null
+  } catch {
+    return null
+  }
+}
+
+export function momentTime(ms: number): string {
+  const fraction = String(ms % 1000)
+    .padStart(3, "0")
+    .replace(/0+$/, "")
+  return clock(ms) + (fraction ? "." + fraction : "")
+}
+
+export function recentMoment(seconds: number) {
+  const end = Math.floor(seconds * 1000)
+  if (!Number.isFinite(end) || end < MIN_MOMENT_MS || end > 43_200_000) return null
+  return { start: momentTime(Math.max(0, end - 8000)), end: momentTime(end) }
+}
+
+export type SubtitleLine = { start: string; end: string; japanese: string }
+
+// Read SRT and WebVTT locally. Only a line the learner saves goes to Sorami.
+export function subtitleLines(raw: string): SubtitleLine[] {
+  const lines: SubtitleLine[] = []
+  const seen = new Set<string>()
+  for (const block of raw.replace(/\r\n?/g, "\n").split(/\n[ \t]*\n/)) {
+    const rows = block.trim().split("\n")
+    if (/^(NOTE|WEBVTT|STYLE|REGION)\b/.test(rows[0])) continue
+    const i = rows[0].includes("-->") ? 0 : 1
+    const times = /^((?:\d+:)?\d{2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d+:)?\d{2}:\d{2}[.,]\d{3})(?:\s|$)/.exec(
+      rows[i]?.trim() ?? "",
+    )
+    if (!times) continue
+    const start = parseTime(times[1].replace(",", "."))
+    const end = parseTime(times[2].replace(",", "."))
+    if (
+      start === null ||
+      end === null ||
+      !Number.isSafeInteger(end) ||
+      start > 43_200_000 ||
+      end - start < MIN_MOMENT_MS ||
+      end - start > MAX_MOMENT_MS
+    )
+      continue
+    const japanese = rows
+      .slice(i + 1)
+      .join(" ")
+      .replace(/<rt\b[^>]*>[^<]*<\/rt>/gi, "")
+      .replace(/<[^>]*>/g, "")
+      .trim()
+    if (
+      !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(japanese) ||
+      /[<>]/.test(japanese) ||
+      japanese.length > 300 ||
+      seen.has(japanese)
+    )
+      continue
+    seen.add(japanese)
+    lines.push({ start: momentTime(start), end: momentTime(end), japanese })
+  }
+  return lines
 }

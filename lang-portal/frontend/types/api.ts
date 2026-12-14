@@ -28,7 +28,7 @@ export interface Word {
 }
 
 type ReviewSubject = "vocabulary" | "kanji" | "grammar" | "reading"
-export type ReviewCounts = Record<ReviewSubject, number>
+export type ReviewCounts = Record<ReviewSubject, number> & { clips?: number }
 
 export interface QuickStats {
   success_rate: number
@@ -50,6 +50,7 @@ export interface RecentActivity {
   id: number
   type:
     | ReviewSubject
+    | "clips"
     | "words"
     | "quiz"
     | "flashcards"
@@ -339,7 +340,14 @@ export interface ReadingSubmission {
   answers: ReadingAnswer[]
 }
 
-export type ClipQuestionType = "listening" | "cloze" | "meaning" | "all"
+export type ClipQuestionType =
+  | "listening"
+  | "cloze"
+  | "meaning"
+  | "familiar"
+  | "word_meaning"
+  | "word_reading"
+  | "all"
 
 export interface ClipQuizConfig {
   level: 0
@@ -399,6 +407,24 @@ export interface MediaLinks {
 export interface NewMediaLink {
   link: MediaLink
   token: string
+}
+
+export interface YouTubeQuery {
+  kind: "search" | "channel" | "playlist"
+  value: string
+  page?: string
+}
+
+export interface YouTubeItem {
+  id: string
+  title: string
+  channel: string
+  channel_id: string
+}
+
+export interface YouTubeResults {
+  items: YouTubeItem[]
+  next?: string
 }
 
 export interface YouTubeMoment {

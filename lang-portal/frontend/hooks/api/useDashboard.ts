@@ -27,7 +27,7 @@ function useDashboardQuery<T>(key: string, load: (api: DashboardApi) => Promise<
     queryKey: ["dashboard", userId, key],
     queryFn: () => load(createApiService(client).dashboard),
     enabled: isLoaded && isSignedIn && !!userId,
-    staleTime: 0,
+    staleTime: 30_000,
     refetchOnWindowFocus: true,
     retry: (attempt, error) =>
       key === "activity-dates" &&
@@ -75,7 +75,7 @@ export function useSessionScores(items: RecentActivity[] | undefined, limit: num
       queryKey: ["dashboard", userId, "scores", subject, limit],
       enabled: !!isSignedIn && !!userId,
       retry: false,
-      staleTime: 0,
+      staleTime: 30_000,
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         const history = await client.get<{ sessions: HistorySession[] }>(
           `/api/langportal/${subject}/history?page=1&pageSize=${limit}`,

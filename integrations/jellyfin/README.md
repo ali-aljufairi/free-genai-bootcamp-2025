@@ -23,6 +23,20 @@ Works with Jellyfin 12.x once the matching Sorami website and plugin release are
    account. This selection is independent of individual Jellyfin user permissions.
 4. Run **Sync Sorami clips** under **Scheduled Tasks**, or wait for its daily run.
 
+## Automatic anime clips
+
+Choose **Anime episodes only** for a mixed library. The plugin requires the
+series tag or genre **Anime** or **アニメ** and a Japanese audio track. It
+checks new episodes on each scheduled run and skips movies. A general
+Animation genre or Japanese subtitles alone do not qualify a show.
+
+**Prepare locally before linking** allows preparation without an account token
+using subtitles or Private transcription. Clips stay on Jellyfin. Cloud
+transcription always requires a token. With local preparation enabled, the
+default triggers include server startup and the daily run. Check **Scheduled
+Tasks** if you have customized the schedule. After entering a link token,
+run **Sync Sorami clips** to send the prepared lines immediately.
+
 ## Private servers
 
 Keep Jellyfin private. The plugin makes an outbound HTTPS request to Sorami.
@@ -57,7 +71,11 @@ A pass transcribes at most three new items, using up to one 30-second sample per
 requested clip spread across each video. This generates selected quiz lines.
 Silent samples may yield no questions. Automatic transcripts can contain errors.
 Check the audio language, service key and permissions if the task fails.
-Without English, use listening or fill-the-gap practice.
+Without English subtitles, you can still practice listening, missing words,
+word meanings in English and kanji readings. Sorami looks for unambiguous
+dictionary matches in the Japanese line. **Words I’ve practiced** uses words
+you’ve answered correctly in vocabulary practice. **Line meaning in English**
+requires a matching English subtitle.
 
 ## What it does
 
@@ -81,7 +99,7 @@ Without English, use listening or fill-the-gap practice.
 ```
 dotnet test Jellyfin.Plugin.Sorami.sln
 dotnet publish Jellyfin.Plugin.Sorami/Jellyfin.Plugin.Sorami.csproj -c Release -o build
-python3 scripts/package.py package --version 0.1.0 --dll build/Jellyfin.Plugin.Sorami.dll --out dist/sorami_0.1.0.zip
+python3 scripts/package.py package --version 0.1.1 --dll build/Jellyfin.Plugin.Sorami.dll --out dist/sorami_0.1.1.zip
 ```
 
 Releases come from the **Jellyfin plugin release** workflow, run by hand with a version.

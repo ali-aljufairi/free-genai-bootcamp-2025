@@ -38,7 +38,8 @@ export function normalizeStats(stats: QuickStats) {
     counts !== undefined &&
     (!counts ||
       queues.some(({ slug }) => !isCount(counts[slug])) ||
-      queues.reduce((sum, { slug }) => sum + counts[slug], 0) !== due)
+      (counts.clips !== undefined && !isCount(counts.clips)) ||
+      queues.reduce((sum, { slug }) => sum + counts[slug], counts.clips ?? 0) !== due)
   ) {
     throw new Error("Inconsistent review counts")
   }
@@ -55,9 +56,21 @@ export function dailyReviewGoal(target?: number, completed?: number) {
 
 export function reviewQueues(due?: number, counts?: ReviewCounts) {
   if (!due) return []
-  return queues
+  const available = queues
     .filter(({ slug }) => !counts || counts[slug] > 0)
     .map((queue) => ({ ...queue, count: counts?.[queue.slug], href: `/srs-review/${queue.slug}` }))
+  return counts?.clips
+    ? [
+        ...available,
+        {
+          slug: "clips",
+          label: "Clips",
+          japanese: "動画",
+          count: counts.clips,
+          href: "/study/clips?review=due",
+        },
+      ]
+    : available
 }
 
 export function reviewPath(due?: number, counts?: ReviewCounts) {
@@ -118,6 +131,7 @@ type ActivityLink = {
 }
 
 const activities: Record<string, ActivityLink> = {
+  clips: { title: "Clips", href: "/study/clips" },
   words: { title: "Vocabulary", href: "/study/words" },
   kanji: { title: "Kanji", href: "/study/kanji" },
   grammar: { title: "Grammar", href: "/study/grammar" },
@@ -146,12 +160,13 @@ export function activityLink(item: { type: string; name: string }): ActivityLink
   }
 }
 
-type HistorySubject = "flashcards" | "grammar" | "reading"
+type HistorySubject = "flashcards" | "grammar" | "reading" | "clips"
 
 export function historySubjects(items: RecentActivity[] = []): HistorySubject[] {
   const subjects = new Set<HistorySubject>()
   for (const item of items) {
-    if (["flashcards", "words", "vocabulary", "kanji"].includes(item.type)) {
+    if (item.type === "clips") subjects.add("clips")
+    else if (["flashcards", "words", "vocabulary", "kanji"].includes(item.type)) {
       subjects.add("flashcards")
       if (item.type === "flashcards" && item.description === "Flashcard session") subjects.add("reading")
     } else if (item.type === "quiz" || item.type === "grammar" || item.type === "reading") {
@@ -189,9 +204,16 @@ export function sessionSummary(subject: HistorySubject, session: HistorySession)
 export function withResults(items: RecentActivity[], sessions: ReturnType<typeof sessionSummary>[]) {
   const summaries = new Map(sessions.map((session) => [session.id, session]))
   return items.map((item) => {
-    const session = ["flashcards", "quiz", "words", "vocabulary", "kanji", "grammar", "reading"].includes(
-      item.type,
-    )
+    const session = [
+      "clips",
+      "flashcards",
+      "quiz",
+      "words",
+      "vocabulary",
+      "kanji",
+      "grammar",
+      "reading",
+    ].includes(item.type)
       ? summaries.get(item.id)
       : undefined
     const status =

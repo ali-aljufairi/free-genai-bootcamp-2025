@@ -7,6 +7,7 @@ import (
 	"lang-portal/internal/handlers/companion"
 	"lang-portal/internal/handlers/dashboard"
 	"lang-portal/internal/handlers/flashcard"
+	"lang-portal/internal/handlers/furigana"
 	"lang-portal/internal/handlers/grammar"
 	"lang-portal/internal/handlers/group"
 	"lang-portal/internal/handlers/kanji"
@@ -88,6 +89,7 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	dashboardHandler := dashboard.NewDashboardHandler(s.postgresDB)
 	s.App.Get("/api/langportal/dashboard/last_study_session", dashboardHandler.GetLastStudySession)
 	s.App.Get("/api/langportal/dashboard/study_progress", dashboardHandler.GetStudyProgress)
+	s.App.Get("/api/langportal/dashboard/learning", dashboardHandler.GetLearning)
 	s.App.Get("/api/langportal/dashboard/quick-stats", dashboardHandler.GetQuickStats)
 	s.App.Get("/api/langportal/dashboard/activity_dates", dashboardHandler.GetActivityDates)
 	s.App.Get("/api/langportal/dashboard/recent_activities", dashboardHandler.GetRecentActivities)
@@ -158,6 +160,13 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 
 	clipQuizHandler := quiz.New(s.postgresDB, quiz.Clips)
 	s.App.Get("/api/langportal/clips/library", clipHandler.Library)
+	s.App.Post("/api/langportal/furigana", limiter.New(limiter.Config{
+		Max: 90, Expiration: time.Minute,
+		KeyGenerator: func(c *fiber.Ctx) string {
+			subject, _ := c.Locals("clerk_user_id").(string)
+			return "furigana:" + subject
+		},
+	}), furigana.Handler(s.postgresDB))
 	s.App.Get("/api/langportal/clips/:id/playback", clipHandler.Playback)
 	s.App.Get("/api/langportal/clips/links", clipHandler.Links)
 	s.App.Post("/api/langportal/clips/links", clipHandler.CreateLink)
@@ -165,6 +174,16 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	s.App.Put("/api/langportal/clips/links/:id/transcription", paid, clipHandler.CloudConsent)
 	s.App.Delete("/api/langportal/clips/links/:id/transcription", clipHandler.CloudConsent)
 	s.App.Get("/api/langportal/clips/moments", clipHandler.Moments)
+	s.App.Post("/api/langportal/clips/youtube", limiter.New(limiter.Config{
+		Max: 15, Expiration: time.Minute,
+		KeyGenerator: func(c *fiber.Ctx) string {
+			subject, _ := c.Locals("clerk_user_id").(string)
+			return "youtube:" + subject
+		},
+		LimitReached: func(c *fiber.Ctx) error {
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{"error": "Too many YouTube requests. Try again in a minute."})
+		},
+	}), clipHandler.YouTube)
 	s.App.Post("/api/langportal/clips/moments", clipHandler.CreateMoment)
 	s.App.Delete("/api/langportal/clips/moments/:id", clipHandler.DeleteMoment)
 	s.App.Post("/api/langportal/clips/start", clipQuizHandler.Start)

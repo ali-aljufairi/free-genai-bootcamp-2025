@@ -71,7 +71,13 @@ const stats = z
   .object({
     items_in_review: count,
     reviews_completed_today: count.optional(),
-    review_counts: z.object({ vocabulary: count, kanji: count, grammar: count, reading: count }),
+    review_counts: z.object({
+      vocabulary: count,
+      kanji: count,
+      grammar: count,
+      reading: count,
+      clips: count.optional(),
+    }),
     study_streak_days: count,
     total_sessions_completed: count,
     total_study_sessions: count,
@@ -102,6 +108,7 @@ const calendar = z
     }
   })
 const activityTypes = {
+  clips: "clips",
   flashcards: "vocabulary",
   kanji: "kanji",
   quiz: "grammar",

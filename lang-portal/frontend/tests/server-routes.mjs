@@ -404,6 +404,30 @@ test("desktop and mobile tutor turns accept every configured selection and AI SD
   assert.equal(opts.headers.Authorization, "Bearer verified")
 })
 
+test("the tutor reads bounded learning data only when requested and drops private fields", async () => {
+  const payload = { messages: [userMessage], selectedPrompt: "japanese-only" }
+  await chat.POST(request(payload))
+  assert.equal(network.mock.callCount(), 0)
+  network.mock.mockImplementationOnce(async () =>
+    Response.json({
+      activity: [{ subject: "clips", sessions: 1, correct: 2, answers: 4, notes: "private-text" }],
+      terms: [{ subject: "word", term: "約束", misses: 3, attempts: 6 }],
+      secret: "private-text",
+    }),
+  )
+  await chat.POST(request({ ...payload, learningSummary: true }))
+  const [url, opts] = network.mock.calls.at(-1).arguments
+  assert.equal(String(url), "https://go.example.test/api/langportal/dashboard/learning")
+  assert.equal(opts.headers.Authorization, "Bearer verified")
+  const system = stream.mock.calls.at(-1).arguments[0].system
+  assert.match(system, /約束/)
+  assert.doesNotMatch(system, /private-text/)
+  network.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }))
+  await chat.POST(request({ ...payload, learningSummary: true }))
+  assert.doesNotMatch(stream.mock.calls.at(-1).arguments[0].system, /約束/)
+  assert.equal((await chat.POST(request({ ...payload, learningSummary: { user_id: 55 } }))).status, 400)
+})
+
 test("the Groq adapter receives only server options and streams only the answer", async () => {
   stream.mock.mockImplementationOnce(streamText)
   network.mock.mockImplementation(async () => {
@@ -916,6 +940,25 @@ describe("Ask Mochi", () => {
     assert.equal(lines.at(-1).type, "done")
     const request = JSON.parse(network.mock.calls[0].arguments[1].body)
     assert.equal(JSON.parse(request.input[0].content).preferences, null)
+  })
+
+  test("reads a shared learning summary from the verified account and never from the request", async () => {
+    const summary = {
+      activity: [{ subject: "clips", sessions: 2, answers: 6, correct: 4 }],
+      terms: [{ subject: "kanji", term: "空", attempts: 4, misses: 2 }],
+    }
+    const invalid = await post({ ...body, context: { ...body.context, learningSummary: summary } })
+    assert.equal(invalid.status, 400)
+    network.mock.mockImplementationOnce(async () =>
+      Response.json({ ...summary, transcript: "private-content" }),
+    )
+    await events(await post({ ...body, context: { ...body.context, learningSummary: true } }))
+    const [url, opts] = network.mock.calls[0].arguments
+    assert.equal(String(url), "https://go.example.test/api/langportal/dashboard/learning")
+    assert.equal(opts.headers.Authorization, "Bearer verified")
+    const payload = JSON.parse(network.mock.calls[1].arguments[1].body)
+    assert.deepEqual(JSON.parse(payload.input.at(-1).content).learning_summary, summary)
+    assert.doesNotMatch(JSON.stringify(payload), /private-content/)
   })
 
   test("streams UTF-8 replies and trims oldest complete turns by byte count", async () => {

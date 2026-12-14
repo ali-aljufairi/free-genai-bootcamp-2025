@@ -101,3 +101,77 @@ func TestPostgresClipQuiz(t *testing.T) {
 		t.Fatalf("youtube media %+v", m)
 	}
 }
+
+func TestPostgresClipVocabularyUsesOnlyThisLearnersProgress(t *testing.T) {
+	db := postgresFixture(t)
+	applyMigration(t, db, "00045_media_clips")
+	applyMigration(t, db, "00046_clip_transcription")
+	sql(t, db, `
+        INSERT INTO words(id,kanji,kana,english) VALUES
+            (101,'学校','がっこう','school'),(102,'世界','せかい','world'),
+            (103,'電車','でんしゃ','train'),(104,'時間','じかん','time'),
+            (105,'天気','てんき','weather'),(106,'学校','がっこう','school');
+        INSERT INTO progress(user_id,item_type,item_id,seen_cnt,correct_cnt) VALUES
+            (1,'word',106,1,1),(1,'word',102,1,0),(2,'word',102,1,1);
+        INSERT INTO media_links(user_id,name,token_hash) VALUES (1,'Home',sha256('one')),(2,'Other',sha256('two'));
+        INSERT INTO media_clips(user_id,link_id,source,external_id,source_item_id,series_title,item_title,start_ms,end_ms,japanese_text,transcribed,media_url)
+        VALUES (1,1,'jellyfin','aaaaaaaaaaaaaaa1','item1','One','First',100,3500,'学校へ行こう',true,'https://clips.example.test/1.mp4'),
+               (1,1,'jellyfin','aaaaaaaaaaaaaaa2','item2','Two','Second',100,3000,'世界は広い',true,'https://clips.example.test/2.mp4'),
+               (2,2,'jellyfin','bbbbbbbbbbbbbbb1','item3','Other','Third',100,3500,'世界は広い',true,'https://clips.example.test/3.mp4');
+    `)
+	set := Config{QuestionType: ClipFamiliar, QuestionCount: 10}
+	a, err := start(db, Clips, 1, set)
+	if err != nil || len(a.Questions) != 1 || a.Questions[0].Clip.Series != "One" {
+		t.Fatalf("learner 1: %+v %v", a, err)
+	}
+	checkChoice(t, a.Questions[0], "学校")
+	b, err := questions(db, Clips, 2, set)
+	if err != nil || len(b) != 1 || b[0].Clip.Series != "Other" {
+		t.Fatalf("learner 2: %+v %v", b, err)
+	}
+	checkChoice(t, b[0], "世界")
+	set.Series = "Two"
+	if qs, err := questions(db, Clips, 1, set); err != nil || len(qs) != 0 {
+		t.Fatalf("incorrect or another learner's answer treated as known: %v, %v", qs, err)
+	}
+	for kind, answer := range map[string]string{ClipReading: "せかい", ClipWordMeaning: "world"} {
+		set.QuestionType = kind
+		qs, err := questions(db, Clips, 1, set)
+		if err != nil || len(qs) != 1 || qs[0].QuestionType != kind {
+			t.Fatalf("expected %s: %v, %v", kind, qs, err)
+		}
+		checkChoice(t, qs[0], answer)
+	}
+	set.UseSRS = true
+	if qs, err := questions(db, Clips, 1, set); err != nil || len(qs) != 0 {
+		t.Fatal("ignored due filter")
+	}
+	sub := Submission{SessionID: a.ID, Answers: []Answer{choice(a.Questions[0].ID, a.Questions[0].CorrectIndex)}}
+	sql(t, db, "UPDATE words SET english='changed' WHERE kanji='学校'")
+	if _, err := submit(db, Clips, 2, sub); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatal("foreign submission")
+	}
+	for range 2 {
+		r, err := submit(db, Clips, 1, sub)
+		if err != nil || r.Score != 1 {
+			t.Fatalf("bad replay %v %v", r, err)
+		}
+	}
+	checkCount(t, db, 1, "SELECT sum(seen_cnt) FROM progress WHERE user_id=1 AND item_type='clip_question'")
+	checkCount(t, db, 2, "SELECT seen_cnt FROM progress WHERE user_id=1 AND item_type='word' AND item_id=106")
+	checkCount(t, db, 1, "SELECT sum(seen_cnt) FROM progress WHERE user_id=2 AND item_type='word'")
+	set.UseSRS = false
+	set.QuestionType = ClipWordMeaning
+	miss, err := start(db, Clips, 1, set)
+	if err != nil || len(miss.Questions) != 1 {
+		t.Fatalf("missing word set: %v", err)
+	}
+	q := miss.Questions[0]
+	for range 2 {
+		if _, err := submit(db, Clips, 1, Submission{SessionID: miss.ID, Answers: []Answer{choice(q.ID, (q.CorrectIndex+1)%len(q.Answers))}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkCount(t, db, 2, "SELECT seen_cnt FROM progress WHERE user_id=1 AND item_type='word' AND item_id=102 AND correct_cnt=0")
+	checkCount(t, db, 1, "SELECT seen_cnt FROM progress WHERE user_id=2 AND item_type='word' AND item_id=102 AND correct_cnt=1")
+}

@@ -11,7 +11,7 @@
                 <form id="SoramiConfigForm">
                     <div class="verticalSection">
                         <h2 class="sectionTitle">Sorami</h2>
-                        <p>Cuts short clips from episodes and movies with Japanese subtitles or speech and sends the lines to your Sorami account for listening quizzes. Make a link token on Sorami's Clips page first.</p>
+                        <p>Prepare Japanese listening clips in Jellyfin. Link your Sorami account when you want to study them.</p>
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="url" id="SoramiUrl" required label="Sorami address" />
@@ -20,6 +20,13 @@
                     <div class="inputContainer">
                         <input is="emby-input" type="password" id="LinkToken" autocomplete="off" required label="Link token" />
                         <div class="fieldDescription">Starts with smc_. Sorami shows it once when you link a server.</div>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="PrepareBeforeLinking" />
+                            <span>Prepare locally before linking</span>
+                        </label>
+                        <p>Without a token, clips stay on this server and cloud transcription is unavailable. Add the link token when ready to sync.</p>
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="url" id="PublicServerUrl" required label="Jellyfin playback address" />
@@ -59,13 +66,20 @@
                     </div>
                     <div class="checkboxContainer">
                         <label>
+                            <input is="emby-checkbox" type="checkbox" id="AnimeOnly" />
+                            <span>Anime episodes only</span>
+                        </label>
+                        <p>Only include episodes with Japanese audio from series with the Anime or アニメ tag or genre. Movies are excluded.</p>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label>
                             <input is="emby-checkbox" type="checkbox" id="IncludeMovies" />
                             <span>Include movies</span>
                         </label>
                     </div>
                     <div class="verticalSection">
                         <h3 class="sectionTitle">Libraries</h3>
-                        <div class="fieldDescription">Choose at least one library. The linked Sorami account can study clips from any title in the selected libraries.</div>
+                        <div class="fieldDescription">Choose at least one library. The linked Sorami account can study every matching title, regardless of individual Jellyfin user permissions.</div>
                         <div id="SoramiLibraries"></div>
                         <p id="SoramiLibraryError" role="alert" hidden>Choose at least one library.</p>
                     </div>
@@ -90,6 +104,8 @@
 
                 function updateSpeechFields() {
                     var mode = field('TranscriptionMode').value;
+                    field('LinkToken').required = !field('PrepareBeforeLinking').checked || mode === 'Cloud';
+                    field('IncludeMovies').disabled = field('AnimeOnly').checked;
                     field('PrivateSettings').hidden = mode !== 'Private';
                     field('PrivateTranscriptionToken').required = mode === 'Private';
                     field('PrivateTranscriptionToken').disabled = mode !== 'Private';
@@ -97,6 +113,8 @@
                     field('SpeechOptions').hidden = mode === 'Off';
                 }
                 field('TranscriptionMode').addEventListener('change', updateSpeechFields);
+                field('AnimeOnly').addEventListener('change', updateSpeechFields);
+                field('PrepareBeforeLinking').addEventListener('change', updateSpeechFields);
 
                 function showLibraries(folders, chosen) {
                     var list = field('SoramiLibraries');
@@ -127,6 +145,8 @@
                             field(id).value = config[id] == null ? '' : config[id];
                         });
                         field('IncludeMovies').checked = !!config.IncludeMovies;
+                        field('AnimeOnly').checked = !!config.AnimeOnly;
+                        field('PrepareBeforeLinking').checked = !!config.PrepareBeforeLinking;
                         field('TranscriptionMode').value = config.TranscriptionMode || 'Off';
                         field('PrivateTranscriptionToken').value = config.PrivateTranscriptionToken || '';
                         field('PreferSpeech').checked = !!config.PreferSpeech;
@@ -152,6 +172,8 @@
                         config.MaxNewClipsPerRun = parseInt(field('MaxNewClipsPerRun').value, 10) || 150;
                         config.MaxClips = parseInt(field('MaxClips').value, 10) || 2000;
                         config.IncludeMovies = field('IncludeMovies').checked;
+                        config.AnimeOnly = field('AnimeOnly').checked;
+                        config.PrepareBeforeLinking = field('PrepareBeforeLinking').checked;
                         config.TranscriptionMode = field('TranscriptionMode').value;
                         config.PreferSpeech = config.TranscriptionMode !== 'Off' && field('PreferSpeech').checked;
                         config.PrivateTranscriptionToken = config.TranscriptionMode === 'Private' ? field('PrivateTranscriptionToken').value.trim() : '';

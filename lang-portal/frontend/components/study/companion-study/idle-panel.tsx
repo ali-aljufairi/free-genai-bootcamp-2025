@@ -1,5 +1,6 @@
 "use client"
 
+import { ReadingText } from "../furigana"
 import { Translation } from "@/components/study/translation"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { Check, Loader2, PhoneCall } from "lucide-react"
@@ -30,7 +31,7 @@ export function IdlePanel({
             className="my-2 text-xl leading-relaxed font-semibold text-pretty sm:text-2xl lg:text-3xl"
             lang="ja"
           >
-            {assistant.example}
+            <ReadingText text={assistant.example} />
           </p>
           <p className="text-sm sm:text-base">
             <Translation>{assistant.meaning}</Translation>

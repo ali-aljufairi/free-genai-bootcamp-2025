@@ -2,6 +2,8 @@ import { newStudySessionPath } from "./study-session-path"
 
 export const coachPages = {
   dashboard: ["Today", "/dashboard"],
+  history: ["Learning history", "/dashboard/learning"],
+  clips: ["Clips", "/study/clips"],
   study: ["Study activities", "/study"],
   words: ["Vocabulary practice", "/study/words"],
   kanji: ["Kanji practice", "/study/kanji"],
@@ -60,6 +62,7 @@ export const coachActivities = [
 ] as const
 export type CoachActivity = (typeof coachActivities)[number]
 export type CoachContext = {
+  learningSummary?: true
   page: CoachPage
   topic?: string
   navigation?: "dock" | "sidebar" | "rail"

@@ -4,7 +4,10 @@ import { origin, button, link, inspect, visit } from "./browser.mjs"
 
 const path = "/study/quiz/quiz-491"
 const request = { method: "post", path: "/api/quiz-gen/quiz/generate", body: { level: 5, num_questions: 3 } }
-const posts = (page) => page.evaluate(() => window.calls.filter((call) => call.method === "post"))
+const posts = (page) =>
+  page.evaluate(() =>
+    window.calls.filter((call) => call.method === "post" && call.path !== "/api/langportal/furigana"),
+  )
 
 function question(question, grammar_point, explanation, correct) {
   const choices = ["を", "が", "に", "で"].map((text) => ({ text, is_correct: text === correct }))

@@ -33,11 +33,37 @@ func clipQuestions(db *gorm.DB, userID int64, config Config) ([]Question, error)
 		query = query.Where("COALESCE(p.correct_cnt, 0) < ?", threshold).Order("RANDOM()")
 	}
 	var picks []clipRow
-	if err := query.Limit(config.QuestionCount).Find(&picks).Error; err != nil {
+	// The learner may know just one word in a large library. Filter vocabulary
+	// before applying the set size, preserving the due order or shuffled order.
+	if !wordMode(config.QuestionType) {
+		query = query.Limit(config.QuestionCount)
+	}
+	if err := query.Find(&picks).Error; err != nil {
 		return nil, err
 	}
 	if len(picks) == 0 {
 		return []Question{}, nil
+	}
+	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	var vocab clipVocabulary
+	if config.QuestionType == "all" || wordMode(config.QuestionType) {
+		var err error
+		vocab, err = loadClipWords(db, userID, picks)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if wordMode(config.QuestionType) {
+		out := make([]Question, 0, config.QuestionCount)
+		for _, c := range picks {
+			if q, ok := vocab.question(c, config.QuestionType, rng); ok {
+				out = append(out, q)
+				if len(out) == config.QuestionCount {
+					break
+				}
+			}
+		}
+		return out, nil
 	}
 	var pool []clipRow
 	err := db.Table("media_clips AS c").Select(clipColumns).
@@ -47,6 +73,5 @@ func clipQuestions(db *gorm.DB, userID int64, config Config) ([]Question, error)
 	if err != nil {
 		return nil, err
 	}
-	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	return buildClipQuestions(picks, pool, config.QuestionType, rng), nil
+	return buildClipQuestions(picks, pool, config.QuestionType, vocab, rng), nil
 }

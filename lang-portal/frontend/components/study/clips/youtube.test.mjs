@@ -1,6 +1,61 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clock, embedSource, linkStart, parseTime, videoId } from "./youtube.ts"
+import {
+  clock,
+  embedSource,
+  linkStart,
+  parseTime,
+  videoId,
+  recentMoment,
+  subtitleLines,
+  youtubeDestination,
+} from "./youtube.ts"
+
+test("playlist discovery accepts keywords, handles and public YouTube links only", () => {
+  assert.deepEqual(youtubeDestination("anime stories"), { kind: "search", value: "anime stories" })
+  for (const value of ["@Studio", "https://youtube.com/@Studio/playlists", "youtube.com/@Studio"]) {
+    assert.deepEqual(youtubeDestination(value), { kind: "channel", value: "@Studio" })
+  }
+  assert.deepEqual(youtubeDestination("https://www.youtube.com/playlist?list=PL1234567890"), {
+    kind: "playlist",
+    value: "PL1234567890",
+  })
+  assert.deepEqual(youtubeDestination("https://youtu.be/abcdefghijk?t=20"), {
+    kind: "video",
+    value: "abcdefghijk",
+    start: 20000,
+  })
+  for (const bad of [
+    "https://example.org/@Studio",
+    "https://youtube.com.evil.example/playlist?list=PL1234567890",
+    "@br/oken",
+    "https://other@youtube.com/@Studio",
+    "https://youtube.com/playlist?list=../other",
+    "",
+  ])
+    assert.equal(youtubeDestination(bad), null)
+})
+
+test("one-tap capture keeps the last eight seconds and never runs before zero", () => {
+  assert.deepEqual(recentMoment(70.25), { start: "1:02.25", end: "1:10.25" })
+  assert.deepEqual(recentMoment(1.1), { start: "0:00", end: "0:01.1" })
+  for (const value of [NaN, Infinity, 0.49, -1]) assert.equal(recentMoment(value), null)
+})
+
+test("local SRT and VTT keep timed Japanese lines and ignore duplicates, bad timings and metadata", () => {
+  assert.deepEqual(
+    subtitleLines(
+      "1\r\n00:00:03,500 --> 00:00:05,250\r\n学校です。\r\n\r\n2\r\n00:00:07,500 --> 00:00:09,250\r\n学校です。",
+    ),
+    [{ start: "0:03.5", end: "0:05.25", japanese: "学校です。" }],
+  )
+  assert.deepEqual(
+    subtitleLines(
+      "WEBVTT\n\nNOTE metadata\n00:00.000 --> 00:05.000\n一\n\n00:09.000 --> 00:11.001 position:40%\n<ruby>先生<rt>せんせい</rt></ruby>です\n\n00:12.000 --> 00:55.000\n長い\n\n00:13.000 --> 00:14.000\nEnglish only\n\n00:15.000 --> 00:15.001\n短い",
+    ),
+    [{ start: "0:09", end: "0:11.001", japanese: "先生です" }],
+  )
+})
 
 test("parseTime reads the ways people type a time", () => {
   assert.equal(parseTime("83"), 83_000)

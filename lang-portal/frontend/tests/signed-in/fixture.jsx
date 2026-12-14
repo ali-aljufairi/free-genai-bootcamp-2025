@@ -9,6 +9,7 @@ import { lessons } from "@/lib/intro-lessons"
 import { AuthPage } from "@/components/auth/auth-page"
 import Onboarding from "@/components/learn/onboarding"
 import Pricing from "@/app/pricing/page"
+import LearningHistory from "@/app/dashboard/learning/page"
 import Dashboard from "@/app/dashboard/page"
 import Study from "@/app/study/page"
 import Clips from "@/app/study/clips/page"
@@ -35,6 +36,7 @@ const pages = {
     return <Onboarding course={params.get("course")} completed={params.get("completed") === "1"} />
   },
   "/dashboard": Dashboard,
+  "/dashboard/learning": LearningHistory,
   "/study": Study,
   "/study/clips": Clips,
   "/srs-review": Review,

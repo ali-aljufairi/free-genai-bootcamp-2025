@@ -34,6 +34,11 @@ async function dashboard(page) {
   await expect(page.locator("#activity-list li")).toHaveCount(4)
   await link(page, "Review now").click()
   await expect(page).toHaveURL(origin + "/srs-review")
+  await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible()
+  assert.equal(
+    await page.evaluate(() => window.calls.filter((c) => c.path.endsWith("/dashboard/quick-stats")).length),
+    1,
+  )
 }
 
 async function study(page, scenario) {
@@ -71,10 +76,11 @@ async function study(page, scenario) {
   await button(page, "Done").click()
   await expect(first).toHaveAttribute("data-study-type", "words")
   await button(page, "Get help").click()
-  await page
-    .locator("#study-card-chat")
-    .getByRole("button", { name: /^Chat tutor/ })
-    .click()
+  const tutor = page.locator("#study-card-chat").getByRole("button", { name: /^Chat tutor/ })
+  await tutor.focus()
+  const prepared = await page.evaluate(() => window.warmedStudyRoutes.at(-1))
+  await tutor.click()
+  assert.equal(new URL(page.url()).pathname, prepared)
   await expect(page).toHaveURL(/^https:\/\/sorami\.invalid\/study\/chat\/chat-[\da-f-]{36}$/)
 }
 
@@ -218,7 +224,9 @@ async function practice(page, subject) {
   await button(page, "Retry save").click()
   await expect(page.getByText("1 of 1 correct")).toBeVisible()
   await checkReviewAction(page, "Next review set")
-  const requests = await page.evaluate(() => window.calls.filter((call) => call.method === "post"))
+  const requests = await page.evaluate(() =>
+    window.calls.filter((call) => call.method === "post" && call.path !== "/api/langportal/furigana"),
+  )
   assert.equal(requests.length, 3)
   assert.equal(requests[0].body.level, 0)
   assert.equal(requests[0].body.use_srs, true)
@@ -263,7 +271,9 @@ async function flashcards(page, subject) {
   await button(page, "Save and finish").click()
   await expect(page.getByText("0 of 1 correct")).toBeVisible()
   await expect(page.getByText("You chose Earth")).toBeVisible()
-  const calls = await page.evaluate(() => window.calls.filter((call) => call.method === "post"))
+  const calls = await page.evaluate(() =>
+    window.calls.filter((call) => call.method === "post" && call.path !== "/api/langportal/furigana"),
+  )
   assert.equal(calls[0].body.content_source, "srs")
   assert.equal(calls[0].body.flashcard_type, subject === "kanji" ? "kanji" : "word")
   assert.deepEqual(calls[1].body, { session_id: 201, answers: [{ card_id: 821, answer: 3 }] })
@@ -354,7 +364,9 @@ async function changedSettings(page) {
   await expect(page.getByText("The answer is Sky.")).toBeVisible()
   await button(page, "Save and finish").click()
   await expect(page.getByText("0 of 1 correct")).toBeVisible()
-  const requests = await page.evaluate(() => window.calls.filter((call) => call.method === "post"))
+  const requests = await page.evaluate(() =>
+    window.calls.filter((call) => call.method === "post" && call.path !== "/api/langportal/furigana"),
+  )
   assert.equal(requests.length, 2)
   const [start] = requests
   assert.deepEqual(start.body.filters.jlpt_levels, [2])

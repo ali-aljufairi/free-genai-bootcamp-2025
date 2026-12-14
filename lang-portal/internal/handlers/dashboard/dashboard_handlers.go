@@ -24,6 +24,7 @@ type StudyProgress struct {
 }
 
 type ReviewCounts struct {
+	Clips      int64 `json:"clips"`
 	Vocabulary int64 `json:"vocabulary"`
 	Kanji      int64 `json:"kanji"`
 	Grammar    int64 `json:"grammar"`
@@ -116,6 +117,7 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 				WHERE DATE(ended_at AT TIME ZONE zone) = today AND (
 					(session_type IN ('vocabulary_review', 'kanji_study')
 						AND notes @> '{"flashcard_config":{"content_source":"srs"}}')
+					OR (session_type = 'mixed' AND notes @> '{"clip_config":{"use_srs":true}}')
 					OR (session_type IN ('jlpt_practice', 'vocabulary_review') AND (
 						notes @> '{"grammar_config":{"use_srs":true}}'
 						OR notes @> '{"reading_config":{"use_srs":true}}'
@@ -150,7 +152,7 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
 	stats.ReviewCounts = counts
-	stats.ItemsInReview = counts.Vocabulary + counts.Kanji + counts.Grammar + counts.Reading
+	stats.ItemsInReview = counts.Vocabulary + counts.Kanji + counts.Grammar + counts.Reading + counts.Clips
 	calendar, err := h.activityDays(userID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
@@ -164,7 +166,7 @@ func (h *DashboardHandler) reviewCounts(userID int64) (ReviewCounts, error) {
 	err := h.DB.Raw(`
 		WITH due AS (
 			SELECT CAST(item_type AS TEXT) AS kind, item_id
-			FROM progress WHERE user_id = ? AND next_due <= CURRENT_TIMESTAMP
+			FROM progress WHERE user_id = @uid AND next_due <= CURRENT_TIMESTAMP
 		), quizzes AS (
 			SELECT d.kind, q.answers, q.correct_answer_index, q.question_text
 			FROM due d
@@ -180,10 +182,11 @@ func (h *DashboardHandler) reviewCounts(userID int64) (ReviewCounts, error) {
 		SELECT
 			(SELECT COUNT(*) FROM due WHERE kind = 'word') AS vocabulary,
 			(SELECT COUNT(*) FROM due WHERE kind = 'kanji') AS kanji,
+			(SELECT COUNT(*) FROM due JOIN media_clips c ON c.id = due.item_id AND c.user_id = @uid WHERE due.kind = 'clip_question') AS clips,
 			COUNT(*) FILTER (WHERE kind = 'grammar_question') AS grammar,
 			COUNT(*) FILTER (WHERE kind = 'reading_question') AS reading
 		FROM quizzes q
-		WHERE `+quiz.ValidQuestionSQL, userID).Scan(&counts).Error
+		WHERE `+quiz.ValidQuestionSQL, sql.Named("uid", userID)).Scan(&counts).Error
 	if err != nil {
 		return ReviewCounts{}, err
 	}
@@ -275,6 +278,16 @@ type RecentActivity struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+const activityKindSQL = `CASE
+	WHEN notes ->> 'kind' = 'clip' THEN 'clips'
+	WHEN notes -> 'reading_config' IS NOT NULL OR notes ->> 'kind' = 'reading' THEN 'reading'
+	WHEN notes -> 'grammar_config' IS NOT NULL OR notes ->> 'kind' = 'grammar' THEN 'quiz'
+	WHEN session_type = 'kanji_study' THEN 'kanji'
+	WHEN session_type = 'speech' AND notes -> 'assistant_id' IS NOT NULL THEN 'companion'
+	WHEN session_type = 'speech' OR notes -> 'transcription' IS NOT NULL THEN 'speech'
+	ELSE 'flashcards'
+END`
+
 func (h *DashboardHandler) GetRecentActivities(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID <= 0 {
@@ -292,14 +305,7 @@ func (h *DashboardHandler) GetRecentActivities(c *fiber.Ctx) error {
 	err := h.DB.Raw(`
 		WITH recent AS (
 			SELECT id, started_at AS created_at,
-				CASE
-					WHEN notes -> 'reading_config' IS NOT NULL OR notes ->> 'kind' = 'reading' THEN 'reading'
-					WHEN notes -> 'grammar_config' IS NOT NULL OR notes ->> 'kind' = 'grammar' THEN 'quiz'
-					WHEN session_type = 'kanji_study' THEN 'kanji'
-					WHEN session_type = 'speech' AND notes -> 'assistant_id' IS NOT NULL THEN 'companion'
-					WHEN session_type = 'speech' OR notes -> 'transcription' IS NOT NULL THEN 'speech'
-					ELSE 'flashcards'
-				END AS type,
+				`+activityKindSQL+` AS type,
 				CASE WHEN ended_at IS NULL THEN 'Started' ELSE 'Completed' END AS description
 			FROM enhanced_study_sessions WHERE user_id = @uid
 			UNION ALL
@@ -318,7 +324,7 @@ func (h *DashboardHandler) GetRecentActivities(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
 	names := map[string]string{
-		"flashcards": "Flashcards", "kanji": "Kanji flashcards",
+		"clips": "Clips", "flashcards": "Flashcards", "kanji": "Kanji flashcards",
 		"quiz": "Grammar Quiz", "reading": "Reading Quiz",
 		"speech": "Speech practice", "companion": "Conversation",
 		"word_builder": "Word Builder", "chat": "Chat Practice",

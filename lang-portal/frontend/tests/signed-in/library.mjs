@@ -252,7 +252,9 @@ async function grammar(page) {
   await expect(page.getByLabel("Learning status")).toHaveValue("learned")
   await expect(heading(page, "です")).toBeVisible()
   await expect(heading(page, "〜ながら")).toBeVisible()
-  const saves = (await calls(page)).filter((row) => row.method === "post")
+  const saves = (await calls(page)).filter(
+    (row) => row.method === "post" && row.path !== "/api/langportal/furigana",
+  )
   assert.deepEqual(
     saves.map((row) => row.path),
     Array(2).fill("/api/langportal/grammar/71/learned"),

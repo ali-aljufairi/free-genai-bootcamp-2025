@@ -17,6 +17,15 @@ public sealed class LibraryTests
     };
 
     [Fact]
+    public void AnimeNeedsAnExplicitSeriesTagOrGenre()
+    {
+        Assert.False(JellyfinLibrary.IsAnime([], ["Animation"]));
+        Assert.False(JellyfinLibrary.IsAnime(["based on anime"], ["Drama"]));
+        Assert.True(JellyfinLibrary.IsAnime([" Anime "], ["Animation"]));
+        Assert.True(JellyfinLibrary.IsAnime([], ["アニメ"]));
+    }
+
+    [Fact]
     public void ChoosesFullJapaneseTextTracks()
     {
         var streams = new List<MediaStream>

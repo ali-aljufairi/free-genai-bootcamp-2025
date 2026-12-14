@@ -68,7 +68,7 @@ func (c Config) validate(kind Kind) error {
 	case Reading:
 		allowed = []string{"all", "information_search", "long_passage", "medium_passage", "reading_comprehensive", "reading_topic", "short_passage"}
 	case Clips:
-		allowed = []string{"all", ClipListening, ClipCloze, ClipMeaning}
+		allowed = []string{"all", ClipListening, ClipCloze, ClipMeaning, ClipFamiliar, ClipWordMeaning, ClipReading}
 	}
 	if !slices.Contains(allowed, c.QuestionType) {
 		return errors.New("Invalid question type")
@@ -87,7 +87,8 @@ type Question struct {
 	Explanation  *string  `json:"explanation"`
 	Level        int      `json:"level"`
 	// Clip is set only for clip questions.
-	Clip *ClipMedia `json:"clip,omitempty" gorm:"-"`
+	Clip   *ClipMedia `json:"clip,omitempty" gorm:"-"`
+	WordID int64      `json:"word_id,omitempty" gorm:"-"`
 }
 
 type Session struct {

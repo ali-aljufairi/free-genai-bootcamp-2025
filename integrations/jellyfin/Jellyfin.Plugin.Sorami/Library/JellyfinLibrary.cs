@@ -68,7 +68,10 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
         return file.Exists ? FormattableString.Invariant($"{file.LastWriteTimeUtc.Ticks}-{file.Length}") : string.Empty;
     }
 
-    public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech)
+    internal static bool IsAnime(IEnumerable<string> tags, IEnumerable<string> genres) =>
+        tags.Concat(genres).Any(value => value.Trim() is "アニメ" || value.Trim().Equals("anime", StringComparison.OrdinalIgnoreCase));
+
+    public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech, bool animeOnly)
     {
         if (libraries.Count == 0)
         {
@@ -77,22 +80,42 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
 
         var query = new InternalItemsQuery
         {
-            IncludeItemTypes = movies ? [BaseItemKind.Episode, BaseItemKind.Movie] : [BaseItemKind.Episode],
+            IncludeItemTypes = movies && !animeOnly ? [BaseItemKind.Episode, BaseItemKind.Movie] : [BaseItemKind.Episode],
             Recursive = true,
             IsVirtualItem = false,
             AncestorIds = libraries.ToArray(),
         };
 
         var entries = new List<(DateTime Modified, MediaEntry Entry)>();
+        var approved = new Dictionary<Guid, bool>();
         foreach (var item in library.GetItemList(query))
         {
+            if (animeOnly)
+            {
+                if (item is not Episode candidate || candidate.SeriesId == Guid.Empty)
+                {
+                    continue;
+                }
+
+                if (!approved.TryGetValue(candidate.SeriesId, out var anime))
+                {
+                    anime = candidate.Series is { } show && IsAnime(show.Tags, show.Genres);
+                    approved[candidate.SeriesId] = anime;
+                }
+
+                if (!anime)
+                {
+                    continue;
+                }
+            }
+
             if (string.IsNullOrEmpty(item.Path) || !File.Exists(item.Path))
             {
                 continue;
             }
 
             var streams = item.GetMediaStreams().ToList();
-            if (Tracks(streams, speech) is not { } tracks)
+            if (Tracks(streams, speech) is not { } tracks || (animeOnly && !tracks.Audio.HasValue))
             {
                 continue;
             }

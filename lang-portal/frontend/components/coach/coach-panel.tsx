@@ -19,6 +19,7 @@ import {
 import { useStudyShortcuts } from "@/stores/study-shortcuts"
 import { askCoach } from "./coach-stream"
 import { CoachNavigation } from "./coach-navigation"
+import { useShareLearning } from "@/hooks/use-learning-summary"
 import { useCoachLesson } from "./lesson-context"
 import styles from "./coach.module.css"
 
@@ -81,6 +82,7 @@ export function CoachPanel({ open, onClose, onNavigate, navigation, wardrobe, ba
   const back = useRef<HTMLButtonElement>(null)
   const pathname = usePathname()
   const lesson = useCoachLesson()
+  const [shareLearning] = useShareLearning()
   const page = lesson?.page ?? coachPage(pathname)
   const topic = lesson?.text
   const { pinned, lastVisits } = useStudyShortcuts()
@@ -125,12 +127,15 @@ export function CoachPanel({ open, onClose, onNavigate, navigation, wardrobe, ba
     const question = text.trim()
     if (current.current || !question || question.length > 1500) return
     const previous = retry ? turns.slice(0, -1) : turns
-    const context: CoachContext = retry?.context ?? {
-      page,
-      navigation,
-      ...(pinned.length ? { pinned: activityPages(pinned) } : {}),
-      ...(lastVisits.length ? { recent: activityPages(lastVisits) } : {}),
-      ...(include ? { topic } : {}),
+    const context: CoachContext = {
+      ...(retry?.context ?? {
+        page,
+        navigation,
+        ...(pinned.length ? { pinned: activityPages(pinned) } : {}),
+        ...(lastVisits.length ? { recent: activityPages(lastVisits) } : {}),
+        ...(include ? { topic } : {}),
+      }),
+      learningSummary: shareLearning ? true : undefined,
     }
     const controller = new AbortController()
     current.current = controller
