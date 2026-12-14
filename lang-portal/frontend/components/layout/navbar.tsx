@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import Link from "next/link"
+import { StudyLink } from "@/components/study-session/study-link"
 import { usePathname, useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import { UserButton, useAuth } from "@clerk/nextjs"
@@ -202,12 +202,12 @@ export default function Navbar({
     </>
   ) : (
     <>
-      <Link className={styles.login} href="/sign-in" onClick={() => open(false)}>
+      <StudyLink className={styles.login} href="/sign-in" onClick={() => open(false)}>
         Sign in
-      </Link>
-      <Link className={styles.signup} href="/sign-up" onClick={() => open(false)}>
+      </StudyLink>
+      <StudyLink className={styles.signup} href="/sign-up" onClick={() => open(false)}>
         Sign up
-      </Link>
+      </StudyLink>
     </>
   )
   const active = (url: string) =>
@@ -216,9 +216,8 @@ export default function Navbar({
     <header className={styles.header} data-member={isSignedIn || undefined}>
       <div className={styles.bar} hidden={commandsOpen}>
         {(!isSignedIn || mobile) && (
-          <Link
+          <StudyLink
             className={styles.brand}
-            prefetch={false}
             href="/"
             onClick={() => open(false)}
             onNavigate={onNavigate}
@@ -226,12 +225,13 @@ export default function Navbar({
           >
             <Logo width={42} height={42} />
             Sorami<small lang="ja">空見</small>
-          </Link>
+          </StudyLink>
         )}
         {!isSignedIn && (
           <nav aria-label="Main navigation" className={styles.nav}>
             {visitor.map(([title, url]) => (
-              <Link
+              <StudyLink
+                eager={pathname !== url}
                 key={url}
                 href={url}
                 aria-current={active(url)}
@@ -239,7 +239,7 @@ export default function Navbar({
                 onNavigate={onNavigate}
               >
                 {title}
-              </Link>
+              </StudyLink>
             ))}
           </nav>
         )}

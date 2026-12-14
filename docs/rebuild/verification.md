@@ -63,11 +63,21 @@ Each new question includes the current page or Settings section, navigation layo
 
 An earlier local check used a disposable Clerk development account with Pro metadata. Real OpenAI requests asked about progress and looked up 空 from a shared N5 exercise. A repeat check confirmed an English explanation and links to the first hiragana lesson, personal progress and dictionary results. These checks can use API credit and are excluded from the offline suites. They do not establish teaching quality across a course.
 
-## Signed-in navigation performance
+## Page speed and signed-in navigation
 
 Measure the dashboard, Study, Review, Clips, Kanji and Settings on a production build. Record a first click soon after startup separately from switches after links have been visible. For each switch, time the click through the first frame with the destination heading. For Clips, also wait for Start clips to be enabled for a learner with a nonempty library. A heading alone can appear while setup data is still loading.
 
+Use the frontend’s public `/health` endpoint for Kubernetes probes so routine checks avoid rendering the homepage. Check the homepage and signed-in flows separately after deployment.
+
+Use the Sentry distribution `sorami.page_data_ready` to investigate the 600 ms budget. Group by `page` and `kind`, then inspect the median, p95 and share with `over_budget=true`. For a first visit the clock starts at the document time origin. For a client transition it starts at the Next router callback. The sample finishes after Clerk resolves, pending active queries settle and the browser has a paint opportunity. Background refreshes and inactive prefetches do not count. Switching to another tab cancels the pending sample. The page labels omit search strings, fragments and session IDs.
+
+This measure can include an error screen. Pair it with error rates and verify the destination action in a browser. It does not measure media startup, same-path filter changes or the completion of a tutor response. Keep PostHog disabled in the production workflow.
+
 Check these requests in the browser network panel with a disposable learner.
+
+- Open Library and check that free learners avoid paid catalog reads. For a paid learner, confirm that opening Vocabulary or Grammar reuses the list response. No individual grammar explanations should load until the learner targets a row.
+- With furigana on, inspect Learning history and a grammar explanation. A valid inline reading batch should avoid a follow-up request to `/api/langportal/furigana`. Check that an older API without the batch still displays readings.
+- Include the home page, free lessons, learning goals, and the tutor. Repeat with keyboard focus and a direct tap. For Chat, time through the appearance of the tutor mode control. Do not send a message.
 
 - Recent activity includes optional `score` and `total` on completed graded items. The dashboard should display zero scores and avoid a second set of per-subject history requests.
 - On Study, the browser can prepare the clip library summary and course list. Learners with paid study access can also reuse their group list. Opening Clips within the freshness window should reuse the summary. Preparing a route must never create a session, load a signed video, contact a media server, or start transcription.

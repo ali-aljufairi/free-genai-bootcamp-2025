@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import { z } from "zod"
+import * as z from "zod"
 import {
   BookMarked,
   BookOpen,
@@ -31,7 +31,14 @@ import {
 import { useStudyPreference } from "@/stores/study-preferences"
 import { studyOptions } from "@/components/study-session/constants"
 import { ActivityLink } from "@/components/study-session/shortcuts"
-import { StudyLink } from "@/components/study-session/study-link"
+import { useAuth } from "@clerk/nextjs"
+import { useQueryClient } from "@tanstack/react-query"
+import { useApiClient } from "@/hooks/useApiClient"
+import { useSubscription } from "@/components/subscription/subscription-gate"
+import { groupsQuery, coursesQuery } from "@/hooks/api/study-queries"
+import { grammarListQuery } from "@/hooks/api/useGrammar"
+import { wordPageQuery } from "@/hooks/api/useWord"
+import { canPrefetchStudy, StudyLink } from "@/components/study-session/study-link"
 import { useStudyShortcuts } from "@/stores/study-shortcuts"
 import Logo from "@/components/ui/Logo"
 import styles from "./study-navigation.module.css"
@@ -103,15 +110,28 @@ function Destination({ entry, onNavigate }: { entry: Entry; onNavigate: () => vo
     </>
   )
   return (
-    <StudyLink
-      href={entry.path}
-      eager={!active && entry.path !== "/onboarding" && entry.path !== "/learn"}
-      aria-current={active}
-      onClick={onNavigate}
-    >
+    <StudyLink href={entry.path} eager={!active} aria-current={active} onClick={onNavigate}>
       {contents}
     </StudyLink>
   )
+}
+
+function LibraryLinks({ entries, onNavigate }: { entries: Entry[]; onNavigate: () => void }) {
+  const { isSignedIn, userId } = useAuth()
+  const { isLoaded, hasActiveSubscription } = useSubscription()
+  const cache = useQueryClient()
+  const client = useApiClient()
+
+  useEffect(() => {
+    if (!isSignedIn || !userId || !canPrefetchStudy()) return
+    void cache.prefetchQuery(groupsQuery(client, userId))
+    void cache.prefetchQuery(coursesQuery(client, userId))
+    if (!isLoaded || !hasActiveSubscription) return
+    void cache.prefetchQuery(wordPageQuery(client, userId))
+    void cache.prefetchQuery(grammarListQuery(client, userId))
+  }, [cache, client, isSignedIn, userId, isLoaded, hasActiveSubscription])
+
+  return entries.map((entry) => <Destination key={entry.path} entry={entry} onNavigate={onNavigate} />)
 }
 
 function Section({ title, icon: Icon, children, compact, shortcut }: Group) {
@@ -145,7 +165,7 @@ function Section({ title, icon: Icon, children, compact, shortcut }: Group) {
         <ChevronDown className={styles.arrow} size={15} aria-hidden />
       </button>
       <div id={id} role="group" aria-label={title} hidden={!visible} className={styles.links}>
-        {children}
+        {visible && children}
       </div>
     </div>
   )
@@ -252,9 +272,7 @@ export function StudyNavigation({ rail, onNavigate, onToggle }: Props) {
           ))}
         </Section>
         <Section compact={compact} title="Library" icon={Library}>
-          {library.map((entry) => (
-            <Destination key={entry.path} entry={entry} onNavigate={navigate} />
-          ))}
+          <LibraryLinks entries={library} onNavigate={navigate} />
         </Section>
         {pinned.length > 0 && (
           <Section shortcut compact={compact} title="Pinned" icon={Star}>
@@ -327,7 +345,7 @@ export function MobileDock({ member, onNavigate }: { member: boolean; onNavigate
       <StudyLink
         key={href}
         href={href}
-        eager={member && path !== href}
+        eager={path !== href}
         onClick={navigate}
         aria-current={current && !open ? "page" : undefined}
       >
@@ -356,9 +374,7 @@ export function MobileDock({ member, onNavigate }: { member: boolean; onNavigate
             Library
           </button>
           <div id="library-links" className={styles.library} hidden={!open}>
-            {mobileLibrary.map((entry) => (
-              <Destination key={entry.path} entry={entry} onNavigate={navigate} />
-            ))}
+            {open && <LibraryLinks entries={mobileLibrary} onNavigate={navigate} />}
           </div>
           {tab(preferences[1])}
         </>

@@ -3,15 +3,28 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { useQuery } from "@tanstack/react-query"
-import { z } from "zod"
+import * as z from "zod"
 import { useStudyPreference } from "@/stores/study-preferences"
 import { useApiClient } from "@/hooks/useApiClient"
 import type { ApiClient } from "@/lib/api-client"
 
 const modes = z.enum(["advanced", "all", "off"])
 type Mode = z.infer<typeof modes>
-type Span = { start: number; end: number; kana: string; level: number }
-type Request = { text: string; resolve: (value: Span[]) => void; reject: (reason: unknown) => void }
+const span = z.object({
+  start: z.int().nonnegative(),
+  end: z.int().positive(),
+  kana: z.string(),
+  level: z.int().min(0).max(5),
+})
+const annotationBatch = z.array(z.array(span)).max(40)
+export type ReadingSpan = z.infer<typeof span>
+
+export function inlineReadings(value: unknown, count: number) {
+  if (!Array.isArray(value) || value.length !== count) return
+  const result = annotationBatch.safeParse(value)
+  return result.success ? result.data : undefined
+}
+type Request = { text: string; resolve: (value: ReadingSpan[]) => void; reject: (reason: unknown) => void }
 
 // One short request per group of visible lines. The queue belongs to the
 // signed-in shell, so two accounts can never contribute to the same batch.
@@ -24,7 +37,7 @@ function readings(client: ApiClient) {
     size = 0
     if (!batch.length) return
     try {
-      const result = await client.post<{ lines: Span[][] }>("/api/langportal/furigana", {
+      const result = await client.post<{ lines: ReadingSpan[][] }>("/api/langportal/furigana", {
         lines: batch.map((row) => row.text),
       })
       if (result.lines.length !== batch.length) throw new Error("Incomplete readings")
@@ -34,7 +47,7 @@ function readings(client: ApiClient) {
     }
   }
   return (text: string) =>
-    new Promise<Span[]>((resolve, reject) => {
+    new Promise<ReadingSpan[]>((resolve, reject) => {
       if (queue.length >= 40 || size + text.length > 8000) void flush()
       if (!queue.length) queueMicrotask(() => void flush())
       size += text.length
@@ -42,7 +55,12 @@ function readings(client: ApiClient) {
     })
 }
 
-type Preferences = { mode: Mode; level: number; userId: string; get: (text: string) => Promise<Span[]> }
+type Preferences = {
+  mode: Mode
+  level: number
+  userId: string
+  get: (text: string) => Promise<ReadingSpan[]>
+}
 const Context = createContext<Preferences | null>(null)
 export function FuriganaProvider({ level, children }: { level?: number; children: ReactNode }) {
   const { userId } = useAuth()
@@ -77,7 +95,7 @@ export function useFuriganaMode() {
   return useContext(Context)?.mode ?? "off"
 }
 
-function ruby(text: string, spans: Span[], prefs: Preferences) {
+function ruby(text: string, spans: ReadingSpan[], prefs: Preferences) {
   const chars = Array.from(text)
   const parts: ReactNode[] = []
   let index = 0
@@ -113,11 +131,13 @@ function Annotated({ text, prefs }: { text: string; prefs: Preferences }) {
 
 export function ReadingText({
   text,
+  spans,
   hidden = false,
   kana,
   level,
 }: {
   text: string
+  spans?: ReadingSpan[]
   hidden?: boolean
   kana?: string
   level?: number
@@ -127,5 +147,5 @@ export function ReadingText({
   if (kana && kana !== text)
     return ruby(text, [{ start: 0, end: Array.from(text).length, kana, level: level ?? 0 }], prefs)
   if (text.length > 8000) return text
-  return <Annotated text={text} prefs={prefs} />
+  return spans ? ruby(text, spans, prefs) : <Annotated text={text} prefs={prefs} />
 }

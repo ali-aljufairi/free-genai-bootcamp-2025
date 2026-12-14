@@ -550,7 +550,53 @@ async function publicPages(page) {
   await expect(page.locator("[data-activity]")).toHaveCount(0)
 }
 
+async function prepareLibrary(page, { plan, saveData }) {
+  await visit(page, "/dashboard")
+  if (!phone(page)) await show(page)
+  if (saveData)
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true }),
+    )
+  const queries = () =>
+    page.evaluate(() =>
+      window.calls
+        .map((row) => row.path.split("?")[0])
+        .filter((path) =>
+          ["/api/langportal/grammar", "/api/langportal/words/search", "/api/langportal/groups"].includes(
+            path,
+          ),
+        )
+        .sort(),
+    )
+  assert.deepEqual(await queries(), [])
+  const toggle = button(navigation(page), "Library")
+  await toggle.click()
+  await expect(link(navigation(page), "Vocabulary")).toBeVisible()
+  const expected = saveData
+    ? []
+    : plan === "free"
+      ? ["/api/langportal/groups"]
+      : ["/api/langportal/grammar", "/api/langportal/groups", "/api/langportal/words/search"]
+  await expect.poll(queries).toEqual(expected)
+  await toggle.click()
+  await toggle.click()
+  await expect(link(navigation(page), "Grammar")).toBeVisible()
+  assert.deepEqual(await queries(), expected)
+  if (!saveData && plan !== "free") {
+    await link(navigation(page), "Grammar").click()
+    await expect(page.getByRole("heading", { name: "です", exact: true })).toBeVisible()
+    assert.deepEqual(await queries(), expected)
+    await page.evaluate(() => window.selectFixtureAccount("alternate"))
+    await expect
+      .poll(async () => (await queries()).filter((path) => path === "/api/langportal/grammar").length)
+      .toBe(2)
+  }
+}
+
 export const sidebarCases = [
+  ["prepare the library once per learner on opening it", { plan: "pro" }, prepareLibrary],
+  ["free library avoids paid catalog requests", { plan: "free" }, prepareLibrary],
+  ["respect data saver when opening the library", { plan: "pro", saveData: true }, prepareLibrary],
   ["study navigation, active routes and layout", {}, groups],
   ["compact navigation expands on hover or keyboard focus without moving the lesson", {}, compactNavigation],
   ["study hub and shortcuts start fresh tutor and tool sessions", {}, launchTools],

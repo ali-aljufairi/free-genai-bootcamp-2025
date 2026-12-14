@@ -1,5 +1,6 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
 import { useUser } from "@clerk/nextjs"
 import { LearnerMochi, useMochi } from "@/components/coach/mochi-rewards"
 import { StudyLink } from "@/components/study-session/study-link"
@@ -14,6 +15,7 @@ import {
 } from "lucide-react"
 import { useSubscription } from "@/components/subscription/subscription-gate"
 import {
+  useLearningHistoryQuery,
   useActivityDates,
   useQuickStats,
   useRecentActivities,
@@ -40,6 +42,8 @@ export function Dashboard() {
 }
 
 function Overview({ name }: { name: string | null }) {
+  const cache = useQueryClient()
+  const history = useLearningHistoryQuery()
   const { hasActiveSubscription } = useSubscription()
   const { query: rewards, customize } = useMochi()
   const profile = useAccountProfile()
@@ -155,7 +159,12 @@ function Overview({ name }: { name: string | null }) {
               Edit <ArrowRight aria-hidden="true" />
             </span>
           </StudyLink>
-          <StudyLink className={styles.row} href="/dashboard/learning">
+          <StudyLink
+            eager
+            className={styles.row}
+            href="/dashboard/learning"
+            onIntent={() => void cache.prefetchQuery(history)}
+          >
             <ChartNoAxesColumn aria-hidden="true" />
             <span>
               <strong>Learning history</strong>

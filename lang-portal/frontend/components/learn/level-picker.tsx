@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import Link from "next/link"
+import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowRight } from "lucide-react"
 import { lessons } from "@/lib/intro-lessons"
 import Listen from "./listen"
@@ -42,10 +42,10 @@ export default function LevelPicker() {
           <h3>{lesson.heading}</h3>
           <p>{lesson.summary}</p>
         </div>
-        <Link href={"/learn/" + lesson.slug} className="action">
+        <StudyLink eager href={"/learn/" + lesson.slug} className="action">
           Try {lesson.level ? lesson.name : "hiragana"}
           <ArrowRight />
-        </Link>
+        </StudyLink>
       </div>
     </section>
   )

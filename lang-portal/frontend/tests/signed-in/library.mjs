@@ -214,6 +214,7 @@ async function grammar(page) {
   await expect(heading(page, "Couldn’t load grammar points")).toBeVisible()
   await button(page, "Try again").click()
   await expect(heading(page, "〜ながら")).toBeVisible()
+  assert.ok(!(await calls(page)).some((row) => /^\/api\/langportal\/grammar\/\d+/.test(row.path)))
   await expect(page.getByRole("link", { name: /Available levels/ })).toHaveAttribute(
     "href",
     "/settings/learning",
@@ -223,8 +224,17 @@ async function grammar(page) {
   await page.getByLabel("Learning status").selectOption("new")
   await expect(heading(page, "〜ながら")).toHaveCount(0)
   const list = page.url()
+  const detailRequests = async () =>
+    (await calls(page)).filter((row) => row.path.startsWith("/api/langportal/grammar/71"))
+  await page.locator("#point-71").focus()
+  await expect
+    .poll(detailRequests)
+    .toEqual([{ method: "get", path: "/api/langportal/grammar/71?furigana=1" }])
   await heading(page, "です").click()
   await expect(page.getByText("It is a mountain.")).toBeVisible()
+  assert.equal((await detailRequests()).length, 1)
+  await expect(page.locator("main ruby rt").first()).toHaveText("やま")
+  assert.ok(!(await calls(page)).some((row) => row.path === "/api/langportal/furigana"))
   await inspect(page)
   await button(page, "Hide readings").click()
   await expect(page.getByText("山です。", { exact: true })).toBeVisible()

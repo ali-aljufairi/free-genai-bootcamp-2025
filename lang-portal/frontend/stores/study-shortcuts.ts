@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/nextjs"
 import { usePathname } from "next/navigation"
 import { useEffect } from "react"
-import { z } from "zod"
+import * as z from "zod"
 import { studyOptions } from "@/components/study-session/constants"
 import { readPreference, useStudyPreference, writePreference } from "./study-preferences"
 

@@ -78,7 +78,7 @@ func get(t *testing.T, app *fiber.App, path string, wantStatus int, output any) 
 func TestDashboardRequiresLearner(t *testing.T) {
 	for _, id := range []int64{-1, 0} {
 		app := dashboardApp(nil, id)
-		for _, path := range []string{"/learning", "/stats", "/dates", "/progress", "/recent", "/last"} {
+		for _, path := range []string{"/learning", "/learning?furigana=1", "/stats", "/dates", "/progress", "/recent", "/last"} {
 			get(t, app, path, http.StatusUnauthorized, nil)
 		}
 	}
@@ -339,9 +339,23 @@ func TestDashboardPostgres(t *testing.T) {
 	if !reflect.DeepEqual(summary.Activity, []learningTotals{{"clips", 1, 3, 4}}) || !reflect.DeepEqual(summary.Terms, []practiceTerm{{"kanji", "空", 3, 2}}) {
 		t.Fatalf("learner summary: %+v", summary)
 	}
+	var legacy map[string]json.RawMessage
+	get(t, mine, "/learning?user_id=22", 200, &legacy)
+	if len(legacy) != 2 {
+		t.Fatalf("non-opt-in response keys changed: %v", legacy)
+	}
+	var annotated learningSummary
+	get(t, mine, "/learning?furigana=1&user_id=22", 200, &annotated)
+	if len(annotated.Terms) != 1 || annotated.Furigana == nil || len(*annotated.Furigana) != 1 || len((*annotated.Furigana)[0]) != 1 {
+		t.Fatalf("opt-in annotations do not match this learner's terms: %+v", annotated)
+	}
 	get(t, dashboardApp(tx, 22), "/learning", 200, &summary)
 	if !reflect.DeepEqual(summary.Activity, []learningTotals{{"clips", 1, 1, 5}}) || !reflect.DeepEqual(summary.Terms, []practiceTerm{{"kanji", "山", 4, 3}}) {
 		t.Fatalf("other learner: %+v", summary)
+	}
+	get(t, dashboardApp(tx, 22), "/learning?furigana=1", 200, &annotated)
+	if len(annotated.Terms) != 1 || annotated.Terms[0].Term != "山" || annotated.Furigana == nil || len(*annotated.Furigana) != 1 || len((*annotated.Furigana)[0]) != 1 {
+		t.Fatalf("other learner's annotations crossed terms: %+v", annotated)
 	}
 	var fresh QuickStats
 	get(t, mine, "/stats", 200, &fresh)

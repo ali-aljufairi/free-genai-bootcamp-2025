@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"lang-portal/internal/handlers/furigana"
 	"lang-portal/internal/repositories"
 
 	"github.com/gofiber/fiber/v2"
@@ -73,23 +74,24 @@ func (h *GrammarBrowseHandler) GetGrammarPointDetail(c *fiber.Ctx) error {
 		})
 	}
 
-	isLearned, err := h.store.CheckGrammarLearnedStatus(userID, grammarID)
-	if err == nil {
-		response := map[string]interface{}{
-			"id":         detail.ID,
-			"key":        detail.Key,
-			"base_form":  detail.BaseForm,
-			"level":      detail.Level,
-			"structure":  detail.Structure,
-			"examples":   detail.Examples,
-			"details":    detail.Details,
-			"readings":   detail.Readings,
-			"is_learned": isLearned,
-		}
-		return c.JSON(response)
+	response := struct {
+		*repositories.GrammarPointDetail
+		IsLearned *bool              `json:"is_learned,omitempty"`
+		Furigana  *[][]furigana.Span `json:"furigana,omitempty"`
+	}{GrammarPointDetail: detail}
+	if isLearned, err := h.store.CheckGrammarLearnedStatus(userID, grammarID); err == nil {
+		response.IsLearned = &isLearned
 	}
-
-	return c.JSON(detail)
+	if c.Query("furigana") == "1" {
+		lines := make([]string, len(detail.Examples))
+		for i, example := range detail.Examples {
+			lines[i] = example.Japanese
+		}
+		if spans, err := furigana.AnnotateLines(h.store.DB, c.UserContext(), lines); err == nil {
+			response.Furigana = &spans
+		}
+	}
+	return c.JSON(response)
 }
 
 func (h *GrammarBrowseHandler) GetRecentGrammarProgress(c *fiber.Ctx) error {

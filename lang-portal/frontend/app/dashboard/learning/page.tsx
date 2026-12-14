@@ -4,26 +4,17 @@ import Link from "next/link"
 import { useAuth } from "@clerk/nextjs"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ArrowRight } from "lucide-react"
-import { useApiClient } from "@/hooks/useApiClient"
 import { useShareLearning } from "@/hooks/use-learning-summary"
 import { Switch } from "@/components/ui/switch"
-import { learningSummary } from "@/lib/learning-summary"
+import { useLearningHistoryQuery } from "@/hooks/api/useDashboard"
 import { ReadingText } from "@/components/study/furigana"
 import { StudyAction } from "@/components/dashboard/study-action"
 import { activityLink } from "@/components/dashboard/dashboard-data"
 
 export default function LearningHistory() {
   const { userId } = useAuth()
-  const client = useApiClient()
   const [sharing, setSharing] = useShareLearning()
-  const history = useQuery({
-    queryKey: ["dashboard", userId, "learning"],
-    enabled: !!userId,
-    queryFn: async ({ signal }) =>
-      learningSummary.parse(await client.get("/api/langportal/dashboard/learning", { signal })),
-    staleTime: 30_000,
-    retry: false,
-  })
+  const history = useQuery({ ...useLearningHistoryQuery(), enabled: !!userId })
   const data = history.data
   return (
     <div className="mx-auto max-w-4xl pb-8">
@@ -117,7 +108,7 @@ export default function LearningHistory() {
                       className="inline-flex min-h-11 items-center gap-3 text-xl font-medium text-primary hover:underline"
                     >
                       <span lang="ja">
-                        <ReadingText text={r.term} />
+                        <ReadingText text={r.term} spans={data.furigana?.[i]} />
                       </span>
                       <ArrowRight className="size-4" aria-hidden />
                     </Link>

@@ -1,13 +1,27 @@
 package furigana
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"github.com/gofiber/fiber/v2"
 	"lang-portal/internal/testdb"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+func TestAnnotateLinesGuardrails(t *testing.T) {
+	if got, err := AnnotateLines(nil, context.Background(), nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty batch = %v, %v", got, err)
+	}
+	if _, err := AnnotateLines(nil, context.Background(), make([]string, 41)); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("41 lines error = %v", err)
+	}
+	if _, err := AnnotateLines(nil, context.Background(), []string{strings.Repeat("本", 8001)}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("8001 code points error = %v", err)
+	}
+}
 
 func TestJapaneseStemsUseUnicodePositions(t *testing.T) {
 	tok, err := analyzer()
@@ -61,7 +75,7 @@ func TestLevelLookupUsesDictionaryForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	var out struct{ Lines [][]span }
+	var out struct{ Lines [][]Span }
 	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
 		t.Fatal(err)
 	}

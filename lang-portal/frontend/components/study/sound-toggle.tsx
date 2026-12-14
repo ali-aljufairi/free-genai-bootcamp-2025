@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
 import { Volume2, VolumeX } from "lucide-react"
-import { z } from "zod"
+import * as z from "zod"
 import { useStudyPreference } from "@/stores/study-preferences"
 import { playStudySound, stopStudySound, type StudySound } from "@/lib/study-sounds"
 

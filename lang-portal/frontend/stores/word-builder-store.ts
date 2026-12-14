@@ -1,4 +1,4 @@
-import { z } from "zod"
+import * as z from "zod"
 import { useStudyPreference } from "./study-preferences"
 
 const schema = z.object({

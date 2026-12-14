@@ -1,6 +1,5 @@
 import * as Sentry from "@sentry/nextjs"
-import posthog from "posthog-js"
-import { POSTHOG_ENABLED, POSTHOG_HOST, POSTHOG_KEY, POSTHOG_UI_HOST } from "@/lib/posthog"
+import { currentPage } from "@/lib/page-performance"
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -29,12 +28,20 @@ Sentry.init({
   },
 })
 
-if (typeof window !== "undefined" && POSTHOG_ENABLED) {
-  posthog.init(POSTHOG_KEY, {
-    api_host: POSTHOG_HOST,
-    ...(POSTHOG_UI_HOST ? { ui_host: POSTHOG_UI_HOST } : {}),
-    defaults: "2026-01-30",
-  })
-}
+if (!document.hidden) currentPage.start(location.pathname, 0, "pageload")
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) currentPage.cancel()
+})
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart
+export function onRouterTransitionStart(href: string, navigationType: string) {
+  Sentry.captureRouterTransitionStart(href, navigationType)
+  if (document.hidden) return
+  let target: URL
+  try {
+    target = new URL(href, location.href)
+  } catch {
+    return
+  }
+  if (target.origin !== location.origin || target.pathname === location.pathname) return
+  currentPage.start(target.pathname, performance.now(), "navigation")
+}

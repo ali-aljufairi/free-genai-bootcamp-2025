@@ -64,6 +64,7 @@ export const notFound = () => {
   throw Error("Unknown fixture lesson")
 }
 export const captureException = (error) => console.error(error)
+export const metrics = { distribution: () => {} }
 export const captureMessage = (message) => console.error(message)
 export function Chat() {
   throw Error("Unexpected chat session in offline fixture")

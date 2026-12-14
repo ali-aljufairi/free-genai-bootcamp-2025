@@ -58,7 +58,7 @@ export function GrammarExampleList({
                 {showReadings && readings.length && (override || mode === "all") ? (
                   <GrammarReadingDisplay text={example.japanese} readings={readings} />
                 ) : (
-                  <ReadingText text={example.japanese} hidden={!showReadings} />
+                  <ReadingText text={example.japanese} spans={example.spans} hidden={!showReadings} />
                 )}
               </p>
               {example.english && translate && (

@@ -1,10 +1,13 @@
 "use client"
 
+import { useFuriganaMode } from "@/components/study/furigana"
 import { useLessonTopic } from "@/components/coach/lesson-context"
 import { useEffect } from "react"
 import Link from "next/link"
 import { useAuth } from "@clerk/nextjs"
-import { useGrammarList } from "@/hooks/api/useGrammar"
+import { useQueryClient } from "@tanstack/react-query"
+import { useApiClient } from "@/hooks/useApiClient"
+import { grammarDetailQuery, useGrammarList } from "@/hooks/api/useGrammar"
 import {
   LibraryHeader,
   LibraryLoading,
@@ -23,6 +26,9 @@ const PAGE_SIZE = 24
 export function GrammarBrowser() {
   const { userId } = useAuth()
   const query = useGrammarList()
+  const cache = useQueryClient()
+  const client = useApiClient()
+  const readings = useFuriganaMode() !== "off"
   const { params, page } = useLibraryPage()
   const data = query.data ?? []
   const selected = levels.filter((level) => params.get("levels")?.split(",").includes(level))
@@ -181,6 +187,9 @@ export function GrammarBrowser() {
                 key={point.id}
                 point={point}
                 suffix={suffix}
+                onIntent={() => {
+                  if (userId) void cache.prefetchQuery(grammarDetailQuery(client, userId, point.id, readings))
+                }}
                 onNavigate={() => rememberPosition(point.id, index)}
               />
             ))}
