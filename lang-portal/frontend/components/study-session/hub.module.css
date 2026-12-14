@@ -126,6 +126,11 @@
   line-height: 1.45;
   margin-top: 2px;
 }
+.row[aria-busy] {
+  cursor: progress;
+  color: var(--primary);
+}
+
 .row:is(a, button):hover strong {
   color: var(--primary);
 }

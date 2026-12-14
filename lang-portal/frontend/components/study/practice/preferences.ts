@@ -1,4 +1,4 @@
-import { z } from "zod"
+import * as z from "zod"
 import { reviewDefaults } from "./review-defaults"
 import { readPreference, writePreference } from "@/stores/study-preferences"
 import { PartOfSpeech } from "@/types/pos-enum"

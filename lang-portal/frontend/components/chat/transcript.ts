@@ -1,5 +1,5 @@
 import type { UIMessage } from "ai"
-import { z } from "zod"
+import * as z from "zod"
 import { availableModels, availablePrompts } from "@/ai/config"
 import type { SaveChatSessionRequest } from "@/types/api"
 

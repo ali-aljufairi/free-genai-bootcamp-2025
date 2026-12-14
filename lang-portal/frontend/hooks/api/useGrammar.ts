@@ -1,7 +1,9 @@
 "use client"
 
 import { useAuth, useClerk } from "@clerk/nextjs"
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import type { ApiClient } from "@/lib/api-client"
+import { inlineReadings, useFuriganaMode, type ReadingSpan } from "@/components/study/furigana"
 import { useApiClient } from "@/hooks/useApiClient"
 import { createApiService } from "@/services/api"
 
@@ -18,6 +20,7 @@ export interface GrammarExample {
   id: number
   japanese: string
   english: string
+  spans?: ReadingSpan[]
 }
 
 interface GrammarDetails {
@@ -39,18 +42,49 @@ export interface GrammarPointDetail extends GrammarPoint {
   readings: GrammarReading[] | null
 }
 
-export function useGrammarList() {
-  const { isSignedIn, userId } = useAuth()
-  const client = useApiClient()
-  return useQuery({
+export function grammarListQuery(client: ApiClient, userId: string | null | undefined) {
+  return queryOptions({
     queryKey: ["grammar", "list", userId],
     queryFn: async ({ signal }) => {
       const points = await client.get<GrammarPoint[]>("/api/langportal/grammar", { signal })
       if (!Array.isArray(points)) throw new Error("Invalid grammar list")
       return points
     },
+    staleTime: 30_000,
+    retry: false,
+  })
+}
+
+export function useGrammarList() {
+  const { isSignedIn, userId } = useAuth()
+  const client = useApiClient()
+  return useQuery({
+    ...grammarListQuery(client, userId),
     enabled: !!isSignedIn,
-    staleTime: 0,
+  })
+}
+
+export function grammarDetailQuery(
+  client: ApiClient,
+  userId: string | null | undefined,
+  id: number | undefined,
+  readings: boolean,
+) {
+  return queryOptions({
+    queryKey: ["grammar", "detail", userId, id],
+    queryFn: async ({ signal }) => {
+      const result = await client.get<GrammarPointDetail & { furigana?: unknown }>(
+        `/api/langportal/grammar/${id}${readings ? "?furigana=1" : ""}`,
+        { signal },
+      )
+      if (!result || result.id !== id) throw new Error("Invalid grammar point")
+      const { furigana, ...point } = result
+      const spans = inlineReadings(furigana, point.examples?.length ?? 0)
+      if (spans && point.examples)
+        point.examples = point.examples.map((example, i) => ({ ...example, spans: spans[i] }))
+      return point
+    },
+    staleTime: 30_000,
     retry: false,
   })
 }
@@ -58,16 +92,10 @@ export function useGrammarList() {
 export function useGrammarDetail(id: number | undefined) {
   const { isSignedIn, userId } = useAuth()
   const client = useApiClient()
+  const readings = useFuriganaMode() !== "off"
   return useQuery({
-    queryKey: ["grammar", "detail", userId, id],
-    queryFn: async ({ signal }) => {
-      const point = await client.get<GrammarPointDetail>(`/api/langportal/grammar/${id}`, { signal })
-      if (!point || point.id !== id) throw new Error("Invalid grammar point")
-      return point
-    },
+    ...grammarDetailQuery(client, userId, id, readings),
     enabled: !!isSignedIn && !!id,
-    retry: false,
-    staleTime: 0,
   })
 }
 

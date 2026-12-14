@@ -119,6 +119,12 @@ const api = {
                 { subject: "flashcards", sessions: 3, correct: 17, answers: 20 },
                 { subject: "chat", sessions: 1, correct: 0, answers: 0 },
               ],
+              furigana: path.endsWith("?furigana=1")
+                ? [
+                    [{ start: 0, end: 2, kana: "やくそく", level: 5 }],
+                    [{ start: 0, end: 1, kana: "そら", level: 5 }],
+                  ]
+                : undefined,
               terms: [
                 { subject: "word", term: "約束", misses: 2, attempts: 4 },
                 { subject: "kanji", term: "空", misses: 3, attempts: 6 },

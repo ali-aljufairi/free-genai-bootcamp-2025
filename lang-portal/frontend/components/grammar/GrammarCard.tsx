@@ -1,4 +1,4 @@
-import Link from "next/link"
+import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowRight, CheckCircle2 } from "lucide-react"
 import type { GrammarPoint } from "@/hooks/api/useGrammar"
 import styles from "@/components/vocabulary/library.module.css"
@@ -8,18 +8,21 @@ export function GrammarCard({
   point,
   suffix,
   onNavigate,
+  onIntent,
 }: {
   point: GrammarPoint
   suffix: string
   onNavigate: () => void
+  onIntent: () => void
 }) {
   return (
     <li>
-      <Link
+      <StudyLink
         href={`/grammar/${point.id}${suffix}`}
         id={`point-${point.id}`}
         data-grammar-row
         prefetch={false}
+        onIntent={onIntent}
         onNavigate={onNavigate}
         className={grammar.row}
       >
@@ -43,7 +46,7 @@ export function GrammarCard({
           )}
           <ArrowRight size={20} aria-hidden />
         </span>
-      </Link>
+      </StudyLink>
     </li>
   )
 }

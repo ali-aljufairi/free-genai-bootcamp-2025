@@ -2,7 +2,7 @@
 
 import { useId } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { z } from "zod"
+import * as z from "zod"
 import type { useTutorPost } from "@/hooks/api/use-tutor-post"
 import { useApiClient } from "@/hooks/useApiClient"
 import { ApiError, type ApiClient } from "@/lib/api-client"

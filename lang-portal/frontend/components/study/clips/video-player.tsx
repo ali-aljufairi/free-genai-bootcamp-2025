@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Maximize, Minimize, Pause, Play, RotateCcw } from "lucide-react"
-import { z } from "zod"
+import * as z from "zod"
 import { useStudyPreference } from "@/stores/study-preferences"
 
 const toggleSchema = z.boolean()

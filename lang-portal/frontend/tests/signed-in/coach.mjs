@@ -500,10 +500,22 @@ async function denied(page) {
 
 async function learningSummary(page) {
   await start(page, "/dashboard")
-  await page.locator('a[href="/dashboard/learning"]').first().click()
+  const history = page.locator('a[href="/dashboard/learning"]').first()
+  const requests = () =>
+    page.evaluate(
+      () => window.calls.filter((row) => row.path === "/api/langportal/dashboard/learning?furigana=1").length,
+    )
+  await history.focus()
+  await expect.poll(requests).toBe(1)
+  await history.click()
   await expect(page.getByRole("heading", { name: "Learning history" })).toBeVisible()
   await expect(page.getByRole("cell", { name: "12 / 18" })).toBeVisible()
   await expect(page.getByText("約束", { exact: true })).toBeVisible()
+  assert.equal(await requests(), 1)
+  assert.equal(
+    await page.evaluate(() => window.calls.some((row) => row.path === "/api/langportal/furigana")),
+    false,
+  )
   const toggle = page.getByRole("switch", { name: "Share this summary with AI tutors" })
   await expect(toggle).not.toBeChecked()
   await inspect(page)

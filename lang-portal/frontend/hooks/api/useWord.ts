@@ -1,8 +1,9 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 import { useAuth } from "@clerk/nextjs"
 import { useApiClient } from "@/hooks/useApiClient"
+import type { ApiClient } from "@/lib/api-client"
 import type { Word } from "@/types/api"
 
 interface WordSearchParams {
@@ -18,11 +19,12 @@ interface WordSearchParams {
 
 export const PAGE_SIZE = 20
 
-export function useWords({ page = 1, ...filters }: WordSearchParams = {}, enabled = true) {
-  const { userId, isLoaded, isSignedIn } = useAuth()
-  const client = useApiClient()
-
-  const query = useQuery({
+export function wordPageQuery(
+  client: ApiClient,
+  userId: string | null | undefined,
+  { page = 1, ...filters }: WordSearchParams = {},
+) {
+  return queryOptions({
     queryKey: ["words", userId, filters.group_id ? "group" : "catalog", filters, page],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) })
@@ -38,10 +40,15 @@ export function useWords({ page = 1, ...filters }: WordSearchParams = {}, enable
       }
       return { ...data, page, pageSize: PAGE_SIZE, totalPages: Math.ceil(data.total / PAGE_SIZE) }
     },
-    enabled: enabled && !!isSignedIn,
     retry: false,
     staleTime: 60_000,
   })
+}
+
+export function useWords(params: WordSearchParams = {}, enabled = true) {
+  const { userId, isLoaded, isSignedIn } = useAuth()
+  const client = useApiClient()
+  const query = useQuery({ ...wordPageQuery(client, userId, params), enabled: enabled && !!isSignedIn })
 
   return { ...query, isLoading: enabled && (!isLoaded || query.isLoading) }
 }

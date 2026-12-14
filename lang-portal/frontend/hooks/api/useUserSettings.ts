@@ -42,13 +42,18 @@ export function useUpdateUserSettings() {
       if (!userId || clerk.user?.id !== userId) throw new Error("Please sign in again.")
       return client.put<UserSettings>(settingsUrl, changes)
     },
-    onSuccess: async (settings) => {
+    onSuccess: async (settings, changes) => {
       await Promise.all([
         cache.cancelQueries({ queryKey }),
         cache.cancelQueries({ queryKey: profileKey(userId) }),
       ])
       if (clerk.user?.id !== userId) return
 
+      if (changes.current_jlpt_level !== undefined) {
+        const grammar = { queryKey: ["grammar", "list", userId] }
+        await cache.cancelQueries(grammar)
+        void cache.invalidateQueries(grammar)
+      }
       cache.setQueryData(queryKey, settings)
       const profile = cache.setQueryData<UserProfile>(profileKey(userId), (previous) =>
         previous?.user.id === settings.user_id ? { ...previous, settings } : previous,

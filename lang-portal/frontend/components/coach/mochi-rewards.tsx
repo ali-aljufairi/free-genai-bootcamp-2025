@@ -3,7 +3,7 @@
 import { createContext, useContext, type ComponentProps, type ReactNode } from "react"
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { z } from "zod"
+import * as z from "zod"
 import { useApiClient } from "@/hooks/useApiClient"
 import { MochiAvatar } from "./mochi-avatar"
 

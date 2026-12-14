@@ -1,5 +1,5 @@
 import Image from "next/image"
-import Link from "next/link"
+import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowRight, Headphones, PencilLine, Repeat2, Route } from "lucide-react"
 import { headers } from "next/headers"
 import { pageMeta, siteOrigin } from "@/lib/site"
@@ -60,12 +60,12 @@ export default async function HomePage() {
             </h1>
             <p>Learn your first hiragana or study for the JLPT with Mochi, your Japanese study buddy.</p>
             <div className={styles.ctas}>
-              <Link href="/learn/hiragana" className="action sun">
+              <StudyLink eager href="/learn/hiragana" className="action sun">
                 Start a free lesson <ArrowRight />
-              </Link>
-              <Link href="/?tour=welcome" className={styles.tourLink}>
+              </StudyLink>
+              <StudyLink href="/?tour=welcome" className={styles.tourLink}>
                 Take a tour
-              </Link>
+              </StudyLink>
             </div>
           </div>
           <div className={styles.illustration}>
@@ -131,9 +131,9 @@ export default async function HomePage() {
               </div>
             ))}
           </div>
-          <Link href="/study" className="text-link">
+          <StudyLink href="/study" className="text-link">
             Explore all ten study activities <ArrowRight size={19} />
-          </Link>
+          </StudyLink>
         </div>
       </section>
       <section className={"wrap " + styles.signup}>
@@ -141,9 +141,9 @@ export default async function HomePage() {
           <h2>Make Japanese a daily habit.</h2>
           <p>Choose your goal, track progress and pick up where you left off.</p>
         </div>
-        <Link href="/sign-up" className="action">
+        <StudyLink href="/sign-up" className="action">
           Create an account <ArrowRight />
-        </Link>
+        </StudyLink>
       </section>
     </>
   )

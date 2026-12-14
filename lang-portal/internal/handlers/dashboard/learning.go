@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"github.com/gofiber/fiber/v2"
+	"lang-portal/internal/handlers/furigana"
 )
 
 type learningTotals struct {
@@ -21,8 +22,9 @@ type practiceTerm struct {
 }
 
 type learningSummary struct {
-	Activity []learningTotals `json:"activity"`
-	Terms    []practiceTerm   `json:"terms"`
+	Activity []learningTotals   `json:"activity"`
+	Terms    []practiceTerm     `json:"terms"`
+	Furigana *[][]furigana.Span `json:"furigana,omitempty"`
 }
 
 // GetLearning projects existing records, so opening a page or retrying a save
@@ -70,6 +72,15 @@ func (h *DashboardHandler) GetLearning(c *fiber.Ctx) error {
         LIMIT 5`, uid).Scan(&summary.Terms).Error
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Practice items unavailable"})
+	}
+	if c.Query("furigana") == "1" {
+		terms := make([]string, len(summary.Terms))
+		for i, term := range summary.Terms {
+			terms[i] = term.Term
+		}
+		if spans, err := furigana.AnnotateLines(h.DB, c.UserContext(), terms); err == nil {
+			summary.Furigana = &spans
+		}
 	}
 	return c.JSON(summary)
 }

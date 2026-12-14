@@ -1,4 +1,4 @@
-import { z } from "zod"
+import * as z from "zod"
 import { studyOptions } from "@/components/study-session/constants"
 import { useStudyPreference } from "./study-preferences"
 

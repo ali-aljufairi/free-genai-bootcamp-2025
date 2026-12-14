@@ -13,6 +13,7 @@ import Footer from "@/components/layout/footer"
 import { CoachPanel } from "@/components/coach/coach-panel"
 import { CoachLessonProvider } from "@/components/coach/lesson-context"
 import { ThemeProvider } from "@/components/providers/theme-provider"
+import { PageTiming } from "@/components/providers/page-timing"
 import PostHogUserIdentity from "@/components/providers/posthog-user-identity"
 import { Toaster } from "@/components/ui/sonner"
 import { useRecordStudyVisit } from "@/stores/study-shortcuts"
@@ -248,6 +249,7 @@ function AccountLayout({ children, nonce }: { children: ReactNode; nonce?: strin
   }, [nonce])
   return (
     <QueryClientProvider client={client}>
+      <PageTiming />
       <ThemeProvider
         attribute="class"
         defaultTheme="light"

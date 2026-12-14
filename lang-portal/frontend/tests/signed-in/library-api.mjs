@@ -44,6 +44,10 @@ export function library(user, created_at) {
           ? {
               ...point,
               examples: [{ id: 5, japanese: "山です。", english: "It is a mountain." }],
+              furigana:
+                searchParams.get("furigana") === "1"
+                  ? [[{ start: 0, end: 1, kana: "やま", level: 0 }]]
+                  : undefined,
               readings: [{ kanji: "山", reading: "やま", position: 0 }],
               details: { meaning: "A polite ending.", notes: null, caution: null, fun_fact: null },
             }
