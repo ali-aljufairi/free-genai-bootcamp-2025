@@ -1,3 +1,2 @@
-Japanese pronunciation clips were synthesized for Sorami with Open JTalk and the Mei voice, then trimmed, level-normalized and encoded in MP3.
-HTS voice Mei © 2009–2013, MMDAgent Project Team, Nagoya Institute of Technology, Department of Computer Science.
-Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
+Sorami’s introductory lessons use AI-generated Japanese pronunciation from OpenAI’s Marin voice (gpt-4o-mini-tts).
+Each word or vowel was trimmed, level-matched and encoded as an individual MP3 for local playback.
