@@ -105,7 +105,7 @@ function Destination({ entry, onNavigate }: { entry: Entry; onNavigate: () => vo
   return (
     <StudyLink
       href={entry.path}
-      eager={!active && primary.some((item) => item.path === entry.path)}
+      eager={!active && entry.path !== "/onboarding" && entry.path !== "/learn"}
       aria-current={active}
       onClick={onNavigate}
     >
@@ -204,7 +204,14 @@ export function StudyNavigation({ rail, onNavigate, onToggle }: Props) {
       }}
     >
       <div className={styles.identity}>
-        <Link ref={home} className={styles.brand} href="/" onClick={navigate} aria-label="Sorami 空見 home">
+        <Link
+          prefetch={false}
+          ref={home}
+          className={styles.brand}
+          href="/"
+          onClick={navigate}
+          aria-label="Sorami 空見 home"
+        >
           <Logo width={42} height={42} />
           <span>Sorami</span>
         </Link>

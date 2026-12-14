@@ -19,6 +19,7 @@ async function dashboard(page) {
   await expect(page.getByText("7 of 15 reviews today")).toBeVisible()
   await expect(link(page, "Review now")).toHaveAttribute("href", "/srs-review")
   await expect(page.getByText("4/5 correct")).toHaveCount(4)
+  assert.equal(await page.evaluate(() => window.calls.some((c) => c.path.includes("/history?"))), false)
   await inspect(page)
   await page.keyboard.press("Tab")
   await expect(link(page, "Skip to content")).toBeFocused()
@@ -48,6 +49,15 @@ async function study(page, scenario) {
   await inspect(page)
   const rows = page.locator("[data-study-type]")
   await expect(rows).toHaveCount(10)
+  const setup = () =>
+    page.evaluate(() =>
+      window.calls
+        .filter((c) => /\/(groups|flashcards\/courses)$/.test(c.path))
+        .map((c) => c.path)
+        .sort(),
+    )
+  await expect.poll(setup).toEqual(["/api/flashcards/courses", "/api/langportal/groups"])
+  assert.equal(await page.evaluate(() => window.calls.some((c) => c.method !== "get")), false)
   for (const name of ["Read & review", "Speak & write", "Get help"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
   }

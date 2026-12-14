@@ -1,14 +1,14 @@
 import { useState } from "react"
-import Link from "next/link"
+import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowUpRight, ChevronDown } from "lucide-react"
-import type { useActivityDates, useSessionScores } from "@/hooks/api/useDashboard"
-import { sessionCount } from "./dashboard-data"
+import type { useActivityDates } from "@/hooks/api/useDashboard"
+import { type activityResult, sessionCount } from "./dashboard-data"
 import { StreakCalendar } from "./streak-calendar"
 import { StudyAction } from "./study-action"
 import styles from "./dashboard.module.css"
 
 type ActivityProps = {
-  items: ReturnType<typeof useSessionScores>["items"]
+  items: ReturnType<typeof activityResult>[] | undefined
   loading: boolean
   calendar: ReturnType<typeof useActivityDates>
   sessions?: number
@@ -65,13 +65,13 @@ export function ActivityFeed({ items, loading, calendar, sessions, completed, su
             <strong>No recent activity</strong>
             <p>Start a study session to see it here.</p>
             {subscribed ? (
-              <Link href="/study">
+              <StudyLink href="/study">
                 Choose a study activity <ArrowUpRight size={18} aria-hidden="true" />
-              </Link>
+              </StudyLink>
             ) : (
-              <Link href="/study/courses">
+              <StudyLink href="/study/courses">
                 Choose a course <ArrowUpRight size={18} aria-hidden="true" />
-              </Link>
+              </StudyLink>
             )}
           </div>
         ) : (

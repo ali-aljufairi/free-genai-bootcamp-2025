@@ -7,6 +7,7 @@ import { useApiClient } from "@/hooks/useApiClient"
 import { createApiService } from "@/services/api"
 import type { LibraryGroup } from "@/types/api"
 export type { LibraryGroup } from "@/types/api"
+import { groupsQuery } from "./study-queries"
 import { useAccountProfile } from "./useUserSettings"
 
 export interface UserProfile {
@@ -33,15 +34,8 @@ export function useGroups() {
   const { isLoaded, isSignedIn, userId } = useAuth()
   const client = useApiClient()
   const query = useQuery({
-    queryKey: ["groups", userId],
-    queryFn: async ({ signal }) => {
-      const groups = await client.get<LibraryGroup[]>("/api/langportal/groups", { signal })
-      if (!Array.isArray(groups)) throw new Error("Invalid group list")
-      return groups
-    },
+    ...groupsQuery(client, userId),
     enabled: !!isSignedIn,
-    staleTime: 60_000,
-    retry: false,
   })
   return { ...query, isLoading: !isLoaded || query.isLoading }
 }

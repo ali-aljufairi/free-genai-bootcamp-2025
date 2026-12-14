@@ -4,7 +4,7 @@ import {
   activityLink,
   calendarDays,
   dailyReviewGoal,
-  historySubjects,
+  activityResult,
   isCount,
   nextStudy,
   normalizeActivities,
@@ -13,8 +13,6 @@ import {
   reviewPath,
   reviewQueues,
   sessionCount,
-  sessionSummary,
-  withResults,
 } from "../components/dashboard/dashboard-data.ts"
 
 test("reviews take priority over the most recent activity", () => {
@@ -71,11 +69,13 @@ test("empty Go slices are a real empty state, broken responses are errors", () =
 })
 
 test("a zero score is saved, unfinished sessions stay unscored", () => {
-  const started = { id: 12, score: null, total: 0, ended_at: null }
-  const finished = { ...started, score: 0, total: 3, ended_at: "2026-01-05T14:40:01Z" }
-  assert.equal(sessionSummary("grammar", started).result, "Started")
-  assert.equal(sessionSummary("grammar", finished).result, "0/3 correct")
-  assert.throws(() => sessionSummary("grammar", { ...finished, score: 4 }))
+  const item = { id: 12, type: "grammar", score: 0, total: 3, description: "Completed" }
+  assert.equal(activityResult(item).result, "0/3 correct")
+  assert.equal(activityResult({ ...item, description: "Started" }).result, "Started")
+  for (const score of [4, -1, null, "0", NaN, 1.5]) {
+    assert.equal(activityResult({ ...item, score }).result, "Completed")
+  }
+  assert.equal(activityResult({ ...item, total: 0 }).result, "Completed")
   assert.equal(sessionCount(2, 1), "1 of 2 sessions finished")
   assert.equal(sessionCount(85, 79), "79 of 85 sessions finished")
   assert.equal(sessionCount(1, 0), "0 of 1 session finished")
@@ -84,15 +84,11 @@ test("a zero score is saved, unfinished sessions stay unscored", () => {
 })
 
 test("scores identify reading attempts without leaking into unrelated rows with the same ID", () => {
-  const session = sessionSummary("reading", { id: 8, score: 2, total: 3, ended_at: "2026-01-05T14:40:01Z" })
-  const [reading, chat, builder] = withResults(
-    [
-      { id: 8, type: "flashcards", name: "Studied Flashcards" },
-      { id: 8, type: "chat", name: "Chat Practice" },
-      { id: 8, type: "word_builder", name: "Word Builder", description: "Started" },
-    ],
-    [session],
-  )
+  const [reading, chat, builder] = [
+    { id: 8, type: "reading", name: "Reading Quiz", description: "Completed", score: 2, total: 3 },
+    { id: 8, type: "chat", name: "Chat Practice" },
+    { id: 8, type: "word_builder", name: "Word Builder", description: "Started" },
+  ].map(activityResult)
   assert.equal(reading.href, "/study/reading")
   assert.equal(reading.result, "2/3 correct")
   assert.equal(chat.result, undefined)
@@ -190,36 +186,22 @@ test("an earlier stats response with no per-subject counts keeps the subject pic
   assert.ok(reviewQueues(4).every((item) => item.count === undefined))
 })
 
-test("recent activity keeps server-confirmed status if score history is unavailable", () => {
-  const [started, completed, conversation] = withResults(
-    [
-      { id: 44, type: "reading", name: "Reading Quiz", description: "Started" },
-      { id: 45, type: "kanji", name: "Kanji flashcards", description: "Completed" },
-      { id: 46, type: "companion", name: "Conversation", description: "Completed" },
-    ],
-    [],
-  )
+test("recent activity keeps server-confirmed status when the server omits a score", () => {
+  const [started, completed, conversation] = [
+    { id: 44, type: "reading", name: "Reading Quiz", description: "Started" },
+    { id: 45, type: "kanji", name: "Kanji flashcards", description: "Completed" },
+    { id: 46, type: "companion", name: "Conversation", description: "Completed" },
+  ].map(activityResult)
   assert.equal(started.result, "Started")
   assert.equal(completed.result, "Completed")
   assert.equal(completed.href, "/study/kanji")
   assert.equal(conversation.href, "/study/companion-study")
 })
 
-test("new feed labels avoid speculative score requests and older records retain reading support", () => {
-  assert.deepEqual(historySubjects([{ type: "flashcards", description: "Completed" }, { type: "kanji" }]), [
-    "flashcards",
-  ])
-  assert.deepEqual(historySubjects([{ type: "flashcards", description: "Flashcard session" }]), [
-    "flashcards",
-    "reading",
-  ])
-  assert.deepEqual(historySubjects([{ type: "quiz", name: "Reading quiz" }, { type: "reading" }]), [
-    "reading",
-  ])
-  assert.deepEqual(
-    historySubjects([{ type: "quiz", name: "Grammar quiz" }, { type: "speech" }, { type: "companion" }]),
-    ["grammar"],
-  )
+test("old activity labels keep the correct practice destination", () => {
+  assert.equal(activityResult({ type: "quiz", name: "Reading quiz" }).href, "/study/reading")
+  assert.equal(activityResult({ type: "flashcards", name: "Kanji flashcards" }).href, "/study/kanji")
+  assert.equal(activityResult({ type: "quiz", name: "Grammar Quiz" }).href, "/study/grammar")
 })
 
 test("finished introductions lead to a new activity without overriding a changed goal or a paid review", () => {
@@ -235,10 +217,9 @@ test("finished introductions lead to a new activity without overriding a changed
 test("clip outcomes remain distinct from flashcards and open the due set", () => {
   const counts = { vocabulary: 0, kanji: 0, grammar: 0, reading: 0, clips: 3 }
   assert.equal(reviewPath(3, counts), "/study/clips?review=due")
-  assert.deepEqual(historySubjects([{ type: "clips" }]), ["clips"])
   assert.equal(activityLink({ type: "clips" }).href, "/study/clips")
   assert.equal(
-    withResults([{ id: 1, type: "clips" }], [{ id: 1, type: "clips", result: "3/4 correct" }])[0].result,
+    activityResult({ id: 1, type: "clips", description: "Completed", score: 3, total: 4 }).result,
     "3/4 correct",
   )
 })

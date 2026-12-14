@@ -18,7 +18,9 @@ const history = firstVisit
       id: 77 + i,
       type: "grammar",
       name: "Grammar",
-      description: "Lesson",
+      description: "Completed",
+      score: 4,
+      total: 5,
       created_at: date,
     }))
 const shelf = library(user, date)
@@ -137,8 +139,6 @@ const api = {
         return { items: firstVisit ? null : history, total: history.length }
       case "/api/langportal/dashboard/activity_dates":
         return { dates: firstVisit ? [] : [date] }
-      case "/api/langportal/grammar/history":
-        return { sessions: history.map(({ id }) => ({ id, score: 4, total: 5, config: {}, ended_at: date })) }
       case "/api/flashcards/courses":
         return []
     }

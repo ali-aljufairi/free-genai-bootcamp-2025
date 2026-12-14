@@ -276,10 +276,12 @@ type RecentActivity struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"created_at"`
+	Score       *int64    `json:"score,omitempty"`
+	Total       *int64    `json:"total,omitempty"`
 }
 
 const activityKindSQL = `CASE
-	WHEN notes ->> 'kind' = 'clip' THEN 'clips'
+	WHEN notes ->> 'kind' = 'clip' OR notes -> 'clip_config' IS NOT NULL THEN 'clips'
 	WHEN notes -> 'reading_config' IS NOT NULL OR notes ->> 'kind' = 'reading' THEN 'reading'
 	WHEN notes -> 'grammar_config' IS NOT NULL OR notes ->> 'kind' = 'grammar' THEN 'quiz'
 	WHEN session_type = 'kanji_study' THEN 'kanji'
@@ -302,21 +304,40 @@ func (h *DashboardHandler) GetRecentActivities(c *fiber.Ctx) error {
 	}
 
 	activities := make([]RecentActivity, 0, limit)
-	err := h.DB.Raw(`
-		WITH recent AS (
+	c.Set(fiber.HeaderCacheControl, "private, no-store")
+	// Bound the session rows before inspecting potentially large quiz snapshots.
+	err := h.DB.WithContext(c.UserContext()).Raw(`
+		WITH sessions AS (
+			SELECT id, started_at, ended_at, session_type, notes, total_correct, total_incorrect
+			FROM enhanced_study_sessions WHERE user_id = @uid AND started_at IS NOT NULL
+			ORDER BY started_at DESC, id DESC LIMIT @limit
+		), recent AS (
 			SELECT id, started_at AS created_at,
 				`+activityKindSQL+` AS type,
-				CASE WHEN ended_at IS NULL THEN 'Started' ELSE 'Completed' END AS description
-			FROM enhanced_study_sessions WHERE user_id = @uid
+				CASE WHEN ended_at IS NULL THEN 'Started' ELSE 'Completed' END AS description,
+				grade.score, grade.total
+			FROM sessions
+			LEFT JOIN LATERAL (
+				SELECT total_correct AS score, total_correct::bigint + total_incorrect AS total
+				WHERE ended_at IS NOT NULL AND total_correct >= 0 AND total_incorrect >= 0
+					AND (total_correct > 0 OR total_incorrect > 0)
+					AND (
+						(session_type = 'vocabulary_review' AND notes -> 'flashcard_config' ->> 'flashcard_type' = 'word')
+						OR (session_type = 'kanji_study' AND notes -> 'flashcard_config' ->> 'flashcard_type' = 'kanji')
+						OR (session_type IN ('jlpt_practice', 'vocabulary_review')
+							AND (notes -> 'reading_config' IS NOT NULL OR notes -> 'grammar_config' IS NOT NULL))
+						OR (session_type IN ('jlpt_practice', 'vocabulary_review', 'mixed') AND notes -> 'clip_config' IS NOT NULL)
+					)
+			) grade ON TRUE
 			UNION ALL
 			SELECT id, started_at, activity_type,
-				CASE WHEN completed_at IS NULL THEN 'Started' ELSE 'Completed' END
+				CASE WHEN completed_at IS NULL THEN 'Started' ELSE 'Completed' END, NULL, NULL
 			FROM learning_activities WHERE user_id = @uid AND activity_type = 'word_builder'
 			UNION ALL
-			SELECT id, started_at, 'chat', 'Conversation practice'
+			SELECT id, started_at, 'chat', 'Conversation practice', NULL, NULL
 			FROM chat_sessions WHERE user_id = @uid
 		)
-		SELECT id, type, created_at, description FROM recent
+		SELECT id, type, created_at, description, score, total FROM recent
 		WHERE created_at IS NOT NULL
 		ORDER BY created_at DESC, id DESC, type LIMIT @limit`,
 		sql.Named("uid", userID), sql.Named("limit", limit)).Scan(&activities).Error

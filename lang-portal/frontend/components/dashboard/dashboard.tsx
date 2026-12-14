@@ -2,7 +2,7 @@
 
 import { useUser } from "@clerk/nextjs"
 import { LearnerMochi, useMochi } from "@/components/coach/mochi-rewards"
-import Link from "next/link"
+import { StudyLink } from "@/components/study-session/study-link"
 import {
   ArrowRight,
   BookOpen,
@@ -17,14 +17,13 @@ import {
   useActivityDates,
   useQuickStats,
   useRecentActivities,
-  useSessionScores,
   useStudyProgress,
 } from "@/hooks/api/useDashboard"
 import { useAccountProfile, useUserSettings } from "@/hooks/api/useUserSettings"
 import { useLastIntroduction } from "@/components/learn/completion"
 import { lessons } from "@/lib/intro-lessons"
 import { ActivityFeed } from "./activity-feed"
-import { dailyReviewGoal, nextStudy, reviewPath } from "./dashboard-data"
+import { activityResult, dailyReviewGoal, nextStudy, reviewPath } from "./dashboard-data"
 import { DashboardSkeleton } from "./dashboard-skeleton"
 import { StatsCards } from "./stats-cards"
 import { StudyAction } from "./study-action"
@@ -48,7 +47,7 @@ function Overview({ name }: { name: string | null }) {
   const stats = useQuickStats()
   const progress = useStudyProgress()
   const activity = useRecentActivities(activityLimit)
-  const scores = useSessionScores(activity.data?.items, activityLimit)
+  const items = activity.data?.items.map(activityResult)
   const calendar = useActivityDates()
 
   const unavailable = [
@@ -58,7 +57,6 @@ function Overview({ name }: { name: string | null }) {
     { label: "word count", query: progress },
     { label: "recent activity", query: activity },
     { label: "calendar", query: calendar },
-    ...scores.queries,
   ].filter(({ query }) => query.isError || query.isPaused)
 
   const savedName = profile.data?.user?.display_name?.trim()
@@ -72,7 +70,7 @@ function Overview({ name }: { name: string | null }) {
   const sessions = stats.data?.total_study_sessions
   const level = settings.data?.current_jlpt_level
   const target = settings.data?.daily_review_target
-  const last = scores.items?.[0]
+  const last = items?.[0]
   const firstVisit =
     sessions === 0 &&
     words === 0 &&
@@ -111,9 +109,9 @@ function Overview({ name }: { name: string | null }) {
               {action.label} <ArrowRight aria-hidden="true" />
             </StudyAction>
             {action.href !== "/study" && (
-              <Link className={styles.secondary} href="/study">
+              <StudyLink className={styles.secondary} href="/study">
                 All activities
-              </Link>
+              </StudyLink>
             )}
           </div>
         </div>
@@ -147,7 +145,7 @@ function Overview({ name }: { name: string | null }) {
       <div className={styles.sections}>
         <section className={styles.plan} aria-labelledby="study-plan">
           <h2 id="study-plan">Your study plan</h2>
-          <Link className={styles.row} href="/onboarding">
+          <StudyLink className={styles.row} href="/onboarding">
             <SlidersHorizontal aria-hidden="true" />
             <span>
               <strong>{level ? `JLPT N${level}` : "Learning preferences"}</strong>
@@ -156,8 +154,8 @@ function Overview({ name }: { name: string | null }) {
             <span className={styles.rowLink}>
               Edit <ArrowRight aria-hidden="true" />
             </span>
-          </Link>
-          <Link className={styles.row} href="/dashboard/learning">
+          </StudyLink>
+          <StudyLink className={styles.row} href="/dashboard/learning">
             <ChartNoAxesColumn aria-hidden="true" />
             <span>
               <strong>Learning history</strong>
@@ -166,8 +164,8 @@ function Overview({ name }: { name: string | null }) {
             <span className={styles.rowLink}>
               View <ArrowRight aria-hidden="true" />
             </span>
-          </Link>
-          <Link className={styles.row} href={hasActiveSubscription ? "/study/words" : "/study/courses"}>
+          </StudyLink>
+          <StudyLink className={styles.row} href={hasActiveSubscription ? "/study/words" : "/study/courses"}>
             <BookOpen aria-hidden="true" />
             <span>
               <strong>{hasActiveSubscription ? "Vocabulary" : "Course vocabulary"}</strong>
@@ -185,9 +183,9 @@ function Overview({ name }: { name: string | null }) {
             <span className={styles.rowLink}>
               Study <ArrowRight aria-hidden="true" />
             </span>
-          </Link>
+          </StudyLink>
           {hasActiveSubscription && review ? (
-            <Link className={styles.row} href={review}>
+            <StudyLink className={styles.row} href={review}>
               <Repeat2 aria-hidden="true" />
               <span>
                 <strong>Spaced review</strong>
@@ -196,7 +194,7 @@ function Overview({ name }: { name: string | null }) {
               <span className={styles.rowLink}>
                 Review <ArrowRight aria-hidden="true" />
               </span>
-            </Link>
+            </StudyLink>
           ) : (
             <div className={styles.row}>
               <Repeat2 aria-hidden="true" />
@@ -231,7 +229,7 @@ function Overview({ name }: { name: string | null }) {
           </button>
         </section>
         <ActivityFeed
-          items={scores.items}
+          items={items}
           loading={activity.isLoading}
           calendar={calendar}
           sessions={sessions}

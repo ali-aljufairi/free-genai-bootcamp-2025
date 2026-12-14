@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, LoaderCircle } from "lucide-react"
 import { useAuth } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useStudySound } from "@/components/study/sound-toggle"
+import { clipLibraryQuery } from "@/hooks/api/study-queries"
 import { useApiClient } from "@/hooks/useApiClient"
 import { createApiService } from "@/services/api"
 import type { ClipQuestionType, ClipQuizConfig, GrammarResult } from "@/types/api"
@@ -123,7 +124,8 @@ export function ClipPractice() {
 
 function ClipSession({ userId }: { userId: string }) {
   const play = useStudySound()
-  const api = createApiService(useApiClient())
+  const client = useApiClient()
+  const api = createApiService(client)
   const cache = useQueryClient()
   const params = useSearchParams()
   const [draft, setDraft] = useState<Draft>({
@@ -138,11 +140,7 @@ function ClipSession({ userId }: { userId: string }) {
   const inFlight = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
 
-  const library = useQuery({
-    queryKey: ["clips", userId, "library"],
-    queryFn: api.clips.library,
-    retry: false,
-  })
+  const library = useQuery(clipLibraryQuery(client, userId))
 
   const start = useMutation({
     mutationFn: (options: Draft) => begin(api, options),

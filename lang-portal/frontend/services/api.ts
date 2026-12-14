@@ -57,7 +57,7 @@ export function createApiService(client: ApiClient) {
   }
 
   const groupApi = {
-    getGroups: () => client.get<LibraryGroup[]>(endpoint("/groups")),
+    getGroups: (signal?: AbortSignal) => client.get<LibraryGroup[]>(endpoint("/groups"), { signal }),
     createGroup: (data: { name: string; description?: string }) =>
       client.post<LibraryGroup>(endpoint("/groups"), data),
     updateGroup: (groupId: number, data: { name: string; description?: string }) =>

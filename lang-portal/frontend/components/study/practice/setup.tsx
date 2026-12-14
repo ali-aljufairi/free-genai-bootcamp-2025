@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, ChevronDown, SlidersHorizontal } from "lucide-react"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { useAuth } from "@clerk/nextjs"
+import { coursesQuery, groupsQuery } from "@/hooks/api/study-queries"
 import { useApiClient } from "@/hooks/useApiClient"
 import { createApiService } from "@/services/api"
 import { PARTS_OF_SPEECH, PART_OF_SPEECH_LABELS } from "@/types/pos-enum"
@@ -40,30 +41,21 @@ export function Setup({
   pending,
   error,
 }: SetupProps) {
-  const api = createApiService(useApiClient())
+  const client = useApiClient()
+  const api = createApiService(client)
   const { userId } = useAuth()
   const words = !review && subject === "words"
   const allowGroup = !review && !courses && (subject === "kanji" || (words && p.course === null))
   const fields = subject === "words" || subject === "kanji" ? cardFields[subject] : null
   const types = subject === "grammar" || subject === "reading" ? questionTypes[subject] : null
-  const courseList = useQuery({
-    queryKey: ["courses", userId],
-    queryFn: api.flashcardsV2.courses,
-    enabled: words,
-    retry: false,
-  })
+  const courseList = useQuery({ ...coursesQuery(client, userId), enabled: words })
   const unitList = useQuery({
     queryKey: ["units", userId, p.course],
     queryFn: () => api.flashcardsV2.units(p.course!),
     enabled: words && p.course !== null,
     retry: false,
   })
-  const groupList = useQuery({
-    queryKey: ["groups", userId, "practice"],
-    queryFn: api.group.getGroups,
-    enabled: allowGroup,
-    retry: false,
-  })
+  const groupList = useQuery({ ...groupsQuery(client, userId), enabled: allowGroup })
 
   const available = (courseList.data ?? []).filter((course) => courses || course.level === p.level)
   const automatic = review && p.automaticReview

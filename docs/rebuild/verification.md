@@ -63,6 +63,19 @@ Each new question includes the current page or Settings section, navigation layo
 
 An earlier local check used a disposable Clerk development account with Pro metadata. Real OpenAI requests asked about progress and looked up 空 from a shared N5 exercise. A repeat check confirmed an English explanation and links to the first hiragana lesson, personal progress and dictionary results. These checks can use API credit and are excluded from the offline suites. They do not establish teaching quality across a course.
 
+## Signed-in navigation performance
+
+Measure the dashboard, Study, Review, Clips, Kanji and Settings on a production build. Record a first click soon after startup separately from switches after links have been visible. For each switch, time the click through the first frame with the destination heading. For Clips, also wait for Start clips to be enabled for a learner with a nonempty library. A heading alone can appear while setup data is still loading.
+
+Check these requests in the browser network panel with a disposable learner.
+
+- Recent activity includes optional `score` and `total` on completed graded items. The dashboard should display zero scores and avoid a second set of per-subject history requests.
+- On Study, the browser can prepare the clip library summary and course list. Learners with paid study access can also reuse their group list. Opening Clips within the freshness window should reuse the summary. Preparing a route must never create a session, load a signed video, contact a media server, or start transcription.
+- Verify that data saver skips speculative requests and navigation still works. Change accounts before opening Clips and check that the previous account’s library and groups are gone.
+- Compare browser request durations with server spans for the same request. Record connection setup and the time to first byte separately. Keep tokens, private URLs, transcripts and learner data out of saved traces.
+
+The signed-in Chromium tests simulate Clerk, the API and Next navigation. They check request counts, account switching and the setup controls. Use a production Next build to measure route requests and timing.
+
 ## Clips and learning history
 
 The Go API reads `YOUTUBE_API_KEY` from its server environment for public channel and playlist discovery. Enable YouTube Data API v3 for that key. Keep it out of browser settings. Manual links still work without a key. Verify a public playlist with an embeddable video separately. The offline browser suite simulates the YouTube player, discovery, authentication, billing and learner data. It uses a local audio file to check play, pause, replay and fullscreen without contacting a media server.

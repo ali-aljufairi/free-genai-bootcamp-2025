@@ -47,6 +47,8 @@ export interface StudyProgress {
 }
 
 export interface RecentActivity {
+  score?: number
+  total?: number
   id: number
   type:
     | ReviewSubject

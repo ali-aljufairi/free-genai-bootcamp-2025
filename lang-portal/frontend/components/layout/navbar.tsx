@@ -218,6 +218,7 @@ export default function Navbar({
         {(!isSignedIn || mobile) && (
           <Link
             className={styles.brand}
+            prefetch={false}
             href="/"
             onClick={() => open(false)}
             onNavigate={onNavigate}
