@@ -140,7 +140,7 @@ func (h *Handler) CreateLink(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Could not make a link token")
 	}
-	link := Link{Name: name, Source: "jellyfin"}
+	var link Link
 	err = h.db.WithContext(c.UserContext()).Transaction(func(tx *gorm.DB) error {
 		// Lock the learner so two requests cannot pass the limit together.
 		if err := tx.Exec("SELECT id FROM users WHERE id = ? FOR UPDATE", userID).Error; err != nil {
@@ -154,7 +154,7 @@ func (h *Handler) CreateLink(c *fiber.Ctx) error {
 			return errTooManyLinks
 		}
 		return tx.Raw(`INSERT INTO media_links (user_id, source, name, token_hash) VALUES (?, 'jellyfin', ?, ?)
-            RETURNING id, created_at`, userID, name, digest).Scan(&link).Error
+            RETURNING id, name, source, created_at`, userID, name, digest).Scan(&link).Error
 	})
 	switch {
 	case errors.Is(err, errTooManyLinks):

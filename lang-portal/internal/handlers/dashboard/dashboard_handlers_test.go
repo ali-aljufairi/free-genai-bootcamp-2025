@@ -49,6 +49,7 @@ func dashboardApp(db *gorm.DB, userID int64) *fiber.App {
 		}
 		return c.Next()
 	})
+	app.Get("/learning", h.GetLearning)
 	app.Get("/stats", h.GetQuickStats)
 	app.Get("/progress", h.GetStudyProgress)
 	app.Get("/dates", h.GetActivityDates)
@@ -77,7 +78,7 @@ func get(t *testing.T, app *fiber.App, path string, wantStatus int, output any) 
 func TestDashboardRequiresLearner(t *testing.T) {
 	for _, id := range []int64{-1, 0} {
 		app := dashboardApp(nil, id)
-		for _, path := range []string{"/stats", "/dates", "/progress", "/recent", "/last"} {
+		for _, path := range []string{"/learning", "/stats", "/dates", "/progress", "/recent", "/last"} {
 			get(t, app, path, http.StatusUnauthorized, nil)
 		}
 	}
@@ -111,7 +112,8 @@ func TestDashboardPostgres(t *testing.T) {
 	exec(`
 	SET LOCAL search_path = pg_temp, pg_catalog;
 	SET LOCAL TIME ZONE 'UTC';
-	CREATE TEMP TABLE user_settings (user_id BIGINT PRIMARY KEY, timezone TEXT);
+	CREATE TEMP TABLE media_clips (id bigint PRIMARY KEY, user_id bigint);
+ CREATE TEMP TABLE user_settings (user_id BIGINT PRIMARY KEY, timezone TEXT);
 	CREATE TEMP TABLE enhanced_study_sessions (
 		id BIGINT PRIMARY KEY, user_id BIGINT, session_type TEXT, notes JSONB,
 		started_at TIMESTAMPTZ, ended_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now(),
@@ -316,6 +318,40 @@ func TestDashboardPostgres(t *testing.T) {
 	get(t, dashboardApp(tx, 11), "/dates", 200, &dates)
 	if !reflect.DeepEqual(dates.Dates, []string{"2024-11-03"}) {
 		t.Fatalf("repeated daylight-saving hour: %+v", dates)
+	}
+	exec(`
+        INSERT INTO media_clips VALUES(17,21),(18,22);
+        INSERT INTO progress VALUES
+        (21,'clip_question',17,3,1,now(),now()),
+        (21,'clip_question',18,3,1,now(),now()),
+        (21,'kanji',5,3,1,now(),now()+interval '1 day'),
+        (21,'kanji',8,3,0,now()-interval '50 days',NULL),
+        (22,'kanji',8,4,1,now(),NULL);
+        INSERT INTO enhanced_study_sessions(id,user_id,session_type,started_at,ended_at,notes,total_correct,total_incorrect) VALUES
+        (100,21,'mixed',now(),now(),'{"kind":"clip","clip_config":{"use_srs":true}}',3,1),
+        (101,21,'mixed',now(),NULL,'{"kind":"clip"}',0,0),
+        (102,22,'mixed',now(),now(),'{"kind":"clip"}',1,4),
+        (103,21,'mixed',now()-interval '50 days',now()-interval '50 days','{"kind":"clip"}',3,1);
+    `)
+	mine := dashboardApp(tx, 21)
+	var summary learningSummary
+	get(t, mine, "/learning?user_id=22", 200, &summary)
+	if !reflect.DeepEqual(summary.Activity, []learningTotals{{"clips", 1, 3, 4}}) || !reflect.DeepEqual(summary.Terms, []practiceTerm{{"kanji", "空", 3, 2}}) {
+		t.Fatalf("learner summary: %+v", summary)
+	}
+	get(t, dashboardApp(tx, 22), "/learning", 200, &summary)
+	if !reflect.DeepEqual(summary.Activity, []learningTotals{{"clips", 1, 1, 5}}) || !reflect.DeepEqual(summary.Terms, []practiceTerm{{"kanji", "山", 4, 3}}) {
+		t.Fatalf("other learner: %+v", summary)
+	}
+	var fresh QuickStats
+	get(t, mine, "/stats", 200, &fresh)
+	if fresh.ItemsInReview != 1 || fresh.ReviewCounts.Clips != 1 || fresh.ReviewsCompletedToday != 4 {
+		t.Fatalf("due clips: %+v", fresh)
+	}
+	var feed struct{ Items []RecentActivity }
+	get(t, mine, "/recent", 200, &feed)
+	if len(feed.Items) != 3 || feed.Items[0].Type != "clips" || feed.Items[0].Name != "Clips" {
+		t.Fatal("missing clip activity")
 	}
 	exec("DROP TABLE pg_temp.progress")
 	get(t, app, "/stats", 500, nil)

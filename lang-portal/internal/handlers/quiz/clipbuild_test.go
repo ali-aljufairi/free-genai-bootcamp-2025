@@ -96,7 +96,7 @@ func TestTooSmallPoolGivesNoQuestion(t *testing.T) {
 
 func TestAllRotatesTypes(t *testing.T) {
 	pool := clipFixture()
-	got := buildClipQuestions(pool[:3], pool, "all", rng())
+	got := buildClipQuestions(pool[:3], pool, "all", clipVocabulary{}, rng())
 	if len(got) != 3 {
 		t.Fatalf("want 3 questions, got %d", len(got))
 	}
@@ -145,5 +145,56 @@ func TestClipMediaKinds(t *testing.T) {
 	m = moment.media()
 	if m.Kind != ClipYouTube || m.StartMS != 61000 || m.EndMS != 63500 || m.URL != moment.MediaURL {
 		t.Fatalf("youtube media = %+v", m)
+	}
+}
+
+func TestClipWordsRequireExactUnambiguousMatches(t *testing.T) {
+	rows := []clipWord{
+		{Term: "学校", Kana: "がっこう", English: "school"},
+		{Term: "学校", Kana: "がっこう", English: "school", Familiar: true},
+		{Term: "市場", Kana: "いちば", English: "market"},
+		{Term: "市場", Kana: "しじょう", English: "market"},
+		{Term: "市場", Kana: "いちば", English: "market"},
+		{Term: "ホテル", Kana: "ホテル", English: "hotel"},
+	}
+	vocab := clipVocabulary{terms: dictionary(rows), choices: []clipWord{
+		{Term: "学校", Kana: "がっこう", English: "school"},
+		{Term: "高校", Kana: "こうこう", English: "high school"},
+		{Term: "先生", Kana: "せんせい", English: "teacher"},
+		{Term: "教師", Kana: "きょうし", English: "teacher"},
+		{Term: "天気", Kana: "てんき", English: "weather"},
+	}}
+	c := clipRow{ID: 21, Japanese: "学校の先生に会った", Transcribed: true}
+	if _, ok := vocab.target("小学校で", ClipFamiliar); ok {
+		t.Fatal("matched part of a compound")
+	}
+	if _, ok := vocab.target("市場に行く", ClipReading); ok {
+		t.Fatal("accepted a spelling with several readings")
+	}
+	if _, ok := vocab.target("ホテルです", ClipReading); ok {
+		t.Fatal("answer was already in kana")
+	}
+	if _, ok := vocab.target("ホテルです", ClipFamiliar); ok {
+		t.Fatal("invented familiarity")
+	}
+	for kind, answer := range map[string]string{ClipFamiliar: "学校", ClipReading: "がっこう", ClipWordMeaning: "school"} {
+		q, ok := vocab.question(c, kind, rng())
+		if !ok || q.QuestionType != kind || q.ID != 21 || q.Clip == nil || !q.Clip.Transcribed || q.Explanation == nil || !strings.Contains(*q.Explanation, "がっこう") {
+			t.Fatalf("missing word question %s", kind)
+		}
+		checkChoice(t, q, answer)
+		if slices.Contains(q.Answers, "先生") || slices.Contains(q.Answers, "high school") {
+			t.Fatal("ambiguous alternative")
+		}
+		if err := (Config{QuestionType: kind, QuestionCount: 5}).validate(Clips); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mixed := buildClipQuestions([]clipRow{c}, nil, "all", vocab, rng())
+	if len(mixed) != 1 || mixed[0].QuestionType != ClipFamiliar {
+		t.Fatal("mixed set ignored practiced vocabulary")
+	}
+	if got := buildClipQuestions([]clipRow{c}, clipFixture(), ClipMeaning, vocab, rng()); len(got) != 0 {
+		t.Fatal("substituted another question for an unavailable translation")
 	}
 }

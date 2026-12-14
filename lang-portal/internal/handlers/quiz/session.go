@@ -135,6 +135,24 @@ func submit(db *gorm.DB, kind Kind, userID int64, submission Submission) (*Resul
 				return err
 			}
 		}
+		if kind == Clips {
+			// Use the original dictionary ID even if the dictionary or the clip has since changed.
+			// Keep a consistent lock order across concurrent quiz submissions.
+			var words []QuestionResult
+			for i, q := range snapshot.Questions {
+				if q.WordID > 0 && wordMode(q.QuestionType) {
+					result := graded.Results[i]
+					result.ItemID = q.WordID
+					words = append(words, result)
+				}
+			}
+			slices.SortStableFunc(words, func(a, b QuestionResult) int { return cmp.Compare(a.ItemID, b.ItemID) })
+			for _, word := range words {
+				if err = tx.Exec("SELECT update_srs_progress(?, 'word', ?, ?)", userID, word.ItemID, word.IsCorrect).Error; err != nil {
+					return err
+				}
+			}
+		}
 		encoded, err := json.Marshal(graded)
 		if err != nil {
 			return err

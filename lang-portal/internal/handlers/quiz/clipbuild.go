@@ -240,17 +240,41 @@ func clipQuestion(c clipRow, kind string, pool []clipRow, rng *rand.Rand) (Quest
 	return q, true
 }
 
-// buildClipQuestions turns picked clips into questions. "all" rotates through
-// the three types so one set mixes listening, missing words and meaning.
-func buildClipQuestions(picks, pool []clipRow, questionType string, rng *rand.Rand) []Question {
+// Mixed sets use each matching clip once and rotate between the available skills.
+func buildClipQuestions(picks, pool []clipRow, questionType string, vocab clipVocabulary, rng *rand.Rand) []Question {
 	rotation := []string{ClipListening, ClipCloze, ClipMeaning}
+	if len(vocab.terms) > 0 {
+		rotation = []string{ClipListening, ClipWordMeaning, ClipCloze, ClipMeaning, ClipReading}
+	}
+	familiarAsked := false
 	out := make([]Question, 0, len(picks))
 	for i, c := range picks {
 		kind := questionType
 		if kind == "all" {
 			kind = rotation[i%len(rotation)]
+			if !familiarAsked {
+				if q, ok := vocab.question(c, ClipFamiliar, rng); ok {
+					familiarAsked = true
+					out = append(out, q)
+					continue
+				}
+			}
+			if wordMode(kind) || (kind == ClipMeaning && c.english() == "") {
+				if kind == ClipMeaning {
+					kind = ClipWordMeaning
+				}
+				if q, ok := vocab.question(c, kind, rng); ok {
+					out = append(out, q)
+					continue
+				}
+				kind = ClipListening
+			}
 		}
-		if q, ok := clipQuestion(c, kind, pool, rng); ok {
+		q, ok := clipQuestion(c, kind, pool, rng)
+		if !ok && questionType == "all" {
+			q, ok = vocab.question(c, ClipWordMeaning, rng)
+		}
+		if ok && (questionType == "all" || q.QuestionType == questionType) {
 			out = append(out, q)
 		}
 	}

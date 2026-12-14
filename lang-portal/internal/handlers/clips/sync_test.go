@@ -105,8 +105,8 @@ func link(t *testing.T, a *fiber.App, name string) (float64, string) {
 	status, out := call(t, a, "POST", "/links", "", `{"name":"`+name+`"}`)
 	token, _ := out["token"].(string)
 	made, _ := out["link"].(map[string]any)
-	if status != 201 || token == "" || made == nil {
-		t.Fatalf("create link: %d %v", status, out)
+	if status != 201 || token == "" || made["name"] != name || made["source"] != "jellyfin" {
+		t.Fatalf("create link returned incomplete metadata, status %d", status)
 	}
 	return made["id"].(float64), token
 }
