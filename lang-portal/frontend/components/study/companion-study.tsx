@@ -1,106 +1,66 @@
-"use client";
+"use client"
 
-import { useCallback } from "react";
-import { Mic } from "lucide-react";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { useIsMobile } from "@/components/ui/use-mobile";
-import { useCompanionStudyStore } from "@/stores/companion-study-store";
-import { VAPI_PUBLIC_KEY } from "./companion-study/constants";
-import { ActivePanel } from "./companion-study/active-panel";
-import { IdlePanel } from "./companion-study/idle-panel";
-import { useCompanionCallSession } from "./companion-study/use-companion-call-session";
-import type { CompanionStudyProps } from "./companion-study/types";
+import { useLessonTopic } from "@/components/coach/lesson-context"
+import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
+import { useCompanionStudyStore } from "@/stores/companion-study-store"
+import { ASSISTANTS } from "./companion-study/constants"
+import { ActivePanel } from "./companion-study/active-panel"
+import { IdlePanel } from "./companion-study/idle-panel"
+import { useCompanionCallSession } from "./companion-study/use-companion-call-session"
+import type { CompanionStudyProps } from "./companion-study/types"
 
 export function CompanionStudy({ sessionId, onComplete, usageInline }: CompanionStudyProps) {
-    const isMobile = useIsMobile();
+  const { selectedAssistant, setSelectedAssistant } = useCompanionStudyStore()
+  const assistant =
+    Object.values(ASSISTANTS).find((option) => option.id === selectedAssistant) ?? ASSISTANTS.casual
+  const call = useCompanionCallSession({ sessionId, onComplete })
+  const idle = call.callStatus === "idle"
+  useLessonTopic(idle ? assistant.name + " · " + assistant.example : undefined)
+  const backClass = "grid size-11 place-items-center text-primary hover:bg-muted"
 
-    const {
-        selectedAssistant,
-        showTranscription,
-        setSelectedAssistant: setStoreSelectedAssistant,
-    } = useCompanionStudyStore();
-
-    const {
-        callStatus,
-        isVapiInitialized,
-        assistantIsSpeaking,
-        transcriptMessages,
-        isReconnecting,
-        isFinalizingSession,
-        hasSavedSession,
-        reconnectAttempts,
-        startCall,
-        endCall,
-    } = useCompanionCallSession({
-        sessionId,
-        selectedAssistant,
-        onComplete,
-    });
-
-    const handleAssistantChange = useCallback((assistantId: string) => {
-        setStoreSelectedAssistant(assistantId);
-    }, [setStoreSelectedAssistant]);
-
-    if (!VAPI_PUBLIC_KEY) {
-        return (
-            <div className="flex flex-col h-[calc(100vh-8rem)]">
-                <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
-                    <CardHeader>
-                        <CardTitle className="text-red-500">Configuration Error</CardTitle>
-                        <CardDescription>
-                            Missing Vapi configuration. Please check your environment variables.
-                        </CardDescription>
-                    </CardHeader>
-                </Card>
-            </div>
-        );
-    }
-
-    const showIdlePanel = callStatus === "idle" || callStatus === "ended";
-
-    return (
-        <div className="flex flex-col h-[calc(100vh-8rem)]">
-            <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <Mic className="h-5 w-5 text-blue-500" />
-                        Voice Companion
-                    </CardTitle>
-                    <CardDescription>
-                        Practice speaking with your AI language companion
-                    </CardDescription>
-                    {usageInline}
-                </CardHeader>
-
-                <CardContent className="flex-1 flex flex-col overflow-hidden p-4 sm:p-8">
-                    {showIdlePanel ? (
-                        <IdlePanel
-                            selectedAssistant={selectedAssistant}
-                            isVapiInitialized={isVapiInitialized}
-                            isFinalizingSession={isFinalizingSession}
-                            hasSavedSession={hasSavedSession}
-                            onAssistantChange={handleAssistantChange}
-                            onStartCall={startCall}
-                        />
-                    ) : (
-                        <ActivePanel
-                            callStatus={callStatus}
-                            isReconnecting={isReconnecting}
-                            reconnectAttempts={reconnectAttempts}
-                            assistantIsSpeaking={assistantIsSpeaking}
-                            isMobile={isMobile}
-                            isFinalizingSession={isFinalizingSession}
-                            showTranscription={showTranscription}
-                            transcriptMessages={transcriptMessages}
-                            onEndCall={endCall}
-                        />
-                    )}
-                </CardContent>
-
-                <CardFooter>
-                    <div className="text-xs text-muted-foreground w-full text-center" />
-                </CardFooter>
-            </Card>
+  return (
+    <section className="mx-auto max-w-5xl">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
+        <div className="flex items-center gap-4">
+          {idle || call.callStatus === "ended" ? (
+            <Link href="/study" aria-label="Study activities" className={backClass}>
+              <ArrowLeft className="size-5" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              aria-label="End call and return to study"
+              onClick={call.endCall}
+              className={backClass}
+              disabled={call.callStatus === "finishing"}
+            >
+              <ArrowLeft className="size-5" />
+            </button>
+          )}
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Conversation</h1>
         </div>
-    );
+        {usageInline}
+      </header>
+      {idle ? (
+        <IdlePanel
+          assistant={assistant}
+          isVapiInitialized={call.isVapiInitialized}
+          error={call.error}
+          onAssistantChange={setSelectedAssistant}
+          onStartCall={call.startCall}
+        />
+      ) : (
+        <ActivePanel
+          assistant={assistant}
+          callStatus={call.callStatus}
+          startedAt={call.startedAt}
+          reconnectAttempts={call.reconnectAttempts}
+          level={call.level}
+          transcriptMessages={call.transcriptMessages}
+          onEndCall={call.endCall}
+        />
+      )}
+    </section>
+  )
 }

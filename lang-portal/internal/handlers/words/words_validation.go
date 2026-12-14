@@ -5,8 +5,16 @@ import (
 	"lang-portal/internal/repositories"
 )
 
-// validateSearchParams validates word search parameters
 func (h *WordsHandler) validateSearchParams(params *repositories.SearchWordsParams) error {
+	for _, pos := range params.PartOfSpeech {
+		switch pos {
+		case "noun", "verb", "adjective", "adverb", "particle", "conjunction", "interjection",
+			"auxiliary", "prefix", "suffix", "counter", "expression", "unclassified":
+		default:
+			return errors.New("invalid part_of_speech")
+		}
+	}
+
 	if params.JLPT != nil {
 		jlpt := *params.JLPT
 		if jlpt < 1 || jlpt > 5 {
@@ -38,7 +46,6 @@ func (h *WordsHandler) validateSearchParams(params *repositories.SearchWordsPara
 	return nil
 }
 
-// validateListParams validates pagination parameters
 func (h *WordsHandler) validateListParams(page, pageSize int) error {
 	if page < 1 {
 		return errors.New("page must be at least 1")
@@ -50,4 +57,3 @@ func (h *WordsHandler) validateListParams(page, pageSize int) error {
 
 	return nil
 }
-

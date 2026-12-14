@@ -4,7 +4,6 @@ import (
 	"lang-portal/internal/database/models"
 )
 
-// getGroupsFromStore retrieves groups from the store and converts them
 func (h *GroupHandler) getGroupsFromStore(userID int64) ([]GroupResponse, error) {
 	groups, err := h.Store.ListByUser(userID)
 	if err != nil {
@@ -15,7 +14,6 @@ func (h *GroupHandler) getGroupsFromStore(userID int64) ([]GroupResponse, error)
 	return converted, nil
 }
 
-// createGroupInStore creates a group in the store and converts it
 func (h *GroupHandler) createGroupInStore(name string, description *string, userID int64) (*GroupResponse, error) {
 	group, err := h.Service.CreateGroup(name, description, userID)
 	if err != nil {
@@ -26,7 +24,6 @@ func (h *GroupHandler) createGroupInStore(name string, description *string, user
 	return &converted, nil
 }
 
-// updateGroupInStore updates a group in the store and converts it
 func (h *GroupHandler) updateGroupInStore(groupID int64, name string, description *string, userID int64) (*GroupResponse, error) {
 	group, err := h.Service.UpdateGroup(groupID, name, description, userID)
 	if err != nil {
@@ -37,7 +34,6 @@ func (h *GroupHandler) updateGroupInStore(groupID int64, name string, descriptio
 	return &converted, nil
 }
 
-// verifyGroupExistsAndOwnership verifies group exists and user has access
 func (h *GroupHandler) verifyGroupExistsAndOwnership(groupID, userID int64) (*models.Group, error) {
 	group, err := h.Store.GetByID(groupID)
 	if err != nil {
@@ -50,4 +46,3 @@ func (h *GroupHandler) verifyGroupExistsAndOwnership(groupID, userID int64) (*mo
 
 	return group, nil
 }
-

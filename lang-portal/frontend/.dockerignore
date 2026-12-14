@@ -1,46 +1,52 @@
-# Dependencies
 node_modules/
+package-lock.json
+bun.lock*
+yarn.lock
 
-# Build outputs (we build fresh in Docker)
 .next/
 out/
+*.tsbuildinfo
+next-env.d.ts
 
-# Docker files
 Dockerfile*
 .dockerignore
 docker-compose*.yml
 
-# Git
 .git/
 .gitignore
 
-# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# Testing
 coverage/
 .playwright/
 playwright-report/
 test-results/
 
-# Environment files (secrets should be injected at runtime)
-.env*.local
-.env.development
-.env.test
+**/.env*
+**/.clerk
+**/.vercel
+**/.npmrc
+**/.yarnrc*
+**/.sentryclirc
+**/.netrc
+**/.ssh
+**/.aws
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/credentials*.json
+**/service-account*.json
+**/secrets
 
-# Documentation
 *.md
 LICENSE
 
-# Misc
 .DS_Store
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-
-# Sentry CLI (not needed in container)
-.sentryclirc

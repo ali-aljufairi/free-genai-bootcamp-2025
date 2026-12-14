@@ -1,0 +1,82 @@
+import { Suspense, useMemo } from "react"
+import { createRoot } from "react-dom/client"
+import { usePathname, useSearchParams } from "next/navigation"
+import ClientLayout from "@/app/ClientLayout"
+import Home from "@/app/page"
+import Lessons from "@/app/learn/page"
+import Lesson from "@/app/learn/[course]/page"
+import { lessons } from "@/lib/intro-lessons"
+import { AuthPage } from "@/components/auth/auth-page"
+import Onboarding from "@/components/learn/onboarding"
+import Pricing from "@/app/pricing/page"
+import Dashboard from "@/app/dashboard/page"
+import Study from "@/app/study/page"
+import StudySession from "@/app/study/[type]/[id]/page"
+import Review from "@/app/srs-review/page"
+import Grammar from "@/app/srs-review/grammar/page"
+import Reading from "@/app/srs-review/reading/page"
+import Words from "@/app/srs-review/vocabulary/page"
+import Kanji from "@/app/srs-review/kanji/page"
+import WordsPractice from "@/app/study/words/page"
+import Vocabulary from "@/app/vocabulary/page"
+import Groups from "@/app/groups/page"
+import GrammarLibrary from "@/app/grammar/page"
+import GrammarPoint from "@/app/grammar/[id]/page"
+import { SettingsPage } from "@/components/settings/settings-page"
+
+const pages = {
+  "/learn": Lessons,
+  "/pricing": Pricing,
+  "/sign-up": () => <AuthPage mode="sign-up" />,
+  "/sign-in": () => <AuthPage mode="sign-in" />,
+  "/onboarding": function Goal() {
+    const params = useSearchParams()
+    return <Onboarding course={params.get("course")} completed={params.get("completed") === "1"} />
+  },
+  "/dashboard": Dashboard,
+  "/study": Study,
+  "/srs-review": Review,
+  "/srs-review/grammar": Grammar,
+  "/srs-review/reading": Reading,
+  "/srs-review/vocabulary": Words,
+  "/srs-review/kanji": Kanji,
+  "/study/words": WordsPractice,
+  "/groups": Groups,
+  "/grammar": GrammarLibrary,
+  "/vocabulary": Vocabulary,
+  "/settings": SettingsPage,
+}
+function Fixture() {
+  const path = usePathname()
+  const params = useMemo(() => {
+    const match = /^\/study\/(quiz)\/([^/]+)$/.exec(path)
+    return match && Promise.resolve({ type: match[1], id: decodeURIComponent(match[2]) })
+  }, [path])
+  if (params)
+    return (
+      <ClientLayout>
+        <Suspense>
+          <StudySession params={params} />
+        </Suspense>
+      </ClientLayout>
+    )
+  if (path.startsWith("/settings/"))
+    return (
+      <ClientLayout>
+        <SettingsPage section={path.split("/")[2]} />
+      </ClientLayout>
+    )
+  const Page = /^\/grammar\/[^/]+$/.test(path) ? GrammarPoint : pages[path]
+  return <ClientLayout>{Page ? <Page /> : <h1>Destination reached</h1>}</ClientLayout>
+}
+
+async function start() {
+  const home = await Home()
+  pages["/"] = () => home
+  for (const { slug } of lessons) {
+    const lesson = await Lesson({ params: Promise.resolve({ course: slug }) })
+    pages["/learn/" + slug] = () => lesson
+  }
+  createRoot(document.getElementById("root")).render(<Fixture />)
+}
+void start()

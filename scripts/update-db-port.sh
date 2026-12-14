@@ -19,7 +19,6 @@ new_port = sys.argv[2]
 with open(env_path, "r", encoding="utf-8") as f:
     lines = f.read().splitlines()
 
-
 def update_database_url(value: str, port: str) -> str:
     original = value
     quote = ""
@@ -55,7 +54,6 @@ def update_database_url(value: str, port: str) -> str:
         (split.scheme, new_netloc, split.path, split.query, split.fragment)
     )
     return f"{quote}{updated}{quote}" if quote else updated
-
 
 out = []
 db_port_updated = False

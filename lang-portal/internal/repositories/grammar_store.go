@@ -15,7 +15,6 @@ func NewGrammarStore(db *gorm.DB) *GrammarStore {
 	return &GrammarStore{DB: db}
 }
 
-// GetUserJLPTLevel gets the user's current JLPT level from user_settings
 func (s *GrammarStore) GetUserJLPTLevel(userID int64) (int, error) {
 	var level *int
 	err := s.DB.Table("user_settings").
@@ -24,39 +23,32 @@ func (s *GrammarStore) GetUserJLPTLevel(userID int64) (int, error) {
 		Scan(&level).Error
 
 	if err != nil {
-		return 5, err // Default to N5 if error or not found
+		return 5, err
 	}
 
-	if level == nil {
-		return 5, nil // Default to N5
+	if level == nil || *level < 1 || *level > 5 {
+		return 5, nil
 	}
 
 	return *level, nil
 }
 
-// GetGrammarLevelsForUser returns an array of grammar level strings (e.g., ["N5", "N4"]) based on user's JLPT level
-// If user is level 4, returns ["N4", "N5"]
 func (s *GrammarStore) GetGrammarLevelsForUser(userID int64) ([]string, error) {
 	userLevel, err := s.GetUserJLPTLevel(userID)
 	if err != nil {
-		userLevel = 5 // Default to N5
+		return nil, err
 	}
-
-	// Map integer level to grammar level strings
-	// Level 5 → ["N5"], Level 4 → ["N4", "N5"], etc.
-	allLevels := []string{"N5", "N4", "N3", "N2", "N1"}
-	startIndex := 5 - userLevel
-	if startIndex < 0 {
-		startIndex = 0
-	}
-	if startIndex >= len(allLevels) {
-		startIndex = len(allLevels) - 1
-	}
-
-	return allLevels[startIndex:], nil
+	return grammarLevels(userLevel), nil
 }
 
-// GrammarPoint represents a grammar point for browsing
+func grammarLevels(level int) []string {
+	allLevels := []string{"N5", "N4", "N3", "N2", "N1"}
+	if level < 1 || level > 5 {
+		level = 5
+	}
+	return allLevels[:6-level]
+}
+
 type GrammarPoint struct {
 	ID        int64   `json:"id"`
 	Key       string  `json:"key"`
@@ -65,7 +57,6 @@ type GrammarPoint struct {
 	Structure *string `json:"structure"`
 }
 
-// GrammarPointDetail represents a full grammar point with all related data
 type GrammarPointDetail struct {
 	GrammarPoint
 	Examples []GrammarExample `json:"examples"`
@@ -73,14 +64,12 @@ type GrammarPointDetail struct {
 	Readings []GrammarReading `json:"readings"`
 }
 
-// GrammarExample represents an example sentence for a grammar point
 type GrammarExample struct {
 	ID       int64  `json:"id"`
 	Japanese string `json:"japanese"`
 	English  string `json:"english"`
 }
 
-// GrammarDetails represents detailed information about a grammar point
 type GrammarDetails struct {
 	Meaning *string  `json:"meaning"`
 	Notes   *string  `json:"notes"`
@@ -88,20 +77,17 @@ type GrammarDetails struct {
 	FunFact *string  `json:"fun_fact"`
 }
 
-// GrammarReading represents furigana reading information
 type GrammarReading struct {
 	Kanji    string `json:"kanji"`
 	Reading  string `json:"reading"`
 	Position int    `json:"position"`
 }
 
-// GrammarPointWithStatus represents a grammar point with learned status
 type GrammarPointWithStatus struct {
 	GrammarPoint
 	IsLearned bool `json:"is_learned"`
 }
 
-// ListGrammarPoints lists grammar points for user's JLPT level (and below)
 func (s *GrammarStore) ListGrammarPoints(userID int64) ([]GrammarPointWithStatus, error) {
 	levels, err := s.GetGrammarLevelsForUser(userID)
 	if err != nil {
@@ -110,7 +96,6 @@ func (s *GrammarStore) ListGrammarPoints(userID int64) ([]GrammarPointWithStatus
 
 	var grammarPoints []GrammarPointWithStatus
 
-	// Build query with level filter and LEFT JOIN to check learned status
 	query := s.DB.Table("grammar_points").
 		Select(`
 			grammar_points.id,
@@ -136,7 +121,6 @@ func (s *GrammarStore) ListGrammarPoints(userID int64) ([]GrammarPointWithStatus
 	return grammarPoints, nil
 }
 
-// CheckGrammarLearnedStatus checks if a grammar point is already learned by the user
 func (s *GrammarStore) CheckGrammarLearnedStatus(userID int64, grammarID int64) (bool, error) {
 	var count int64
 	err := s.DB.Table("progress").
@@ -150,9 +134,7 @@ func (s *GrammarStore) CheckGrammarLearnedStatus(userID int64, grammarID int64) 
 	return count > 0, nil
 }
 
-// GetGrammarPointDetail gets a full grammar point with all related data
 func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDetail, error) {
-	// Get base grammar point
 	var gp GrammarPoint
 	err := s.DB.Table("grammar_points").
 		Select("id, key, base_form, level, structure").
@@ -163,7 +145,6 @@ func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDeta
 		return nil, fmt.Errorf("grammar point not found: %w", err)
 	}
 
-	// Get examples
 	var examples []GrammarExample
 	err = s.DB.Table("grammar_examples").
 		Select("id, japanese, english").
@@ -175,12 +156,11 @@ func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDeta
 		return nil, fmt.Errorf("failed to get examples: %w", err)
 	}
 
-	// Get details
 	var details *GrammarDetails
 	var detailRow struct {
 		Meaning *string
 		Notes   *string
-		Caution *string // JSON array stored as text
+		Caution *string
 		FunFact *string
 	}
 
@@ -190,11 +170,9 @@ func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDeta
 		First(&detailRow).Error
 
 	if err == nil {
-		// Parse caution JSON array
 		var caution []string
 		if detailRow.Caution != nil && *detailRow.Caution != "" {
 			if err := json.Unmarshal([]byte(*detailRow.Caution), &caution); err != nil {
-				// If parsing fails, try treating as single string
 				caution = []string{*detailRow.Caution}
 			}
 		}
@@ -206,9 +184,7 @@ func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDeta
 			FunFact: detailRow.FunFact,
 		}
 	}
-	// If no details found, details remains nil (not an error)
 
-	// Get readings
 	var readings []GrammarReading
 	err = s.DB.Table("grammar_readings").
 		Select("kanji, reading, position").
@@ -230,7 +206,6 @@ func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDeta
 	return result, nil
 }
 
-// RecentGrammarProgress represents recently studied grammar for chat context
 type RecentGrammarProgress struct {
 	GrammarPoint
 	LastSeen   string `json:"last_seen"`
@@ -238,11 +213,9 @@ type RecentGrammarProgress struct {
 	SeenCnt    int    `json:"seen_cnt"`
 }
 
-// GetRecentGrammarProgress gets user's recently studied grammar points for chat context
 func (s *GrammarStore) GetRecentGrammarProgress(userID int64, limit int) ([]RecentGrammarProgress, error) {
 	var results []RecentGrammarProgress
 
-	// Get recently studied grammar points from progress table
 	err := s.DB.Table("progress").
 		Select(`
 			grammar_points.id,
@@ -268,21 +241,27 @@ func (s *GrammarStore) GetRecentGrammarProgress(userID int64, limit int) ([]Rece
 	return results, nil
 }
 
-// MarkGrammarAsLearned marks a grammar point as learned and adds it to SRS
 func (s *GrammarStore) MarkGrammarAsLearned(userID int64, grammarID int64) error {
-	// Use the existing update_srs_progress function to mark as learned
-	// Passing correct=true will create/update the progress entry with initial interval
-	err := s.DB.Exec(
-		"SELECT update_srs_progress(?, ?, ?, ?)",
-		userID,
-		"grammar",
-		grammarID,
-		true, // Mark as correct/learned
-	).Error
+	if userID <= 0 || grammarID <= 0 {
+		return gorm.ErrInvalidData
+	}
 
+	var found bool
+	err := s.DB.Raw(`
+		WITH point AS (
+			SELECT id FROM grammar_points WHERE id = ? FOR KEY SHARE
+		), saved AS (
+			INSERT INTO progress (user_id, item_type, item_id, last_seen)
+			SELECT ?, 'grammar', id, CURRENT_TIMESTAMP FROM point
+			ON CONFLICT (user_id, item_type, item_id) DO NOTHING
+		)
+		SELECT EXISTS (SELECT 1 FROM point)
+	`, grammarID, userID).Scan(&found).Error
 	if err != nil {
 		return fmt.Errorf("failed to mark grammar as learned: %w", err)
 	}
-
+	if !found {
+		return gorm.ErrRecordNotFound
+	}
 	return nil
 }

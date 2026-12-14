@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
-import { useStudyAlertStore } from "@/stores/study-alert-store"
+import { z } from "zod"
+import { useStudyPreference } from "@/stores/study-preferences"
 
 interface UseStudySessionRestartGuardOptions<TConfig> {
   getCurrentSignature: () => string
@@ -26,8 +27,11 @@ export function useStudySessionRestartGuard<TConfig>({
   const [showRestartDialog, setShowRestartDialogState] = useState(false)
   const [dontShowRestartDialogAgain, setDontShowRestartDialogAgain] = useState(false)
 
-  const showRestartWarning = useStudyAlertStore((s) => s.showRestartWarning)
-  const setShowRestartWarning = useStudyAlertStore((s) => s.setShowRestartWarning)
+  const [showRestartWarning, setShowRestartWarning] = useStudyPreference(
+    "warn-before-restart",
+    z.boolean(),
+    true,
+  )
 
   const persistDialogPreference = () => {
     if (dontShowRestartDialogAgain) {

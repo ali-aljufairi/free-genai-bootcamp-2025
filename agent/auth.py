@@ -1,229 +1,171 @@
-# Shared Clerk JWT verification for FastAPI services
+"""Clerk session verification. Keep in sync across the two service images."""
+
 import os
+import threading
 import time
+from urllib.parse import urlsplit
+
 import requests
-from typing import Dict, Any
 from fastapi import Header, HTTPException
-from jose import jwt
-from urllib.parse import urlparse
+from jose import jwk, jwt
+from jose.backends.base import Key
+from jose.exceptions import JOSEError
+
+_JWKS_PATH = "/.well-known/jwks.json"
+_CACHE_TTL = 3600
+_REFRESH_INTERVAL = 300
+_cache_lock = threading.Lock()
+_cached_url = ""
+_cached_at = 0.0
+_cached_keys: dict[str, Key] = {}
 
 
-def _get_jwks_url() -> str:
-    """Get JWKS URL from environment variables with proper validation."""
-    jwks_url = os.getenv("CLERK_JWKS_URL")
-    if jwks_url:
-        # Validate URL format
-        parsed = urlparse(jwks_url)
-        if not parsed.scheme or not parsed.netloc:
-            raise ValueError(
-                f"Invalid CLERK_JWKS_URL format: {jwks_url}. Must be a full URL (e.g., https://clerk.example.com/.well-known/jwks.json)"
-            )
-        return jwks_url
-
-    # Try to construct from CLERK_ISSUER
-    issuer = os.getenv("CLERK_ISSUER")
-    if issuer:
-        issuer = issuer.rstrip("/")
-        # Validate issuer URL format
-        parsed = urlparse(issuer)
-        if not parsed.scheme or not parsed.netloc:
-            raise ValueError(
-                f"Invalid CLERK_ISSUER format: {issuer}. Must be a full URL (e.g., https://clerk.example.com)"
-            )
-        jwks_url = f"{issuer}/.well-known/jwks.json"
-        return jwks_url
-
-    raise ValueError(
-        "CLERK_JWKS_URL or CLERK_ISSUER must be configured. "
-        "Set CLERK_JWKS_URL=https://clerk.your-domain.com/.well-known/jwks.json "
-        "or CLERK_ISSUER=https://clerk.your-domain.com"
-    )
+def _validate_url(url: str, *, allow_http: bool = False) -> None:
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme not in (("https", "http") if allow_http else ("https",))
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.port == 0
+        or parsed.query
+        or parsed.fragment
+        or "\\" in url
+        or any(c.isspace() for c in url)
+    ):
+        raise ValueError("Invalid service URL")
 
 
-# Initialize JWKS_URL at module load time
-try:
-    JWKS_URL = _get_jwks_url()
-except ValueError as e:
-    # Store error message for better error reporting
-    JWKS_URL = None
-    _JWKS_URL_ERROR = str(e)
-else:
-    _JWKS_URL_ERROR = None
+def _clerk_endpoints() -> tuple[str, str]:
+    issuer = os.getenv("CLERK_ISSUER", "").strip().removesuffix("/")
+    url = os.getenv("CLERK_JWKS_URL", "").strip()
+    if not issuer:
+        if not url.endswith(_JWKS_PATH):
+            raise ValueError("Missing Clerk issuer")
+        issuer = url.removesuffix(_JWKS_PATH)
+    url = url or issuer + _JWKS_PATH
+    _validate_url(issuer)
+    _validate_url(url)
+    return issuer, url
 
-_cached_jwks: Dict[str, Any] | None = None
-_cached_at: float = 0.0
 
+def _signing_key(url: str, kid: str) -> Key | None:
+    """Refresh on rotation, bounding requests triggered by unknown key IDs."""
+    global _cached_url, _cached_at, _cached_keys
+    with _cache_lock:
+        age = time.monotonic() - _cached_at
+        if (
+            _cached_url == url
+            and age < _CACHE_TTL
+            and (kid in _cached_keys or age < _REFRESH_INTERVAL)
+        ):
+            return _cached_keys.get(kid)
 
-def _get_jwks() -> Dict[str, Any]:
-    global _cached_jwks, _cached_at, JWKS_URL
-
-    # Check if JWKS_URL is configured
-    if not JWKS_URL:
-        if _JWKS_URL_ERROR:
-            raise HTTPException(status_code=500, detail=_JWKS_URL_ERROR)
-        raise HTTPException(
-            status_code=500, detail="CLERK_JWKS_URL or CLERK_ISSUER not configured"
-        )
-
-    if _cached_jwks is None or time.time() - _cached_at > 3600:
         try:
-            resp = requests.get(JWKS_URL, timeout=5)
-            if resp.status_code != 200:
-                raise HTTPException(
-                    status_code=401,
-                    detail=f"Failed to fetch JWKS from {JWKS_URL}: HTTP {resp.status_code}",
-                )
-            _cached_jwks = resp.json()
-            _cached_at = time.time()
-        except requests.exceptions.RequestException as e:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to fetch JWKS from {JWKS_URL}: {str(e)}",
-            )
-    return _cached_jwks
+            response = requests.get(url, timeout=5, allow_redirects=False)
+            if response.status_code != 200:
+                raise ValueError("Unable to fetch JWKS")
+            jwks = response.json()
+            if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
+                raise TypeError("Malformed JWKS")
+            keys = {
+                key["kid"]: jwk.construct(key, algorithm="RS256")
+                for key in jwks["keys"]
+                if isinstance(key, dict)
+                and isinstance(key.get("kid"), str)
+                and key.get("kty") == "RSA"
+                and key.get("alg", "RS256") == "RS256"
+                and key.get("use", "sig") == "sig"
+            }
+            if not keys:
+                raise ValueError("No signing keys")
+        except (requests.RequestException, JOSEError, TypeError, ValueError) as exc:
+            raise HTTPException(503, "Authentication unavailable") from exc
+
+        _cached_url = url
+        _cached_at = time.monotonic()
+        _cached_keys = keys
+        return keys.get(kid)
 
 
-def verify_bearer(authorization: str | None = Header(default=None)):
-    import logging
-    logger = logging.getLogger(__name__)
-    
-    if not authorization or not authorization.lower().startswith("bearer "):
-        logger.error("[AUTH] Missing bearer token")
-        raise HTTPException(status_code=401, detail="Missing bearer token")
-    
-    token = authorization.split(" ", 1)[1]
-    
+def verify_bearer(authorization: str | None = Header(default=None)) -> dict:
+    if not isinstance(authorization, str) or not authorization.lower().startswith(
+        "bearer "
+    ):
+        raise HTTPException(401, "Missing bearer token")
+    token = authorization[7:].strip()
     try:
-        # Get token header and payload
+        issuer, url = _clerk_endpoints()
+    except ValueError as exc:
+        raise HTTPException(503, "Authentication unavailable") from exc
+
+    try:
         header = jwt.get_unverified_header(token)
         kid = header.get("kid")
-        
-        # Try with configured JWKS first
-        try:
-            jwks = _get_jwks()
-            key = next((k for k in jwks.get("keys", []) if k.get("kid") == kid), None)
-            
-            if key:
-                logger.info(f"[AUTH] Found KID in configured JWKS: {kid}")
-                alg = key.get("alg", "RS256")
-                claims = jwt.decode(token, key, algorithms=[alg], options={"verify_aud": False})
-                return claims
-            
-            # KID not found in configured JWKS, try token's issuer
-            logger.warning(f"[AUTH] KID {kid} not found in configured JWKS, trying token issuer")
-        except Exception as e:
-            logger.warning(f"[AUTH] Failed to get/use configured JWKS: {e}, trying token issuer")
-        
-        # Fallback: Try to get JWKS from the token's issuer
-        try:
-            unverified = jwt.get_unverified_claims(token)
-            token_issuer = unverified.get("iss")
-            
-            if token_issuer:
-                logger.info(f"[AUTH] Trying token issuer: {token_issuer}")
-                issuer = token_issuer.rstrip("/")
-                fallback_jwks_url = f"{issuer}/.well-known/jwks.json"
-                
-                resp = requests.get(fallback_jwks_url, timeout=5)
-                if resp.status_code == 200:
-                    fallback_jwks = resp.json()
-                    fallback_key = next((k for k in fallback_jwks.get("keys", []) if k.get("kid") == kid), None)
-                    
-                    if fallback_key:
-                        logger.info(f"[AUTH] Found KID in token issuer JWKS: {kid}")
-                        alg = fallback_key.get("alg", "RS256")
-                        claims = jwt.decode(token, fallback_key, algorithms=[alg], options={"verify_aud": False})
-                        return claims
-                    else:
-                        available_kids = [k.get("kid") for k in fallback_jwks.get("keys", [])]
-                        logger.error(f"[AUTH] KID {kid} not found in token issuer. Available: {available_kids}")
-                else:
-                    logger.error(f"[AUTH] Failed to fetch JWKS from token issuer: HTTP {resp.status_code}")
-        except Exception as e:
-            logger.error(f"[AUTH] Error trying token issuer: {e}")
-        
-        raise HTTPException(status_code=401, detail="Token verification failed: Unknown KID")
-    except HTTPException:
-        raise
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="Token expired")
-    except jwt.JWTError as e:
-        raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
-    except Exception as e:
-        import logging
+        if header.get("alg") != "RS256" or not isinstance(kid, str) or not kid.strip():
+            raise ValueError("Invalid signing header")
+        key = _signing_key(url, kid)
+        if key is None:
+            raise ValueError("Unknown signing key")
 
-        logger = logging.getLogger(__name__)
-        logger.error(f"Token verification error: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=401, detail=f"Token verification failed: {str(e)}"
+        audience = os.getenv("CLERK_AUDIENCE", "").strip() or None
+        claims = jwt.decode(
+            token,
+            key,
+            algorithms=["RS256"],
+            issuer=issuer,
+            audience=audience,
+            options={
+                "require_iss": True,
+                "require_sub": True,
+                "require_exp": True,
+                "verify_aud": bool(audience),
+                "require_aud": bool(audience),
+            },
         )
+        parties = {
+            party.strip()
+            for party in os.getenv("CLERK_AUTHORIZED_PARTIES", "").split(",")
+            if party.strip()
+        }
+        if (
+            not claims["sub"].strip()
+            or claims.get("sts") == "pending"
+            or claims["exp"] <= time.time()
+            or (parties and claims.get("azp") not in parties)
+        ):
+            raise ValueError("Invalid session")
+        return claims
+    except (JOSEError, ValueError, TypeError, OverflowError) as exc:
+        raise HTTPException(401, "Invalid or expired token") from exc
 
 
 def get_user_id_from_claims(claims: dict, token: str) -> int | None:
-    """
-    Extract user_id from JWT claims by calling Go backend API.
-    The Go backend handles user creation automatically.
-
-    Args:
-        claims: JWT claims dictionary
-        token: The JWT bearer token to use for API calls
-
-    Returns:
-        The database user_id, or None if unable to retrieve
-    """
-    import logging
-    import requests
-    import os
-
-    logger = logging.getLogger(__name__)
-
-    clerk_id = claims.get("sub")
-    if not clerk_id:
-        logger.warning("No 'sub' claim found in JWT token")
+    """Resolve the verified subject through Go, which owns learner IDs."""
+    if not claims.get("sub") or not token:
         return None
-
-    # Get Go backend URL from environment
-    go_backend_url = os.getenv("GO_BACKEND_URL", "http://localhost:8080")
-
+    backend = os.getenv("GO_BACKEND_URL", "http://localhost:8080").rstrip("/")
     try:
-        # Call Go backend /api/langportal/users/me endpoint
-        # This will automatically create the user if they don't exist
+        _validate_url(backend, allow_http=True)
         response = requests.get(
-            f"{go_backend_url}/api/langportal/users/me",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-            },
+            f"{backend}/api/langportal/users/me",
+            headers={"Authorization": f"Bearer {token}"},
             timeout=5,
+            allow_redirects=False,
         )
-
-        if response.status_code == 200:
-            user_data = response.json()
-            # Go backend returns nested structure: {"user": {"id": 1, ...}, "settings": {...}, "roles": [...]}
-            user_id = None
-            if "user" in user_data and isinstance(user_data["user"], dict):
-                user_id = user_data["user"].get("id")
-            elif "id" in user_data:
-                user_id = user_data.get("id")
-            elif "user_id" in user_data:
-                user_id = user_data.get("user_id")
-
-            if user_id:
-                logger.info(
-                    f"Retrieved user_id {user_id} for Clerk ID {clerk_id} from Go backend"
-                )
-                return int(user_id)
-            else:
-                logger.warning(f"Go backend response missing user_id: {user_data}")
-                return None
-        elif response.status_code == 401:
-            logger.error(f"Go backend returned 401 for Clerk ID {clerk_id}")
+        if response.status_code != 200:
             return None
-        else:
-            logger.error(
-                f"Go backend returned status {response.status_code} for Clerk ID {clerk_id}: {response.text}"
-            )
+        data = response.json()
+        if not isinstance(data, dict):
             return None
-    except requests.exceptions.RequestException as e:
-        logger.error(f"Failed to call Go backend API for Clerk ID {clerk_id}: {e}")
+        user = data.get("user", data)
+        if (
+            not isinstance(user, dict)
+            or user.get("clerk_id", claims["sub"]) != claims["sub"]
+        ):
+            return None
+        user_id = user.get("id", user.get("user_id"))
+        if isinstance(user_id, str) and user_id.isdecimal():
+            user_id = int(user_id)
+        return user_id if type(user_id) is int and user_id > 0 else None
+    except (requests.RequestException, ValueError):
         return None

@@ -4,9 +4,8 @@ import (
 	"lang-portal/internal/repositories"
 )
 
-// getWordsFromStore retrieves words from the store and converts them
-func (h *WordsHandler) getWordsFromStore(page, pageSize int) ([]Word, int64, error) {
-	words, total, err := h.Store.List(page, pageSize)
+func (h *WordsHandler) getWordsFromStore(userID int64, page, pageSize int) ([]Word, int64, error) {
+	words, total, err := h.Store.List(userID, page, pageSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -15,7 +14,6 @@ func (h *WordsHandler) getWordsFromStore(page, pageSize int) ([]Word, int64, err
 	return converted, total, nil
 }
 
-// searchWordsFromStore searches words from the store and converts them
 func (h *WordsHandler) searchWordsFromStore(params repositories.SearchWordsParams) ([]Word, int64, error) {
 	words, total, err := h.Store.Search(params)
 	if err != nil {
@@ -26,7 +24,6 @@ func (h *WordsHandler) searchWordsFromStore(params repositories.SearchWordsParam
 	return converted, total, nil
 }
 
-// calculateTotalPages calculates total pages from total count and page size
 func calculateTotalPages(total int64, pageSize int) int64 {
 	if pageSize <= 0 {
 		return 0

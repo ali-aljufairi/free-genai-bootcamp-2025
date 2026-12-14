@@ -8,17 +8,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// SpeechHandler handles speech study operations
 type SpeechHandler struct {
 	db *gorm.DB
 }
 
-// NewSpeechHandler creates a new instance of SpeechHandler
 func NewSpeechHandler(db *gorm.DB) *SpeechHandler {
 	return &SpeechHandler{db: db}
 }
 
-// SaveSpeechStudySession saves a speech study session to the database
 func (h *SpeechHandler) SaveSpeechStudySession(c *fiber.Ctx) error {
 	var input struct {
 		SessionID                string `json:"session_id"`
@@ -35,7 +32,6 @@ func (h *SpeechHandler) SaveSpeechStudySession(c *fiber.Ctx) error {
 		})
 	}
 
-	// Get user ID from context (set by auth middleware)
 	userID, err := h.getUserID(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
@@ -43,7 +39,6 @@ func (h *SpeechHandler) SaveSpeechStudySession(c *fiber.Ctx) error {
 		})
 	}
 
-	// Create payload with session data
 	payload := map[string]interface{}{
 		"transcription":              input.Transcription,
 		"analysis":                   input.Analysis,
@@ -60,8 +55,6 @@ func (h *SpeechHandler) SaveSpeechStudySession(c *fiber.Ctx) error {
 		})
 	}
 
-	// Insert session into enhanced_study_sessions
-	// Use "mixed" as session_type since speech study is a mixed activity
 	var sessionID int64
 	err = h.db.Raw(`
 		INSERT INTO enhanced_study_sessions 
@@ -83,9 +76,7 @@ func (h *SpeechHandler) SaveSpeechStudySession(c *fiber.Ctx) error {
 	})
 }
 
-// getUserID gets user ID from context - requires authentication
 func (h *SpeechHandler) getUserID(c *fiber.Ctx) (int64, error) {
-	// Get user ID from context (set by auth middleware)
 	userIDInterface := c.Locals("user_id")
 	if userIDInterface == nil {
 		return 0, fmt.Errorf("user not authenticated")
@@ -98,24 +89,3 @@ func (h *SpeechHandler) getUserID(c *fiber.Ctx) (int64, error) {
 
 	return userID, nil
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

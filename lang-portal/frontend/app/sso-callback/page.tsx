@@ -1,16 +1,11 @@
-"use client";
+import { AuthPage } from "@/components/auth/auth-page"
 
-import { AuthenticateWithRedirectCallback } from "@clerk/nextjs";
+export const metadata = {
+  title: "Completing sign-in",
+  alternates: { canonical: null },
+  robots: { index: false, follow: false },
+}
 
 export default function SSOCallbackPage() {
-    return (
-        <>
-            <AuthenticateWithRedirectCallback
-                signInForceRedirectUrl="/study"
-                signUpForceRedirectUrl="/pricing"
-            />
-            {/* Required for sign-up flows with bot protection */}
-            <div id="clerk-captcha" />
-        </>
-    );
+  return <AuthPage mode="sso-callback" />
 }

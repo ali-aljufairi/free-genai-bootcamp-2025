@@ -12,6 +12,14 @@ on:
             - "k8s/service.yaml"
     workflow_dispatch:
         inputs:
+            build_only:
+              description: "Publish only the commit image, without updating latest or deploying"
+              type: boolean
+              default: false
+            build_planner:
+              description: "Also build the planner image in build-only mode"
+              type: boolean
+              default: false
             deploy_only:
                 description: "Skip build and deploy existing images"
                 required: false
@@ -21,7 +29,7 @@ on:
 env:
     REGISTRY: ghcr.io
     OWNER: ${{ github.repository_owner }}
-    IMAGE_TAG: latest
+    IMAGE_TAG: ${{ inputs.deploy_only && 'latest' || github.sha }}
 
 jobs:
     build-and-push-api:
@@ -32,11 +40,25 @@ jobs:
             packages: write
 
         outputs:
-            api_image: ${{ steps.meta-api.outputs.tags }}
+            schema_changed: ${{ steps.changes.outputs.schema_changed }}
 
         steps:
             - name: Checkout repository
               uses: actions/checkout@v4
+              with:
+                  fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+
+            - name: Detect schema changes
+              if: github.event_name == 'push'
+              id: changes
+              env:
+                  BEFORE: ${{ github.event.before }}
+              run: |
+                  if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- lang-portal/internal/database/migrations; then
+                    echo "schema_changed=false" >> "$GITHUB_OUTPUT"
+                  else
+                    echo "schema_changed=true" >> "$GITHUB_OUTPUT"
+                  fi
 
             - name: Log in to the Container registry
               uses: docker/login-action@v3
@@ -54,15 +76,8 @@ jobs:
               with:
                   images: ${{ env.REGISTRY }}/${{ env.OWNER }}/lang-portal-api
                   tags: |
-                      type=sha,prefix=
-                      type=raw,value=latest,enable={{is_default_branch}}
-
-            - name: Prepare environment files
-              run: |
-                  cd lang-portal
-                  if [ -f .env.example ]; then
-                    cp .env.example .env
-                  fi
+                      type=sha,format=long,prefix=
+                      type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' && !inputs.build_only }}
 
             - name: Build and push API image
               uses: docker/build-push-action@v5
@@ -75,10 +90,37 @@ jobs:
                   cache-from: type=gha
                   cache-to: type=gha,mode=max
 
+    build-planner:
+        if: github.event_name == 'workflow_dispatch' && inputs.build_only && inputs.build_planner && !inputs.deploy_only
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/agent-build.yml
+        with:
+            build_only: true
+
+    migrate:
+        needs: build-and-push-api
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-and-push-api.outputs.schema_changed == 'true'
+        permissions:
+            contents: read
+            id-token: write
+        uses: ./.github/workflows/migrate.yml
+        secrets:
+            TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+            TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+            KUBECONFIG: ${{ secrets.KUBECONFIG }}
+            DB_USER: ${{ secrets.DB_USER }}
+            DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+            DB_NAME: ${{ secrets.DB_NAME }}
+
     deploy-api:
         runs-on: ubuntu-latest
-        needs: [build-and-push-api]
-        if: always() && (needs.build-and-push-api.result == 'success' || github.event.inputs.deploy_only == 'true') && github.ref == 'refs/heads/main'
+        needs: [build-and-push-api, migrate]
+        if: >-
+            always() && !cancelled() && !inputs.build_only && github.ref == 'refs/heads/main' &&
+            (needs.build-and-push-api.result == 'success' || inputs.deploy_only) &&
+            (needs.build-and-push-api.outputs.schema_changed != 'true' || needs.migrate.result == 'success')
         permissions:
             contents: read
             id-token: write
@@ -86,6 +128,11 @@ jobs:
         steps:
             - name: Checkout repository
               uses: actions/checkout@v4
+
+            - name: Set up kubectl
+              uses: azure/setup-kubectl@v4
+              with:
+                  version: "v1.33.6"
 
             - name: Connect to Tailscale
               uses: tailscale/github-action@v4
@@ -102,22 +149,14 @@ jobs:
                   echo "Tailscale IP:"
                   tailscale ip -4
 
-            - name: Set up kubectl
-              uses: azure/setup-kubectl@v4
-              with:
-                  version: "latest"
-
             - name: Configure kubectl for K3s via Tailscale
               run: |
                   mkdir -p ~/.kube
-                  # Decode base64-encoded kubeconfig and write to file
-                  # GitHub Actions automatically redacts secrets from logs
                   if ! echo "${{ secrets.KUBECONFIG }}" | base64 -d > ~/.kube/config; then
                     echo "ERROR: Failed to decode KUBECONFIG secret"
                     exit 1
                   fi
                   chmod 600 ~/.kube/config
-                  # Verify config file was created and is not empty
                   if [ ! -s ~/.kube/config ]; then
                     echo "ERROR: KUBECONFIG file is empty or missing"
                     exit 1
@@ -132,17 +171,14 @@ jobs:
 
             - name: Update API deployment
               run: |
-                  # Always use latest tag on main branch (pushed by docker/build-push-action)
-                  API_IMAGE="${{ env.REGISTRY }}/${{ env.OWNER }}/lang-portal-api:latest"
+                  API_IMAGE="${{ env.REGISTRY }}/${{ env.OWNER }}/lang-portal-api:${{ env.IMAGE_TAG }}"
 
                   echo "Deploying API image: $API_IMAGE"
 
-                  # Update deployment with new image
                   kubectl set image deployment/lang-portal-api \
                     lang-portal-api=$API_IMAGE \
                     -n sorami
 
-                  # Force rollout restart to ensure pod is replaced
                   echo "Forcing rollout restart for API deployment..."
                   kubectl rollout restart deployment/lang-portal-api -n sorami
 

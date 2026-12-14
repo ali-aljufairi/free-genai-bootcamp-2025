@@ -1,0 +1,129 @@
+.pricing,
+.billing {
+  container-type: inline-size;
+  border-bottom: 1px solid var(--border);
+}
+
+.pricing {
+  padding-bottom: 2rem;
+  margin-bottom: 2rem;
+}
+
+.billing {
+  padding-block: 1.2rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(22rem, 45%);
+  gap: 1.6rem;
+  align-items: center;
+}
+
+.row h2 {
+  font-size: clamp(1.45rem, 2.8cqw, 2.15rem);
+  font-weight: 660;
+  line-height: 1.16;
+  letter-spacing: -0.035em;
+}
+
+.row h3 {
+  font-size: clamp(1rem, 2cqw, 1.16rem);
+  line-height: 1.35;
+  font-weight: 565;
+}
+
+.row p {
+  margin-top: 0.4rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.row time {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.row > :is(a, button, .actions) {
+  justify-self: end;
+}
+
+.form {
+  min-width: 0;
+}
+
+.form label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 580;
+}
+
+.actions,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.actions {
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.row :global(.text-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.controls input {
+  min-width: 0;
+  flex: 1;
+  min-height: 3rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--input);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 1rem;
+}
+
+.controls input:hover {
+  border-color: var(--primary);
+}
+
+.controls input[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+.form [role="alert"] {
+  color: var(--destructive);
+}
+
+@container (max-width: 48rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .row > :is(a, button, .actions) {
+    justify-self: start;
+  }
+}
+
+@container (max-width: 30rem) {
+  .controls,
+  .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .row > :is(a, button, .actions) {
+    width: 100%;
+  }
+
+  .actions :global(.text-link) {
+    justify-self: center;
+  }
+}

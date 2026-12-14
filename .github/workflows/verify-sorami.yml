@@ -1,0 +1,61 @@
+name: Verify Sorami
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    # Playwright can't install Chromium on ubuntu-latest (26.04) yet, so stay on 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lang-portal/frontend
+    env:
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_Y2xlcmsuc29yYW1pLmV4YW1wbGUk
+      CLERK_SECRET_KEY: sk_live_fixture_placeholder
+      NEXT_TELEMETRY_DISABLED: '1'
+      PLT_SERVER_LOGGER_LEVEL: info
+      PLT_NEXT_WORKERS: '1'
+      PORT: '3000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+      - run: npm install --global pnpm@10.19.0
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm test:offline
+      - run: pnpm build:k8s
+      - run: pnpm exec tsc --noEmit --incremental false
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:browser
+  portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: lang-portal/go.mod
+          cache-dependency-path: lang-portal/go.sum
+      - run: docker pull postgres:17-alpine
+      - run: bash scripts/test-portal.sh
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.13.5
+      - run: uv sync --project agent --frozen --no-dev
+      - run: uv sync --project writing-practice --frozen --no-dev
+      - run: bash scripts/test-python.sh

@@ -1,49 +1,21 @@
-import { NextRequest } from 'next/server'
-import { proxyToBackend } from '@/lib/api-proxy'
+import type { NextRequest } from "next/server"
+import { proxyToBackend, type ProxyOptions } from "@/lib/api-proxy"
+import { createErrorResponse } from "@/lib/api-utils"
+import { encodeServicePath } from "@/lib/server/service-url"
 
-async function getSubPath(params: Promise<{ path: string[] }> | { path: string[] }): Promise<string> {
-  const resolvedParams = params instanceof Promise ? await params : params;
-  return '/' + (resolvedParams.path?.join('/') || '');
+function handler(method: ProxyOptions["method"]) {
+  return async (request: NextRequest, context: { params: Promise<{ path: string[] }> }) => {
+    const path = encodeServicePath((await context.params).path)
+    if (!path) return createErrorResponse("Invalid service path", "INVALID_PATH", 400)
+    return proxyToBackend(request, {
+      backendPath: `/api/langportal/${path}${request.nextUrl.search}`,
+      method,
+    })
+  }
 }
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> | { path: string[] } }) {
-  const subPath = await getSubPath(params);
-  return proxyToBackend(request, {
-    backendPath: `/api/langportal${subPath}${request.nextUrl.search}`,
-    method: 'GET',
-  })
-}
-
-export async function POST(request: NextRequest, { params }: { params: Promise<{ path: string[] }> | { path: string[] } }) {
-  const subPath = await getSubPath(params);
-  return proxyToBackend(request, {
-    backendPath: `/api/langportal${subPath}${request.nextUrl.search}`,
-    method: 'POST',
-  })
-}
-
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ path: string[] }> | { path: string[] } }) {
-  const subPath = await getSubPath(params);
-  return proxyToBackend(request, {
-    backendPath: `/api/langportal${subPath}${request.nextUrl.search}`,
-    method: 'PUT',
-  })
-}
-
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ path: string[] }> | { path: string[] } }) {
-  const subPath = await getSubPath(params);
-  return proxyToBackend(request, {
-    backendPath: `/api/langportal${subPath}${request.nextUrl.search}`,
-    method: 'PATCH',
-  })
-}
-
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ path: string[] }> | { path: string[] } }) {
-  const subPath = await getSubPath(params);
-  return proxyToBackend(request, {
-    backendPath: `/api/langportal${subPath}${request.nextUrl.search}`,
-    method: 'DELETE',
-  })
-}
-
-
+export const GET = handler("GET")
+export const POST = handler("POST")
+export const PUT = handler("PUT")
+export const DELETE = handler("DELETE")
+export const PATCH = handler("PATCH")

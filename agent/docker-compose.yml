@@ -1,70 +1,22 @@
 services:
-  # Streamlit service
-  shopping_agent_ui:
-    image: ${REGISTRY:-ghcr.io}/${OWNER:-$GITHUB_REPOSITORY_OWNER}/shopping-agent-ui:${TAG:-latest}
+  planner:
     build:
       context: .
-      dockerfile: .docker/Dockerfile.streamlit.multistage
-    ports:
-      - "${AGENT_UI_PORT:-8503}:8503"
-    volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
+      target: api
+    env_file: .env
     environment:
-      # Add any environment variables your app needs here
-      - UV_COMPILE_BYTECODE=1
-      - UV_LINK_MODE=copy
-      - SERVICE_TYPE=streamlit
-      - REGISTRY=ghcr.io
-      - OWNER=$${GITHUB_REPOSITORY_OWNER,,}  # Force lowercase conversion
-    # These are optional settings you might want to consider:
-    restart: unless-stopped
-    # For development, uncomment the 'develop' section below:
-    develop:
-      watch:
-        - action: sync
-          path: .
-          target: /app
-          ignore:
-            - .venv/
-        - action: rebuild
-          path: ./pyproject.toml
-
-  # FastAPI service
-  shopping_agent_api:
-    image: ${REGISTRY:-ghcr.io}/${OWNER:-$GITHUB_REPOSITORY_OWNER}/shopping-agent-api:${TAG:-latest}
+      GO_BACKEND_URL: http://app:8080
+    ports:
+      - "127.0.0.1:${AGENT_API_PORT:-8002}:8002"
+  streamlit:
+    profiles: [dev]
     build:
       context: .
-      dockerfile: .docker/Dockerfile.fastapi.multistage
+      target: streamlit
+    env_file: .env
     ports:
-      - "${AGENT_API_PORT:-8002}:8002"
-    volumes:
-      # Mount data directory for persistence
-      - ./data:/app/data
-      - ./logs:/app/logs
-    environment:
-      # Add any environment variables your app needs here
-      - UV_COMPILE_BYTECODE=1
-      - UV_LINK_MODE=copy
-      - SERVICE_TYPE=fastapi
-      - REGISTRY=ghcr.io
-      - OWNER=$${GITHUB_REPOSITORY_OWNER,,}  # Force lowercase conversion
-    # These are optional settings you might want to consider:
-    restart: unless-stopped
-    develop:
-      watch:
-        - action: sync
-          path: .
-          target: /app
-          ignore:
-            - .venv/
-        - action: rebuild
-          path: ./pyproject.toml
-
-volumes:
-  fastapi_venv:
-  streamlit_venv:
-
+      - "127.0.0.1:${AGENT_UI_PORT:-8503}:8503"
 networks:
-  app-network:
-    driver: bridge
+  default:
+    external: true
+    name: sorami-network

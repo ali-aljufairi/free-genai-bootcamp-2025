@@ -1,5 +1,5 @@
 """
-Utilities package for ShopGenie application
+Sorami study planner utilities.
 """
 
 from config import DEBUG

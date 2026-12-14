@@ -3,11 +3,14 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
 	"lang-portal/internal/config"
 	"lang-portal/internal/database/models"
 	"lang-portal/internal/handlers/kanji"
-	"strconv"
-	"time"
+	"lang-portal/internal/repositories"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
@@ -17,25 +20,22 @@ type ContentSearchHandler struct {
 	DB *gorm.DB
 }
 
-// ContentSearchRequest represents unified content search parameters
 type ContentSearchRequest struct {
 	Query       string `json:"query" query:"q"`
-	ContentType string `json:"content_type" query:"type"` // kanji, word, grammar, all
+	ContentType string `json:"content_type" query:"type"`
 	JLPTLevel   *int   `json:"jlpt_level" query:"jlpt"`
 	Limit       *int   `json:"limit" query:"limit"`
 	Offset      *int   `json:"offset" query:"offset"`
 }
 
-// ContentSearchResult represents a unified search result
 type ContentSearchResult struct {
-	Type         string      `json:"type"` // kanji, word, grammar
+	Type         string      `json:"type"`
 	ID           int         `json:"id"`
 	Content      interface{} `json:"content"`
 	Relevance    float64     `json:"relevance"`
 	MatchedField string      `json:"matched_field"`
 }
 
-// UnifiedSearchResponse represents the response for unified content search
 type UnifiedSearchResponse struct {
 	Results     []ContentSearchResult `json:"results"`
 	Total       int64                 `json:"total"`
@@ -50,237 +50,151 @@ func NewContentSearchHandler(db *gorm.DB) *ContentSearchHandler {
 	return &ContentSearchHandler{DB: db}
 }
 
-// SearchContent performs unified search across all content types
 func (h *ContentSearchHandler) SearchContent(c *fiber.Ctx) error {
 	var req ContentSearchRequest
 	if err := c.QueryParser(&req); err != nil {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid query parameters"})
 	}
-
+	req.Query = strings.TrimSpace(req.Query)
 	if req.Query == "" {
 		return c.Status(400).JSON(fiber.Map{"error": "Search query is required"})
 	}
-
-	// Set defaults
-	if req.ContentType == "" {
-		req.ContentType = "all"
-	}
-
-	limit := 50
-	if req.Limit != nil && *req.Limit > 0 && *req.Limit <= 100 {
-		limit = *req.Limit
-	}
-
-	offset := 0
-	if req.Offset != nil && *req.Offset >= 0 {
-		offset = *req.Offset
-	}
-
-	var results []ContentSearchResult
-	var total int64
-
 	switch req.ContentType {
-	case "kanji":
-		results, total = h.searchKanji(req.Query, req.JLPTLevel, limit, offset)
-	case "word":
-		results, total = h.searchWords(req.Query, req.JLPTLevel, limit, offset)
-	case "grammar":
-		results, total = h.searchGrammar(req.Query, limit, offset)
-	case "all":
-		results, total = h.searchAll(req.Query, req.JLPTLevel, limit, offset)
+	case "":
+		req.ContentType = "all"
+	case "all", "kanji", "word", "grammar":
 	default:
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid content type"})
 	}
 
-	response := UnifiedSearchResponse{
-		Results:     results,
-		Total:       total,
-		Limit:       limit,
-		Offset:      offset,
-		HasMore:     offset+limit < int(total),
-		Query:       req.Query,
-		ContentType: req.ContentType,
+	page := UnifiedSearchResponse{Results: []ContentSearchResult{}, Limit: 50, Query: req.Query, ContentType: req.ContentType}
+	if req.Limit != nil && *req.Limit > 0 && *req.Limit <= 100 {
+		page.Limit = *req.Limit
 	}
-
-	return c.JSON(response)
+	if req.Offset != nil && *req.Offset >= 0 {
+		page.Offset = *req.Offset
+	}
+	if err := searchContent(h.DB.WithContext(c.UserContext()), &page, req.JLPTLevel); err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Could not search learning content"})
+	}
+	page.HasMore = int64(page.Offset) < page.Total-int64(len(page.Results))
+	return c.JSON(page)
 }
 
-// searchKanji searches for kanji content
-func (h *ContentSearchHandler) searchKanji(query string, jlptLevel *int, limit, offset int) ([]ContentSearchResult, int64) {
-	var results []ContentSearchResult
-	dbQuery := h.DB.Model(&kanji.KanjiModel{})
-
-	// Apply search filters
-	dbQuery = dbQuery.Where("character = ? OR ? = ANY(meanings) OR heisig_en ILIKE ?",
-		query, query, "%"+query+"%")
-
-	if jlptLevel != nil {
-		dbQuery = dbQuery.Where("jlpt = ?", *jlptLevel)
+func appendMatches[T any](page *UnifiedSearchResponse, db *gorm.DB, result func(T) ContentSearchResult) error {
+	var count int64
+	if err := db.Count(&count).Error; err != nil {
+		return err
+	}
+	skip := max(int64(page.Offset)-page.Total, 0)
+	page.Total += count
+	remaining := page.Limit - len(page.Results)
+	if skip >= count || remaining == 0 {
+		return nil
 	}
 
-	var kanjiModels []kanji.KanjiModel
-	var total int64
-	dbQuery.Count(&total)
-	dbQuery.Limit(limit).Offset(offset).Order("frequency ASC NULLS LAST").Find(&kanjiModels)
+	var items []T
+	if err := db.Limit(remaining).Offset(int(skip)).Find(&items).Error; err != nil {
+		return err
+	}
+	for _, item := range items {
+		page.Results = append(page.Results, result(item))
+	}
+	return nil
+}
 
-	for _, k := range kanjiModels {
-		relevance := 1.0
-		matchedField := "character"
-
-		if k.Character == query {
-			relevance = 1.0
-			matchedField = "character"
-		} else if containsString([]string(k.Meanings), query) {
-			relevance = 0.8
-			matchedField = "meaning"
-		} else if k.HeisigEn != nil && containsString([]string{*k.HeisigEn}, query) {
-			relevance = 0.6
-			matchedField = "heisig"
+func searchContent(db *gorm.DB, page *UnifiedSearchResponse, level *int) error {
+	term := page.Query
+	escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(term)
+	pattern := "%" + escaped + "%"
+	lower := strings.ToLower(term)
+	contains := func(value string) bool { return strings.Contains(strings.ToLower(value), lower) }
+	if page.ContentType == "all" || page.ContentType == "kanji" {
+		q := db.Model(&kanji.KanjiModel{}).
+			Where(`character = ? OR heisig_en ILIKE ? OR EXISTS (
+                 SELECT 1 FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(meanings) = 'array' THEN meanings ELSE '[]'::jsonb END
+                 ) AS m(value) WHERE m.value ILIKE ?
+             )`, term, pattern, pattern).Order("frequency ASC NULLS LAST, id ASC")
+		if level != nil {
+			q = q.Where("jlpt = ?", *level)
 		}
-
-		results = append(results, ContentSearchResult{
-			Type:         "kanji",
-			ID:           k.ID,
-			Content:      k,
-			Relevance:    relevance,
-			MatchedField: matchedField,
+		err := appendMatches(page, q, func(k kanji.KanjiModel) ContentSearchResult {
+			hit := ContentSearchResult{Type: "kanji", ID: k.ID, Content: k, Relevance: 0.6, MatchedField: "heisig"}
+			if k.Character == term {
+				hit.MatchedField, hit.Relevance = "character", 1
+			} else {
+				for _, meaning := range k.Meanings {
+					if contains(meaning) {
+						hit.MatchedField, hit.Relevance = "meaning", 0.8
+						break
+					}
+				}
+			}
+			return hit
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if page.ContentType == "all" || page.ContentType == "word" {
+		q := db.Model(&models.Word{}).Omit("Embedding", "RawData").
+			Where("kana ILIKE ? OR kanji ILIKE ? OR romaji ILIKE ? OR english ILIKE ?", pattern, pattern, pattern, pattern).
+			Order("level ASC, kana ASC, id ASC")
+		if level != nil {
+			q = q.Where("jlpt = ?", *level)
+		}
+		err := appendMatches(page, q, func(w models.Word) ContentSearchResult {
+			hit := ContentSearchResult{Type: "word", ID: int(w.ID), Content: w, Relevance: 0.5, MatchedField: "english"}
+			switch {
+			case w.Kana == term || w.Kanji != nil && *w.Kanji == term:
+				hit.MatchedField, hit.Relevance = "japanese", 1
+			case strings.EqualFold(w.Romaji, term):
+				hit.MatchedField, hit.Relevance = "romaji", 0.9
+			case strings.EqualFold(w.English, term):
+				hit.Relevance = 0.8
+			case contains(w.Kana) || w.Kanji != nil && contains(*w.Kanji):
+				hit.MatchedField = "japanese"
+			case contains(w.Romaji):
+				hit.MatchedField = "romaji"
+			}
+			return hit
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if page.ContentType == "all" || page.ContentType == "grammar" {
+		type grammarMatch struct {
+			repositories.GrammarPoint
+			Meaning *string `json:"meaning"`
+		}
+		q := db.Table("grammar_points AS g").
+			Joins("LEFT JOIN grammar_details d ON d.grammar_id = g.id").
+			Select("g.id, g.key, g.base_form, g.level, g.structure, d.meaning").
+			Where("g.key ILIKE ? OR g.base_form ILIKE ? OR g.structure ILIKE ? OR d.meaning ILIKE ?", pattern, pattern, pattern, pattern).
+			Order("g.level DESC, g.key ASC, g.id ASC")
+		if level != nil {
+			q = q.Where("g.level = ?", fmt.Sprintf("N%d", *level))
+		}
+		return appendMatches(page, q, func(g grammarMatch) ContentSearchResult {
+			hit := ContentSearchResult{Type: "grammar", ID: int(g.ID), Content: g, Relevance: 0.6, MatchedField: "meaning"}
+			switch {
+			case contains(g.BaseForm):
+				hit.MatchedField, hit.Relevance = "base_form", 1
+			case contains(g.Key):
+				hit.MatchedField, hit.Relevance = "key", 0.9
+			case g.Structure != nil && contains(*g.Structure):
+				hit.MatchedField, hit.Relevance = "structure", 0.8
+			}
+			return hit
 		})
 	}
-
-	return results, total
+	return nil
 }
 
-// searchWords searches for word content
-func (h *ContentSearchHandler) searchWords(query string, jlptLevel *int, limit, offset int) ([]ContentSearchResult, int64) {
-	var results []ContentSearchResult
-	dbQuery := h.DB.Model(&models.Word{})
-
-	// Apply search filters
-	dbQuery = dbQuery.Where("kana ILIKE ? OR romaji ILIKE ? OR english ILIKE ?",
-		"%"+query+"%", "%"+query+"%", "%"+query+"%")
-
-	if jlptLevel != nil {
-		dbQuery = dbQuery.Where("level = ?", *jlptLevel)
-	}
-
-	var words []models.Word
-	var total int64
-	dbQuery.Count(&total)
-	dbQuery.Limit(limit).Offset(offset).Order("level ASC, kana ASC").Find(&words)
-
-	for _, w := range words {
-		relevance := 0.5
-		matchedField := "english"
-
-		if w.Kana == query || (w.Kanji != nil && *w.Kanji == query) {
-			relevance = 1.0
-			matchedField = "japanese"
-		} else if w.Romaji == query {
-			relevance = 0.9
-			matchedField = "romaji"
-		} else if w.English == query {
-			relevance = 0.8
-			matchedField = "english"
-		}
-
-		results = append(results, ContentSearchResult{
-			Type:         "word",
-			ID:           int(w.ID),
-			Content:      w,
-			Relevance:    relevance,
-			MatchedField: matchedField,
-		})
-	}
-
-	return results, total
-}
-
-// searchGrammar searches for grammar content (placeholder - grammar model may not exist)
-func (h *ContentSearchHandler) searchGrammar(query string, limit, offset int) ([]ContentSearchResult, int64) {
-	// Placeholder implementation - grammar model may need to be created
-	return []ContentSearchResult{}, 0
-}
-
-// searchAll searches across all content types
-func (h *ContentSearchHandler) searchAll(query string, jlptLevel *int, limit, offset int) ([]ContentSearchResult, int64) {
-	var allResults []ContentSearchResult
-
-	// Search each content type
-	kanjiResults, kanjiTotal := h.searchKanji(query, jlptLevel, limit/3, 0)
-	wordResults, wordTotal := h.searchWords(query, jlptLevel, limit/3, 0)
-	grammarResults, grammarTotal := h.searchGrammar(query, limit/3, 0)
-
-	// Combine results
-	allResults = append(allResults, kanjiResults...)
-	allResults = append(allResults, wordResults...)
-	allResults = append(allResults, grammarResults...)
-
-	total := kanjiTotal + wordTotal + grammarTotal
-
-	// Apply pagination to combined results
-	start := offset
-	end := offset + limit
-	if start >= len(allResults) {
-		start = len(allResults)
-	}
-	if end > len(allResults) {
-		end = len(allResults)
-	}
-
-	if start < len(allResults) {
-		allResults = allResults[start:end]
-	} else {
-		allResults = []ContentSearchResult{}
-	}
-
-	return allResults, total
-}
-
-// GetContentRecommendations returns content recommendations based on user level
-func (h *ContentSearchHandler) GetContentRecommendations(c *fiber.Ctx) error {
-	userID := c.Params("user_id")
-	if userID == "" {
-		return c.Status(400).JSON(fiber.Map{"error": "User ID is required"})
-	}
-
-	userIDInt, err := strconv.ParseInt(userID, 10, 64)
-	if err != nil {
-		return c.Status(400).JSON(fiber.Map{"error": "Invalid user ID"})
-	}
-
-	// Get user's JLPT level
-	var userLevel int
-	if err := h.DB.Raw("SELECT current_jlpt_level FROM user_settings WHERE user_id = ?", userIDInt).Scan(&userLevel).Error; err != nil {
-		userLevel = 5 // Default to N5 if not found
-	}
-
-	limit := 10
-	if limitStr := c.Query("limit"); limitStr != "" {
-		if limitInt, err := strconv.Atoi(limitStr); err == nil && limitInt > 0 && limitInt <= 50 {
-			limit = limitInt
-		}
-	}
-
-	var recommendations struct {
-		Kanji []kanji.KanjiModel `json:"kanji"`
-		Words []models.Word      `json:"words"`
-	}
-
-	// Get recommended kanji for user's level
-	h.DB.Where("jlpt = ?", userLevel).Order("RANDOM()").Limit(limit / 2).Find(&recommendations.Kanji)
-
-	// Get recommended words for user's level
-	h.DB.Where("level = ?", userLevel).Order("RANDOM()").Limit(limit / 2).Find(&recommendations.Words)
-
-	return c.JSON(recommendations)
-}
-
-// contentStatsCacheKey is the key used in Valkey/Redis for caching stats.
 const contentStatsCacheKey = "content_stats:v1"
 
-// GetContentStats returns statistics about all content.
-// It uses Valkey (if configured) as a read-through cache to avoid
-// expensive COUNT(*) queries on every request.
 func (h *ContentSearchHandler) GetContentStats(c *fiber.Ctx) error {
 	var stats struct {
 		Kanji map[string]int64 `json:"kanji"`
@@ -290,17 +204,14 @@ func (h *ContentSearchHandler) GetContentStats(c *fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 
-	// Try to read from cache if available
 	if cache := config.GetCacheClient(); cache != nil {
 		if data, err := cache.Get(ctx, contentStatsCacheKey).Bytes(); err == nil && len(data) > 0 {
 			if err := json.Unmarshal(data, &stats); err == nil {
 				return c.JSON(stats)
 			}
-			// If unmarshal fails, fall through to recompute and overwrite cache.
 		}
 	}
 
-	// Compute stats from the database
 	stats.Kanji = make(map[string]int64)
 	var totalKanji int64
 	h.DB.Model(&kanji.KanjiModel{}).Count(&totalKanji)
@@ -317,23 +228,11 @@ func (h *ContentSearchHandler) GetContentStats(c *fiber.Ctx) error {
 	h.DB.Model(&models.Word{}).Count(&totalWords)
 	stats.Words["total"] = totalWords
 
-	// Best-effort: write to cache for future requests
 	if cache := config.GetCacheClient(); cache != nil {
 		if data, err := json.Marshal(stats); err == nil {
-			// Cache for 5 minutes; failure is non-fatal.
 			_ = cache.Set(ctx, contentStatsCacheKey, data, 5*time.Minute).Err()
 		}
 	}
 
 	return c.JSON(stats)
-}
-
-// Helper function to check if a slice contains a string
-func containsString(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
-		}
-	}
-	return false
 }

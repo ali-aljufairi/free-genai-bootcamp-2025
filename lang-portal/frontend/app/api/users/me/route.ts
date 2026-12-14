@@ -1,6 +1,6 @@
-import { NextRequest } from 'next/server';
-import { proxyGet } from '@/lib/api-proxy';
+import { NextRequest } from "next/server"
+import { proxyGet } from "@/lib/api-proxy"
 
 export async function GET(request: NextRequest) {
-  return proxyGet(request, '/api/langportal/users/me');
+  return proxyGet(request, "/api/langportal/users/me")
 }

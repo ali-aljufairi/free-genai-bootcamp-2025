@@ -4,15 +4,15 @@ metadata:
   name: secrets
 type: Opaque
 data:
-  TAVILY_API_KEY: #your api key
-  YOUTUBE_API_KEY: #your api key
-  GMAIL_USER: #your api key
-  GMAIL_PASS: #your api key
-  GROQ_API_KEY: #your api key
-  GEMINI_API_KEY: #your api key
+  TAVILY_API_KEY:
+  YOUTUBE_API_KEY:
+  GMAIL_USER:
+  GMAIL_PASS:
+  GROQ_API_KEY:
+  CLERK_ISSUER:
+  CLERK_JWKS_URL:
   CLERK_SECRET_KEY:
 ---
-### agent ###
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -47,13 +47,12 @@ metadata:
     app: agent
 spec:
   selector:
-    app: agent # Matches the label in the Deployment
+    app: agent
   ports:
     - protocol: TCP
-      port: 80 # The port the service exposes
-      targetPort: 8002 # The port inside the container the service will forward traffic to
+      port: 80
+      targetPort: 8002
 ---
-### lang portal api ###
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -88,13 +87,12 @@ metadata:
     app: lang-portal-api
 spec:
   selector:
-    app: lang-portal-api # Matches the label in the Deployment
+    app: lang-portal-api
   ports:
     - protocol: TCP
-      port: 80 # The port the service exposes
-      targetPort: 8080 # The port inside the container the service will forward traffic to
+      port: 80
+      targetPort: 8080
 ---
-### lang portal frontend ###
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -122,6 +120,19 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
+          env:
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sorami-frontend-openai
+                  key: OPENAI_API_KEY
+                  optional: true
+            - name: GO_BACKEND_URL
+              value: http://lang-portal-api
+            - name: AGENT_SERVICE_URL
+              value: http://agent
+            - name: WRITING_SERVICE_URL
+              value: http://writing-practice
           envFrom:
             - secretRef:
                 name: secrets
@@ -134,54 +145,12 @@ metadata:
     app: lang-portal-frontend
 spec:
   selector:
-    app: lang-portal-frontend # Matches the label in the Deployment
+    app: lang-portal-frontend
   ports:
     - protocol: TCP
-      port: 80 # The port the service exposes
-      targetPort: 3000 # The port inside the container the service will forward traffic to
+      port: 80
+      targetPort: 3000
 ---
-### vocab importer ###
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: vocab-importer
-  labels:
-    app: vocab-importer
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: vocab-importer
-  template:
-    metadata:
-      labels:
-        app: vocab-importer
-    spec:
-      containers:
-        - name: vocab-importer
-          image: "ghcr.io/ali-aljufairi/vocab-importer-api:latest"
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8000
-          envFrom:
-            - secretRef:
-                name: secrets
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: vocab-importer
-  labels:
-    app: vocab-importer
-spec:
-  selector:
-    app: vocab-importer # Matches the label in the Deployment
-  ports:
-    - protocol: TCP
-      port: 80 # The port the service exposes
-      targetPort: 8000 # The port inside the container the service will forward traffic to
----
-### writing practice ###
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -221,79 +190,22 @@ metadata:
     app: writing-practice
 spec:
   selector:
-    app: writing-practice # Matches the label in the Deployment
+    app: writing-practice
   ports:
     - protocol: TCP
-      port: 80 # The port the service exposes
-      targetPort: 8001 # The port inside the container the service will forward traffic to
----
-### quiz gen ###
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: quiz-gen
-  labels:
-    app: quiz-gen
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: quiz-gen
-  template:
-    metadata:
-      labels:
-        app: quiz-gen
-    spec:
-      containers:
-        - name: quiz-gen
-          image: "ghcr.io/ali-aljufairi/quiz-gen-api:latest"
-          imagePullPolicy: Always
-          ports:
-            - containerPort: 8004
-          envFrom:
-            - secretRef:
-                name: secrets
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: quiz-gen
-  labels:
-    app: quiz-gen
-spec:
-  selector:
-    app: quiz-gen # Matches the label in the Deployment
-  ports:
-    - protocol: TCP
-      port: 80 # The port the service exposes
-      targetPort: 8004 # The port inside the container the service will forward traffic to
-# ---
-# For Traefik (default on K3s): Nginx annotations above are ignored. Apply this Middleware
-# and use the Traefik annotation on the Ingress instead of the Nginx ones.
-# apiVersion: traefik.io/v1alpha1
-# kind: Middleware
-# metadata:
-#   name: redirect-https
-#   namespace: sorami
-# spec:
-#   redirectScheme:
-#     scheme: https
-#     permanent: true
-# ---
+      port: 80
+      targetPort: 8001
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: backend-ingress
   annotations:
-    cert-manager.io/issuer: "lets-encrypt-staging" # Use the ClusterIssuer created earlier
-    # Nginx Ingress: ensures HTTP is redirected to HTTPS (omit if using Traefik)
+    cert-manager.io/issuer: "lets-encrypt-staging"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
-    # Traefik (K3s default): use this instead of Nginx annotations; requires the redirect-https Middleware above
-    # traefik.ingress.kubernetes.io/router.middlewares: sorami-redirect-https@kubernetescrd
 spec:
   rules:
-    - host: sorami.aljufairi.org # Replace with your domain
+    - host: sorami.aljufairi.org
       http:
         paths:
           - path: /
@@ -310,35 +222,7 @@ spec:
                 name: lang-portal-api
                 port:
                   number: 80
-          - path: /api/agent
-            pathType: Prefix
-            backend:
-              service:
-                name: agent
-                port:
-                  number: 80
-          - path: /api/vocab-importer
-            pathType: Prefix
-            backend:
-              service:
-                name: vocab-importer
-                port:
-                  number: 80
-          - path: /api/writing
-            pathType: Prefix
-            backend:
-              service:
-                name: writing-practice
-                port:
-                  number: 80
-          - path: /api/quiz-gen
-            pathType: Prefix
-            backend:
-              service:
-                name: quiz-gen
-                port:
-                  number: 80
   tls:
     - hosts:
         - sorami.aljufairi.org
-      secretName: sorami-tls # Name of the secret where cert-manager stores the TLS certificate
+      secretName: sorami-tls

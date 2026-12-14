@@ -1,6 +1,14 @@
 onlyBuiltDependencies:
-  - '@clerk/shared'
-  - '@sentry/cli'
+  - "@clerk/shared"
+  - "@sentry/cli"
   - msgpackr-extract
   - protobufjs
   - sharp
+
+packageExtensions:
+  "@sentry/nextjs@10.78.0":
+    dependencies:
+      "@opentelemetry/core": 2.12.1
+  "@sentry/node@10.78.0":
+    dependencies:
+      "@opentelemetry/core": 2.12.1

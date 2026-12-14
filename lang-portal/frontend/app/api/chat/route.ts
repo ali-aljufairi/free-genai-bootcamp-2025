@@ -1,57 +1,84 @@
-import { model, modelID } from "@/ai/providers";
-import { systemPrompts, SystemPromptID } from "@/ai/prompts";
-import { defaultModel, defaultPrompt } from "@/ai/config";
-import { streamText, UIMessage, convertToModelMessages } from 'ai';
-import { auth } from '@clerk/nextjs/server';
-import { getBackendUrl } from '@/lib/api-utils';
-import { NextResponse } from 'next/server';
-import * as Sentry from '@sentry/nextjs';
+import { readJson } from "@/lib/server/request-body"
+import { tutorModel } from "@/ai/providers"
+import { systemPrompts, type SystemPromptID } from "@/ai/prompts"
+import { availableModels, availablePrompts, defaultModel, defaultPrompt } from "@/ai/config"
+import { studyAccess } from "@/lib/server/study-access"
+import { serviceUrl } from "@/lib/server/service-url"
+import { streamText, convertToModelMessages } from "ai"
+import { z } from "zod"
 
-// Allow streaming responses up to 30 seconds
-export const maxDuration = 30;
+export const maxDuration = 30
 
-// Grammar-focused prompts that should include grammar context
-const GRAMMAR_PROMPTS: SystemPromptID[] = ["Grammar-Explainer", "grammar-focus"];
+const textPart = z.object({ type: z.literal("text"), text: z.string() })
+const chatRequest = z.object({
+  selectedModel: z.enum(availableModels.map((model) => model.id)).default(defaultModel),
+  selectedPrompt: z.enum(availablePrompts.map((prompt) => prompt.id)).default(defaultPrompt),
+  messages: z
+    .array(
+      z.discriminatedUnion("role", [
+        z.object({
+          role: z.literal("user"),
+          parts: z
+            .array(textPart)
+            .min(1)
+            .refine((parts) => parts.some((part) => part.text.trim())),
+        }),
+        z.object({
+          role: z.literal("assistant"),
+          parts: z
+            .array(
+              z.discriminatedUnion("type", [
+                textPart,
+                z.object({ type: z.literal("step-start") }),
+                z.object({ type: z.literal("reasoning"), text: z.string() }),
+              ]),
+            )
+            .transform((parts) => parts.filter((part) => part.type === "text")),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(200)
+    .refine((messages) => messages.at(-1)?.role === "user"),
+})
 
-async function getRecentGrammarContext(): Promise<string> {
+const GRAMMAR_PROMPTS: SystemPromptID[] = ["Grammar-Explainer", "grammar-focus"]
+
+async function getRecentGrammarContext(getToken: () => Promise<string | null>): Promise<string> {
   try {
-    const authResult = await auth();
-    if (!authResult.userId) return "";
-    
-    const token = await authResult.getToken();
-    if (!token) return "";
+    const token = await getToken()
+    if (!token) return ""
 
-    const backendUrl = getBackendUrl();
-    const response = await fetch(`${backendUrl}/api/langportal/grammar/recent?limit=10`, {
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      cache: 'no-store',
-    });
+    const target = serviceUrl("langportal", "/api/langportal/grammar/recent?limit=10")
+    const response = await fetch(target, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      redirect: "error",
+    })
 
-    if (!response.ok) return "";
+    if (!response.ok) return ""
 
-    const recentGrammar = await response.json();
-    
+    const recentGrammar = await response.json()
+
     if (!Array.isArray(recentGrammar) || recentGrammar.length === 0) {
-      return "";
+      return ""
     }
 
-    // Format grammar points for context
     const grammarList = recentGrammar
-      .map((g: any) => `- ${g.key}${g.base_form !== g.key ? ` (${g.base_form})` : ''} (${g.level})${g.structure ? `: ${g.structure}` : ''}`)
-      .join('\n');
+      .map(
+        (g) =>
+          `- ${g.key}${g.base_form !== g.key ? ` (${g.base_form})` : ""} (${g.level})${g.structure ? `: ${g.structure}` : ""}`,
+      )
+      .join("\n")
 
-    return `\n\nRecently Studied Grammar Points:\n${grammarList}\n\nWhen the user asks about grammar, prioritize these recently studied points and use them as examples when relevant.`;
-  } catch (error) {
-    console.error('Failed to fetch recent grammar context:', error);
-    return "";
+    return `\n\nRecently Studied Grammar Points:\n${grammarList}\n\nWhen the user asks about grammar, prioritize these recently studied points and use them as examples when relevant.`
+  } catch {
+    return ""
   }
 }
 
 function addGrammarGuardrails(basePrompt: string, isGrammarPrompt: boolean): string {
-  if (!isGrammarPrompt) return basePrompt;
+  if (!isGrammarPrompt) return basePrompt
 
   const guardrails = `
 
@@ -59,73 +86,42 @@ IMPORTANT GUIDELINES:
 - You MUST only discuss Japanese grammar topics. If the user asks about non-grammar topics (vocabulary meanings, kanji readings, general conversation, etc.), politely redirect them to grammar-related questions.
 - Focus on grammar patterns, structures, usage, and examples.
 - If asked about vocabulary, explain how it relates to grammar patterns instead.
-- Keep all explanations grammar-focused and educational.`;
+- Keep all explanations grammar-focused and educational.`
 
-  return basePrompt + guardrails;
+  return basePrompt + guardrails
 }
 
 export async function POST(req: Request) {
-  // Check API key configuration before processing request
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    Sentry.captureMessage('GROQ_API_KEY not configured', 'error');
-    return NextResponse.json(
-      { error: 'AI service not configured', code: 'CONFIG_ERROR' },
-      { status: 500 }
-    );
+  const session = await studyAccess(req)
+  if (session instanceof Response) return session
+
+  const body = await readJson(req, 512 * 1024)
+  if (body instanceof Response) return body
+  const parsed = chatRequest.safeParse(body)
+  if (!parsed.success) {
+    return Response.json({ error: "Invalid chat request", code: "INVALID_REQUEST" }, { status: 400 })
+  }
+  if (!process.env.GROQ_API_KEY?.trim()) {
+    return Response.json({ error: "AI service not configured", code: "CONFIG_ERROR" }, { status: 500 })
   }
 
-  const {
-    messages,
-    selectedModel = defaultModel, // Default model from config
-    selectedPrompt = defaultPrompt, // Default prompt from config
-  }: { 
-    messages: UIMessage[]; 
-    selectedModel?: modelID;
-    selectedPrompt?: SystemPromptID;
-  } = await req.json();
-
-  // Get the system prompt text based on the selected prompt ID
-  let systemPromptText = systemPrompts[selectedPrompt];
-
-  // Check if this is a grammar-focused prompt
-  const isGrammarPrompt = GRAMMAR_PROMPTS.includes(selectedPrompt);
-
-  // Add grammar guardrails for grammar prompts
-  systemPromptText = addGrammarGuardrails(systemPromptText, isGrammarPrompt);
-
-  // Add user's recent grammar context for grammar prompts
-  if (isGrammarPrompt) {
-    try {
-      const grammarContext = await getRecentGrammarContext();
-      if (grammarContext) {
-        systemPromptText = systemPromptText + grammarContext;
-      }
-    } catch (error) {
-      console.error('Failed to add grammar context:', error);
-      // Continue without context if it fails
-    }
-  }
+  const { messages, selectedModel, selectedPrompt } = parsed.data
+  const isGrammarPrompt = GRAMMAR_PROMPTS.includes(selectedPrompt)
+  let system = addGrammarGuardrails(systemPrompts[selectedPrompt], isGrammarPrompt)
+  if (isGrammarPrompt) system += await getRecentGrammarContext(session.getToken)
 
   const result = streamText({
-    model: model.languageModel(selectedModel),
-    system: systemPromptText,
-    messages: convertToModelMessages(messages),
-    experimental_telemetry: {
-      isEnabled: true,
-    },
-  });
+    ...tutorModel(selectedModel),
+    system,
+    messages: convertToModelMessages(messages.filter((message) => message.parts.length)),
+    onError: () => {},
+  })
 
   return result.toUIMessageStreamResponse({
-    sendReasoning: true,
-    onError: (error) => {
-      if (error instanceof Error) {
-        if (error.message.includes("Rate limit")) {
-          return "Rate limit exceeded. Please try again later.";
-        }
-      }
-      console.error(error);
-      return "An error occurred.";
-    },
-  });
+    sendReasoning: false,
+    onError: (error) =>
+      error instanceof Error && error.message.includes("Rate limit")
+        ? "Rate limit exceeded. Please try again later."
+        : "An error occurred.",
+  })
 }

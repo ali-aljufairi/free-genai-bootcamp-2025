@@ -1,113 +1,46 @@
-"use client"
-import { useActivityDates } from "@/hooks/api/useDashboard"
-import { useMemo } from "react"
+import { Check } from "lucide-react"
+import { calendarDays } from "./dashboard-data"
+import styles from "./dashboard.module.css"
 
-export function StreakCalendar() {
-  const isDark = true
-  const { data, isLoading, error } = useActivityDates()
+const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" })
+const dateLabel = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" })
 
-  // Convert activity dates to a map for quick lookup
-  const activityData = useMemo<Record<string, boolean>>(() => {
-    if (error) {
-      return {}
-    }
-
-    const activityMap: { [key: string]: boolean } = {}
-
-    if (data?.dates && Array.isArray(data.dates)) {
-      data.dates.forEach((dateStr: string) => {
-        // Ensure date is in correct format (YYYY-MM-DD)
-        let normalizedDate = dateStr;
-        if (normalizedDate.includes('T')) {
-          normalizedDate = normalizedDate.split('T')[0];
-        }
-        activityMap[normalizedDate] = true;
-      });
-    }
-
-    return activityMap;
-  }, [data?.dates, error]);
-
-  // Generate last 28 days (4 weeks)
-  const days = useMemo(() => {
-    return Array.from({ length: 28 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - 27 + i)
-      const dateKey = date.toISOString().split('T')[0] // YYYY-MM-DD format
-      return {
-        date,
-        dateKey,
-        hasActivity: activityData[dateKey] || false,
-      }
-    })
-  }, [activityData])
-
-  // Group days by week
-  const weeks = useMemo(() => {
-    const result = []
-    for (let i = 0; i < days.length; i += 7) {
-      result.push(days.slice(i, i + 7))
-    }
-    return result
-  }, [days])
-
-  // Get day names for the header
-  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+export function StreakCalendar({ dates, today }: { dates: string[]; today: string }) {
+  const days = calendarDays(dates, today)
+  const activeDays = days.filter((day) => day.studied).length
 
   return (
-    <div className="w-full px-1">
-      <div className="flex justify-between items-center mb-2">
-        <h3 className="text-sm font-medium">Activity Calendar</h3>
-      </div>
-
-      {error && (
-        <p className="text-xs text-muted-foreground mb-2">
-          Calendar data is temporarily unavailable. Showing no-activity state.
-        </p>
-      )}
-
-      <div className="grid grid-cols-7 gap-1 mb-1.5">
-        {dayNames.map((day) => (
-          <div key={day} className="text-xs text-center text-muted-foreground font-medium py-0.5">
-            {day}
-          </div>
-        ))}
-      </div>
-
-      {isLoading ? (
-        <div className="h-[140px] flex items-center justify-center">
-          <p className="text-sm text-muted-foreground">Loading calendar data...</p>
-        </div>
-      ) : (
-        <div className="space-y-1">
-          {weeks.map((week, weekIndex) => (
-            <div key={weekIndex} className="grid grid-cols-7 gap-1">
-              {week.map((day, dayIndex) => {
-                const isToday = new Date().toDateString() === day.date.toDateString()
-                return (
-                  <div
-                    key={dayIndex}
-                    className={`
-                      aspect-square rounded-sm flex items-center justify-center text-xs
-                      transition-all duration-200
-                      ${isToday ? "ring-2 ring-blue-500 dark:ring-blue-400" : ""}
-                      ${day.hasActivity
-                        ? isDark
-                          ? "bg-linear-to-br from-blue-500/90 to-blue-600/90 text-white shadow-sm border border-white/40"
-                          : "bg-linear-to-br from-blue-400/90 to-blue-500/90 text-white shadow-sm border border-white/60"
-                        : "bg-blue-100/40 dark:bg-blue-900/20 text-muted-foreground hover:bg-blue-100/60 dark:hover:bg-blue-900/30"
-                      }
-                    `}
-                    title={`${day.date.toLocaleDateString()}${day.hasActivity ? ' - Activity completed' : ''}`}
-                  >
-                    {day.date.getDate()}
-                  </div>
-                )
-              })}
-            </div>
+    <div className={styles.calendar}>
+      <p>{activeDays === 1 ? "1 active day" : `${activeDays} active days`} in the last 4 weeks</p>
+      <table>
+        <caption className={styles.srOnly}>Your last 28 days of study</caption>
+        <thead>
+          <tr>
+            {days.slice(0, 7).map(({ day, key }) => (
+              <th scope="col" key={key}>
+                {weekday.format(day)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {[0, 7, 14, 21].map((start) => (
+            <tr key={start}>
+              {days.slice(start, start + 7).map(({ day, key, studied }) => (
+                <td key={key} data-studied={studied} aria-current={key === days[27].key ? "date" : undefined}>
+                  <span className={styles.srOnly}>
+                    {dateLabel.format(day)}, {studied ? "studied" : "no activity"}
+                  </span>
+                  <span aria-hidden="true">
+                    {day.getUTCDate()}
+                    {studied && <Check size={13} strokeWidth={3} />}
+                  </span>
+                </td>
+              ))}
+            </tr>
           ))}
-        </div>
-      )}
+        </tbody>
+      </table>
     </div>
   )
 }

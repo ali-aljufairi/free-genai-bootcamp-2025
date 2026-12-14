@@ -1,27 +1,12 @@
 services:
-  # FastAPI service
-  writing_practice_api:
-    image: ${REGISTRY:-ghcr.io}/${OWNER:-$GITHUB_REPOSITORY_OWNER}/writing-practice-api:${TAG:-latest}
-    build:
-      context: .
-      dockerfile: .docker/Dockerfile.fastapi
-    ports:
-      - "${WRITING_PRACTICE_API_PORT:-8001}:8001"
-    volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
+  writing-practice:
+    build: .
+    env_file: .env
     environment:
-      - UV_LINK_MODE=copy
-      - SERVICE_TYPE=fastapi
-      - REGISTRY=ghcr.io
-      - OWNER=$${GITHUB_REPOSITORY_OWNER,,}
-    restart: unless-stopped
-    develop:
-      watch:
-        - action: sync
-          path: .
-          target: /app
-          ignore:
-            - .venv/
-        - action: rebuild
-          path: ./pyproject.toml
+      GO_BACKEND_URL: http://app:8080
+    ports:
+      - "127.0.0.1:${WRITING_PRACTICE_API_PORT:-8001}:8001"
+networks:
+  default:
+    external: true
+    name: sorami-network

@@ -1,7 +1,8 @@
 package kanji
 
-// KanjiSearchParams represents search parameters for kanji
 type KanjiSearchParams struct {
+	UserID       int64   `json:"-"`
+	SortBy       string  `json:"sort_by"`
 	Query        *string `json:"query"`
 	JLPT         *int    `json:"jlpt"`
 	StrokesMin   *int    `json:"strokes_min"`
@@ -19,7 +20,6 @@ type KanjiSearchParams struct {
 	PageSize     *int    `json:"page_size"`
 }
 
-// KanjiResponse represents a paginated kanji response
 type KanjiResponse struct {
 	Items      []Kanji `json:"items"`
 	Total      int64   `json:"total"`
@@ -28,9 +28,9 @@ type KanjiResponse struct {
 	TotalPages int64   `json:"total_pages"`
 }
 
-// Kanji represents a kanji character in responses
 type Kanji struct {
 	ID          int      `json:"id"`
+	GroupIDs    []int64  `json:"group_ids,omitzero"`
 	Character   string   `json:"character"`
 	HeisigEn    *string  `json:"heisig_en"`
 	Meanings    []string `json:"meanings"`
@@ -45,10 +45,3 @@ type Kanji struct {
 	StrokesSVG  *string  `json:"strokes_svg"`
 	AudioPath   *string  `json:"audio_path"`
 }
-
-// KanjiSearchResponse represents a search result response
-type KanjiSearchResponse struct {
-	Items []Kanji `json:"items"`
-	Total int64   `json:"total"`
-}
-

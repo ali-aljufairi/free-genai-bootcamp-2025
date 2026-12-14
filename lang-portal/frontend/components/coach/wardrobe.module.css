@@ -1,0 +1,172 @@
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--pad);
+  scroll-padding: 10px;
+}
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin-inline: calc(0px - var(--pad));
+  padding: 16px var(--pad);
+  background: var(--ice) url(/mochi/clouds.svg) bottom center / 100% auto no-repeat;
+  color: var(--ink);
+}
+.stage [data-mochi] {
+  max-height: 20dvh;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.balance span,
+.options span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.balance span {
+  font-size: clamp(17px, 5cqi, 22px);
+  font-weight: 680;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.balance p {
+  font-size: 14px;
+  line-height: 1.24;
+}
+.balance progress {
+  display: block;
+  appearance: none;
+  border: 0;
+  width: 100%;
+  height: 6px;
+  margin: 12px 0 8px;
+  background: var(--paper);
+  color: var(--blue);
+}
+.balance progress::-webkit-progress-bar {
+  background: var(--paper);
+}
+.balance progress::-webkit-progress-value {
+  background: var(--blue);
+}
+.balance progress::-moz-progress-bar {
+  background: var(--blue);
+}
+.tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+  margin-block: 8px 14px;
+}
+.tabs button {
+  height: 46px;
+  margin-bottom: -1px;
+  border-block-end: 2px solid transparent;
+}
+.tabs button[aria-selected="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 670;
+}
+.options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.options button {
+  padding: 4px 0 9px;
+  flex-direction: column;
+  gap: 4px;
+  border-bottom: 2px solid transparent;
+}
+.options [data-mochi] {
+  width: 90%;
+  height: auto;
+}
+.options strong {
+  font-size: 14px;
+  letter-spacing: -0.025em;
+}
+.options span {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  font-weight: 450;
+}
+.options button[aria-pressed="true"] {
+  border-color: var(--primary);
+}
+.options button[aria-pressed="true"] :is(strong, span) {
+  color: var(--primary);
+}
+.earn {
+  margin: 15px 0;
+  border-block: 1px solid var(--border);
+  font-size: 15px;
+}
+.earn summary {
+  cursor: pointer;
+  padding-block: 12px;
+  font-weight: 550;
+}
+.earn p {
+  margin-bottom: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.45;
+}
+.footer {
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--border);
+}
+.footer p {
+  margin-bottom: 8px;
+  font-size: 14px;
+  text-align: center;
+}
+.footer button {
+  width: 100%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  justify-content: center;
+  border-radius: var(--radius);
+}
+.footer button:disabled {
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+.footer button:hover:enabled {
+  background: var(--foreground);
+  color: var(--background);
+}
+.message {
+  padding: var(--pad);
+}
+.message button {
+  color: var(--primary);
+}
+@container (max-width:380px) {
+  .options {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+  }
+  .body .options button {
+    display: grid;
+    grid-template-columns: 34% 1fr;
+    column-gap: 5px;
+    row-gap: 1px;
+    text-align: left;
+  }
+  .options [data-mochi] {
+    grid-row: 1/3;
+    width: 100%;
+  }
+  .options strong {
+    font-size: 13px;
+  }
+  .options span {
+    font-size: 12px;
+  }
+}

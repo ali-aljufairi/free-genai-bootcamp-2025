@@ -1,172 +1,154 @@
-"use client";
+"use client"
 
-import { useState } from "react";
-import { GrammarPointDetail, useMarkGrammarAsLearned } from "@/hooks/api/useGrammar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { GrammarExampleList } from "./GrammarExampleList";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Info, AlertTriangle, Sparkles, CheckCircle2, Loader2, Award } from "lucide-react";
-import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import { useLessonTopic } from "@/components/coach/lesson-context"
+import Link from "next/link"
+import { useParams, useSearchParams } from "next/navigation"
+import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react"
+import { ApiError } from "@/lib/api-client"
+import { type GrammarPointDetail, useGrammarDetail, useMarkGrammarAsLearned } from "@/hooks/api/useGrammar"
+import { InlineError, LibraryLoading, LibraryState } from "@/components/vocabulary/library-controls"
+import { positiveInteger } from "@/components/vocabulary/library-navigation"
+import styles from "@/components/vocabulary/library.module.css"
+import { GrammarExampleList } from "./GrammarExampleList"
+import grammar from "./grammar.module.css"
 
-interface GrammarDetailProps {
-  grammarPoint: GrammarPointDetail;
-}
-
-// Color mapping for JLPT levels
-const levelColors: Record<string, string> = {
-  N5: "bg-blue-500/10 text-blue-600 border-blue-500/20 dark:bg-blue-500/20 dark:text-blue-400",
-  N4: "bg-green-500/10 text-green-600 border-green-500/20 dark:bg-green-500/20 dark:text-green-400",
-  N3: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20 dark:bg-yellow-500/20 dark:text-yellow-400",
-  N2: "bg-orange-500/10 text-orange-600 border-orange-500/20 dark:bg-orange-500/20 dark:text-orange-400",
-  N1: "bg-red-500/10 text-red-600 border-red-500/20 dark:bg-red-500/20 dark:text-red-400",
-};
-
-export function GrammarDetail({ grammarPoint }: GrammarDetailProps) {
-  const [isMarking, setIsMarking] = useState(false);
-  const [isMarked, setIsMarked] = useState(grammarPoint.is_learned || false);
-  const { markAsLearned } = useMarkGrammarAsLearned();
-  const levelColor = levelColors[grammarPoint.level] || levelColors.N5;
-
-  const handleMarkAsLearned = async () => {
-    setIsMarking(true);
-    try {
-      await markAsLearned(grammarPoint.id);
-      setIsMarked(true);
-      toast.success("Grammar point marked as learned!", {
-        description: "This grammar point has been added to your SRS review schedule.",
-      });
-    } catch (error) {
-      toast.error("Failed to mark as learned", {
-        description: "Please try again later.",
-      });
-    } finally {
-      setIsMarking(false);
-    }
-  };
+export function GrammarDetail() {
+  const params = useParams<{ id: string }>()
+  const search = useSearchParams()
+  const id = positiveInteger(params.id)
+  const query = useGrammarDetail(id)
+  const missing = !id || (query.error instanceof ApiError && [400, 404].includes(query.error.status ?? 0))
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-3xl font-bold">{grammarPoint.key}</h1>
-            {grammarPoint.base_form !== grammarPoint.key && (
-              <span className="text-xl text-muted-foreground">
-                ({grammarPoint.base_form})
-              </span>
-            )}
-            <Badge 
-              variant="outline" 
-              className={cn(
-                "inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium border rounded-full shrink-0",
-                levelColor
-              )}
-            >
-              <Award className="h-3 w-3" />
-              {grammarPoint.level}
-            </Badge>
-          </div>
-          <Button
-            onClick={handleMarkAsLearned}
-            disabled={isMarking || isMarked}
-            variant={isMarked ? "outline" : "default"}
-            className="flex items-center gap-2"
-          >
-            {isMarking ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Marking...
-              </>
-            ) : isMarked ? (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Marked as Learned
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Mark as Learned
-              </>
-            )}
-          </Button>
-        </div>
-
-        {grammarPoint.structure && (
-          <div className="text-lg text-muted-foreground">
-            <span className="font-medium">Structure: </span>
-            {grammarPoint.structure}
-          </div>
-        )}
-      </div>
-
-      <Separator />
-
-      {/* Details */}
-      {grammarPoint.details && (
-        <div className="space-y-4">
-          {grammarPoint.details.meaning && (
-            <Card className="glass-card">
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Info className="h-5 w-5" />
-                  Meaning
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-base">{grammarPoint.details.meaning}</p>
-              </CardContent>
-            </Card>
-          )}
-
-          {grammarPoint.details.notes && (
-            <Card className="glass-card">
-              <CardHeader>
-                <CardTitle className="text-lg">Notes</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-base whitespace-pre-wrap">
-                  {grammarPoint.details.notes}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
-          {grammarPoint.details.caution && grammarPoint.details.caution.length > 0 && (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Caution</AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc list-inside space-y-1 mt-2">
-                  {grammarPoint.details.caution.map((caution, index) => (
-                    <li key={index}>{caution}</li>
-                  ))}
-                </ul>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {grammarPoint.details.fun_fact && (
-            <Alert>
-              <Sparkles className="h-4 w-4" />
-              <AlertTitle>Fun Fact</AlertTitle>
-              <AlertDescription>{grammarPoint.details.fun_fact}</AlertDescription>
-            </Alert>
-          )}
-        </div>
-      )}
-
-      {/* Examples */}
-      {grammarPoint.examples && grammarPoint.examples.length > 0 && (
-        <GrammarExampleList
-          examples={grammarPoint.examples}
-          readings={grammarPoint.readings}
-        />
+    <div className={styles.library}>
+      <Link className={styles.action} href={search.size ? `/grammar?${search}` : "/grammar"}>
+        <ArrowLeft size={18} aria-hidden /> Back to grammar
+      </Link>
+      {missing ? (
+        <LibraryState title="Grammar point not found">
+          <p>Return to grammar to search for another pattern.</p>
+        </LibraryState>
+      ) : query.isError || query.isPaused ? (
+        <LibraryState title="Couldn’t load this grammar point" retry={query.refetch} />
+      ) : query.data ? (
+        <Point key={query.data.id} point={query.data} refreshing={query.isFetching} retry={query.refetch} />
+      ) : (
+        <LibraryLoading label="Loading grammar point…" />
       )}
     </div>
-  );
+  )
 }
 
+function Point({
+  point,
+  refreshing,
+  retry,
+}: {
+  point: GrammarPointDetail
+  refreshing: boolean
+  retry: () => void
+}) {
+  const learn = useMarkGrammarAsLearned(point.id)
+  useLessonTopic(point.level + " · " + point.key)
+  const { details, structure } = point
+  const hasNotes = details?.notes || details?.fun_fact || !!details?.caution?.length
+  return (
+    <article>
+      <header className={grammar.hero}>
+        <div className="min-w-0">
+          <div className={styles.kicker}>JLPT {point.level} · Grammar</div>
+          <h1 className={styles.term + " " + grammar.title} lang="ja">
+            {point.key}
+          </h1>
+          {point.base_form && point.base_form !== point.key && (
+            <p className="mt-2 text-xl text-muted-foreground" lang="ja">
+              {point.base_form}
+            </p>
+          )}
+        </div>
+        <div className={grammar.save} aria-live="polite">
+          {point.is_learned == null ? (
+            <InlineError retry={retry}>Couldn’t check your progress.</InlineError>
+          ) : point.is_learned ? (
+            <>
+              <div className={grammar.learned}>
+                <CheckCircle2 size={20} aria-hidden />
+                Saved as learned
+              </div>
+              <Link
+                className="text-sm underline underline-offset-4 hover:text-primary"
+                href="/grammar?status=learned"
+              >
+                View learned grammar
+              </Link>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={styles.button}
+                disabled={learn.isPending || refreshing}
+                onClick={() => learn.mutate()}
+              >
+                {learn.isPending ? (
+                  <Loader2 className="motion-safe:animate-spin" size={18} aria-hidden />
+                ) : (
+                  <CheckCircle2 size={19} aria-hidden />
+                )}
+                {learn.isPending ? "Saving…" : "Mark as learned"}
+              </button>
+              {learn.isError ? (
+                <p role="alert" className="text-destructive">
+                  Couldn’t confirm your progress. Try again.
+                </p>
+              ) : (
+                <p>Find it later with the Learned filter.</p>
+              )}
+            </>
+          )}
+        </div>
+      </header>
+
+      {details?.meaning && (
+        <section className={grammar.section}>
+          <h2>Meaning</h2>
+          <p className="max-w-prose text-xl leading-relaxed whitespace-pre-line">{details.meaning}</p>
+        </section>
+      )}
+      {structure && (
+        <section className={grammar.section}>
+          <h2>Structure</h2>
+          <p className="max-w-prose text-lg leading-relaxed whitespace-pre-line text-primary">{structure}</p>
+        </section>
+      )}
+
+      {!!point.examples?.length && (
+        <GrammarExampleList examples={point.examples} readings={point.readings ?? []} />
+      )}
+
+      {hasNotes && (
+        <section className={grammar.section}>
+          <h2>Usage notes</h2>
+          <div className="max-w-prose space-y-5 text-lg leading-relaxed">
+            {details?.notes && <p className="whitespace-pre-line">{details.notes}</p>}
+            {!!details?.caution?.length && (
+              <div className="border-l-2 border-[var(--sun)] pl-4">
+                <h3 className="font-semibold">Watch out for</h3>
+                <ul className="list-disc space-y-2 pl-5">
+                  {details.caution.map((note, index) => (
+                    <li key={index}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {details?.fun_fact && (
+              <div>
+                <h3 className="font-semibold text-primary">Did you know?</h3>
+                <p>{details.fun_fact}</p>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </article>
+  )
+}

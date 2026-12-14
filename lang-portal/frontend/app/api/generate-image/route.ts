@@ -1,69 +1,45 @@
-import { GoogleGenAI } from "@google/genai";
+import { generationLimit } from "@/lib/server/generation-limit"
+import { generatePracticeImage } from "@/lib/server/practice-image"
+import { readJson } from "@/lib/server/request-body"
+import { studyAccess } from "@/lib/server/study-access"
+import { z } from "zod"
 
-// Lazy init so build (no env) doesn't instantiate the client and throw
-function getAI() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not set");
-  }
-  return new GoogleGenAI({ apiKey });
-}
+export const maxDuration = 30
 
-export const maxDuration = 30;
+const imageRequest = z.strictObject({ text: z.string().trim().min(1).max(32_000) })
+const reserveGeneration = generationLimit()
 
 export async function POST(req: Request) {
+  const session = await studyAccess(req)
+  if (session instanceof Response) return session
+  if (req.signal.aborted) return new Response(null, { status: 499 })
+
+  const body = await readJson(req)
+  if (req.signal.aborted) return new Response(null, { status: 499 })
+  if (body instanceof Response) return body
+  const parsed = imageRequest.safeParse(body)
+  if (!parsed.success) {
+    return Response.json({ error: "Invalid image text" }, { status: 400 })
+  }
+
+  const apiKey = process.env.OPENAI_API_KEY?.trim()
+  if (!apiKey) {
+    return Response.json({ error: "Image generation is not configured" }, { status: 503 })
+  }
+  const release = reserveGeneration(session.userId)
+  if (!release) {
+    return Response.json({ error: "Image generation limit reached" }, { status: 429 })
+  }
+
+  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(27_000)])
   try {
-    const { text } = await req.json();
-
-    if (!text) {
-      return new Response(JSON.stringify({ error: "No text provided" }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
-
-    let ai;
-    try {
-      ai = getAI();
-    } catch {
-      return new Response(JSON.stringify({ error: "Image generation is not configured" }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
-    const response = await ai.models.generateContent({
-      model: "gemini-3-pro-image-preview",
-      contents: `Transform this Japanese text into a visually stunning scene: "${text}". 
-  Style: Blend traditional Japanese aesthetics with modern digital art. 
-  Key elements: Include symbolic representations of the text's core themes. 
-  Mood: Ethereal and imaginative. 
-  Technical: 8K resolution with ukiyo-e inspired linework and neon accents.`,
-      config: {
-        responseModalities: ["Text", "Image"],
-      },
-    });
-
-
-    const parts = response?.candidates?.[0]?.content?.parts;
-    if (parts) {
-      for (const part of parts) {
-        if (part.inlineData) {
-          return new Response(JSON.stringify({
-            imageUrl: `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`
-          }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        }
-      }
-    }
-
-    throw new Error('No image generated from the response');
-  } catch (error) {
-    console.error('Error generating image:', error);
-    return new Response(JSON.stringify({ error: "Failed to generate image" }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    const image = await generatePracticeImage(apiKey, parsed.data.text, signal)
+    signal.throwIfAborted()
+    return Response.json(image, { headers: { "Cache-Control": "private, no-store" } })
+  } catch {
+    if (req.signal.aborted) return new Response(null, { status: 499 })
+    return Response.json({ error: "Failed to generate image" }, { status: signal.aborted ? 504 : 500 })
+  } finally {
+    release()
   }
 }

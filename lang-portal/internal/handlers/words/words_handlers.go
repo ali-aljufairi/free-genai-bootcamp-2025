@@ -4,6 +4,8 @@ import (
 	"lang-portal/internal/repositories"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -16,8 +18,12 @@ func NewWordsHandler(store *repositories.WordsStore) *WordsHandler {
 	return &WordsHandler{Store: store}
 }
 
-// GetWords returns paginated words
 func (h *WordsHandler) GetWords(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID <= 0 {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "User not authenticated"})
+	}
+
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	pageSize, _ := strconv.Atoi(c.Query("pageSize", "20"))
 
@@ -27,7 +33,7 @@ func (h *WordsHandler) GetWords(c *fiber.Ctx) error {
 		})
 	}
 
-	words, total, err := h.getWordsFromStore(page, pageSize)
+	words, total, err := h.getWordsFromStore(userID, page, pageSize)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to get words",
@@ -47,66 +53,66 @@ func (h *WordsHandler) GetWords(c *fiber.Ctx) error {
 	return c.JSON(response)
 }
 
-// SearchWords searches for words based on various criteria
 func (h *WordsHandler) SearchWords(c *fiber.Ctx) error {
-	var q *string
-	if qStr := c.Query("q"); qStr != "" {
-		q = &qStr
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID <= 0 {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
-	var jlpt *int
+	params := repositories.SearchWordsParams{UserID: userID}
+	if qStr := c.Query("q"); qStr != "" {
+		params.Query = &qStr
+	}
+
 	if jlptStr := c.Query("jlpt"); jlptStr != "" {
 		val, _ := strconv.Atoi(jlptStr)
-		jlpt = &val
+		params.JLPT = &val
 	}
 
-	var pos *string
 	if posStr := c.Query("part_of_speech"); posStr != "" {
-		pos = &posStr
-	}
-
-	var level *int
-	if levelStr := c.Query("level"); levelStr != "" {
-		val, _ := strconv.Atoi(levelStr)
-		level = &val
-	}
-
-	var hasKanji *bool
-	if hasKanjiStr := c.Query("has_kanji"); hasKanjiStr != "" {
-		val := hasKanjiStr == "true"
-		hasKanji = &val
-	}
-
-	var groupIDs []int64
-	if groupIDStr := c.Query("group_id"); groupIDStr != "" {
-		// Support comma-separated group IDs
-		ids := strings.Split(groupIDStr, ",")
-		for _, idStr := range ids {
-			val, _ := strconv.ParseInt(strings.TrimSpace(idStr), 10, 64)
-			if val > 0 {
-				groupIDs = append(groupIDs, val)
-			}
+		for pos := range strings.SplitSeq(posStr, ",") {
+			params.PartOfSpeech = append(params.PartOfSpeech, strings.TrimSpace(pos))
 		}
 	}
 
-	var limit *int
+	if c.Context().QueryArgs().Has("correct_count") {
+		raw := c.Query("correct_count")
+		if raw != "0" && raw != "1" {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "correct_count must be 0 or 1"})
+		}
+		val, _ := strconv.Atoi(raw)
+		params.CorrectCount = &val
+	}
+
+	if levelStr := c.Query("level"); levelStr != "" {
+		val, _ := strconv.Atoi(levelStr)
+		params.Level = &val
+	}
+
+	if hasKanjiStr := c.Query("has_kanji"); hasKanjiStr != "" {
+		val := hasKanjiStr == "true"
+		params.HasKanji = &val
+	}
+
+	if c.Context().QueryArgs().Has("group_id") {
+		for idStr := range strings.SplitSeq(c.Query("group_id"), ",") {
+			val, err := strconv.ParseInt(strings.TrimSpace(idStr), 10, 32)
+			if err != nil || val <= 0 {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid group ID"})
+			}
+			params.GroupID = append(params.GroupID, val)
+		}
+	}
+
 	if limitStr := c.Query("limit"); limitStr != "" {
 		val, _ := strconv.Atoi(limitStr)
-		limit = &val
+		params.Limit = &val
 	}
 
-	var offset *int
 	if offsetStr := c.Query("offset"); offsetStr != "" {
 		val, _ := strconv.Atoi(offsetStr)
-		offset = &val
+		params.Offset = &val
 	}
-
-	queryStr := ""
-	if q != nil {
-		queryStr = *q
-	}
-
-	params := buildSearchParams(queryStr, jlpt, pos, level, hasKanji, groupIDs, limit, offset)
 
 	if err := h.validateSearchParams(&params); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
@@ -129,40 +135,53 @@ func (h *WordsHandler) SearchWords(c *fiber.Ctx) error {
 	return c.JSON(response)
 }
 
-// GetRandomWord returns a single random word
+func (h *WordsHandler) SearchSavedWords(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID <= 0 {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "User not authenticated"})
+	}
+
+	term := strings.TrimSpace(c.Query("q"))
+	if c.Context().QueryArgs().Len() != 1 || !utf8.ValidString(term) || utf8.RuneCountInString(term) > 64 ||
+		!strings.ContainsFunc(term, unicode.IsLetter) || strings.ContainsAny(term, "\\%_") || strings.ContainsFunc(term, unicode.IsControl) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Provide one search term of up to 64 characters"})
+	}
+
+	items, hasMore, err := h.Store.SearchSaved(userID, term)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to search saved words"})
+	}
+	return c.JSON(fiber.Map{"items": items, "has_more": hasMore})
+}
+
 func (h *WordsHandler) GetRandomWord(c *fiber.Ctx) error {
 	word, err := h.Store.GetRandom()
 	if err != nil {
-		// Log the actual error for debugging
 		c.App().Config().ErrorHandler(c, err)
-		
-		// Return more descriptive error
+
 		errorMsg := "Failed to get random word"
 		if err.Error() == "record not found" {
 			errorMsg = "No words found in database"
 		}
-		
+
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": errorMsg,
+			"error":  errorMsg,
 			"detail": err.Error(),
 		})
 	}
 
-	// Use Kanji if available, otherwise use Kana
 	japanese := word.Kana
 	if word.Kanji != nil && *word.Kanji != "" {
 		japanese = *word.Kanji
 	}
-	
-	// Validate that we have valid data
+
 	if japanese == "" && word.Kana == "" {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Word has no readable form",
+			"error":  "Word has no readable form",
 			"detail": "Both Kanji and Kana are empty",
 		})
 	}
 
-	// Convert to response format expected by Python service
 	response := fiber.Map{
 		"id":       word.ID,
 		"japanese": japanese,

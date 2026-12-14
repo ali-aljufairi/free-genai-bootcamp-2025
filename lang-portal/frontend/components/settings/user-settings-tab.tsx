@@ -1,317 +1,209 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
-import { useUserProfile } from "@/hooks/api/useGroup"
-import { useQueryClient } from "@tanstack/react-query"
-import { Settings, Globe, Clock, Target, GraduationCap, CheckCircle2 } from "lucide-react"
-import { Separator } from "@/components/ui/separator"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { useState } from "react"
 import { Switch } from "@/components/ui/switch"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { toast } from "sonner"
-import { userApi } from "@/services/api"
-import { useUserSettingsStore } from "@/stores/user-settings-store"
+import {
+  useUserSettings,
+  useUpdateUserSettings,
+  type SettingsPatch,
+  type UserSettings,
+} from "@/hooks/api/useUserSettings"
+import styles from "./settings.module.css"
 
-const JLPT_LEVELS = [
-    { value: 5, label: "N5 (Beginner)" },
-    { value: 4, label: "N4 (Elementary)" },
-    { value: 3, label: "N3 (Intermediate)" },
-    { value: 2, label: "N2 (Upper Intermediate)" },
-    { value: 1, label: "N1 (Advanced)" },
-]
+const levels = [
+  [5, "Beginner"],
+  [4, "Elementary"],
+  [3, "Intermediate"],
+  [2, "Upper intermediate"],
+  [1, "Advanced"],
+] as const
 
-const UI_LANGUAGES = [
-    { value: "en", label: "English" },
-    { value: "ja", label: "日本語" },
-]
-
-// Common timezones
-const TIMEZONES = [
-    { value: "UTC", label: "UTC" },
-    { value: "America/New_York", label: "Eastern Time (ET)" },
-    { value: "America/Chicago", label: "Central Time (CT)" },
-    { value: "America/Denver", label: "Mountain Time (MT)" },
-    { value: "America/Los_Angeles", label: "Pacific Time (PT)" },
-    { value: "Europe/London", label: "London (GMT)" },
-    { value: "Europe/Paris", label: "Paris (CET)" },
-    { value: "Asia/Tokyo", label: "Tokyo (JST)" },
-    { value: "Asia/Shanghai", label: "Shanghai (CST)" },
-    { value: "Australia/Sydney", label: "Sydney (AEST)" },
-]
+const timezones =
+  typeof Intl.supportedValuesOf === "function"
+    ? Intl.supportedValuesOf("timeZone")
+    : [
+        "America/New_York",
+        "America/Chicago",
+        "America/Denver",
+        "America/Los_Angeles",
+        "Europe/London",
+        "Europe/Paris",
+        "Asia/Tokyo",
+        "Asia/Shanghai",
+        "Australia/Sydney",
+      ]
 
 export function UserSettingsTab() {
-    const { data: userProfile, isLoading: profileLoading } = useUserProfile()
-    const queryClient = useQueryClient()
-    const [hasInitialized, setHasInitialized] = useState(false)
-    const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle")
-    const initializationRef = useRef(false)
-    const lastSavedSettingsRef = useRef<{
-        hide_english?: boolean
-        ui_language?: string
-        timezone?: string
-        daily_review_target?: number
-        current_jlpt_level?: number
-    } | null>(null)
-
-    // Form state
-    const [hideEnglish, setHideEnglish] = useState(false)
-    const [uiLanguage, setUILanguage] = useState("en")
-    const [timezone, setTimezone] = useState("UTC")
-    const [dailyReviewTarget, setDailyReviewTarget] = useState(20)
-    const [currentJLPTLevel, setCurrentJLPTLevel] = useState(5)
-
-    const setJlptInStore = useUserSettingsStore((s) => s.setFromSettings)
-
-    // Initialize form from user profile (only once on mount)
-    useEffect(() => {
-        if (userProfile?.user?.id && !initializationRef.current) {
-            // Initialize even if settings don't exist yet
-            const settings = userProfile.settings || {}
-            setHideEnglish(settings.hide_english ?? false)
-            setUILanguage(settings.ui_language ?? "en")
-            setTimezone(settings.timezone ?? "UTC")
-            setDailyReviewTarget(settings.daily_review_target ?? 20)
-            setCurrentJLPTLevel(settings.current_jlpt_level ?? 5)
-            setHasInitialized(true)
-            initializationRef.current = true
-            // Store the initial values
-            lastSavedSettingsRef.current = {
-                hide_english: settings.hide_english ?? false,
-                ui_language: settings.ui_language ?? "en",
-                timezone: settings.timezone ?? "UTC",
-                daily_review_target: settings.daily_review_target ?? 20,
-                current_jlpt_level: settings.current_jlpt_level ?? 5,
-            }
-        }
-        // Only initialize once - don't overwrite user changes when profile refetches
-    }, [userProfile?.id, userProfile?.settings])
-
-    // Auto-save all settings immediately on change
-    useEffect(() => {
-        if (!userProfile?.user?.id || !hasInitialized) return
-
-        // Check if values have changed from what we last saved
-        const lastSaved = lastSavedSettingsRef.current
-        if (lastSaved &&
-            hideEnglish === lastSaved.hide_english &&
-            uiLanguage === lastSaved.ui_language &&
-            timezone === lastSaved.timezone &&
-            dailyReviewTarget === lastSaved.daily_review_target &&
-            currentJLPTLevel === lastSaved.current_jlpt_level) {
-            // No changes, don't save
-            return
-        }
-
-        // Save immediately - no debounce needed for discrete user actions
-        const saveSettings = async () => {
-            try {
-                setSaveStatus("saving")
-
-                const settingsToSave = {
-                    hide_english: hideEnglish,
-                    ui_language: uiLanguage,
-                    timezone: timezone,
-                    daily_review_target: dailyReviewTarget,
-                    current_jlpt_level: currentJLPTLevel,
-                }
-
-                await userApi.updateUserSettings(userProfile.user.id.toString(), settingsToSave)
-
-                setJlptInStore(currentJLPTLevel)
-
-                // Update our ref to track what we just saved
-                lastSavedSettingsRef.current = settingsToSave
-
-                // Invalidate queries so other components see the update
-                // But our initialization guard prevents overwriting local state
-                queryClient.invalidateQueries({ queryKey: ['user', 'profile'] })
-
-                setSaveStatus("saved")
-
-                // Reset status after 2 seconds
-                setTimeout(() => setSaveStatus("idle"), 2000)
-            } catch (error) {
-                setSaveStatus("idle")
-                toast.error("Failed to update settings", {
-                    description: error instanceof Error ? error.message : "Unknown error"
-                })
-            }
-        }
-
-        saveSettings()
-    }, [hideEnglish, uiLanguage, timezone, dailyReviewTarget, currentJLPTLevel, hasInitialized, userProfile?.id, queryClient])
-
-    if (profileLoading) {
-        return (
-            <div className="flex items-center justify-center py-12">
-                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            </div>
-        )
-    }
-
-    return (
-        <div className="space-y-6">
-            {/* Study Preferences Section */}
-            <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Settings className="w-6 h-6 text-primary" />
-                    <div>
-                        <h3 className="text-lg font-medium">Study Preferences</h3>
-                        <p className="text-sm text-muted-foreground">Customize your learning experience</p>
-                    </div>
-                </div>
-
-                <div className="space-y-4">
-                    <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                            <Label htmlFor="hide-english" className="text-sm font-medium">Hide English Translations</Label>
-                            <Switch
-                                id="hide-english"
-                                checked={hideEnglish}
-                                onCheckedChange={setHideEnglish}
-                            />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Hide English translations to challenge yourself more
-                        </p>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="daily-review-target">Daily Review Target</Label>
-                        <div className="relative">
-                            <Target className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                            <Input
-                                id="daily-review-target"
-                                type="number"
-                                min={1}
-                                max={100}
-                                value={dailyReviewTarget}
-                                onChange={(e) => {
-                                    const parsed = parseInt(e.target.value, 10);
-                                    if (Number.isNaN(parsed)) return;
-                                    setDailyReviewTarget(Math.min(100, Math.max(1, parsed)));
-                                }}
-                                className="pl-9"
-                            />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Number of items to review per day (1-100)
-                        </p>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="current-jlpt-level">Current JLPT Level</Label>
-                        <Select
-                            value={currentJLPTLevel.toString()}
-                            onValueChange={(value) => setCurrentJLPTLevel(parseInt(value))}
-                        >
-                            <SelectTrigger id="current-jlpt-level" className="w-full">
-                                <div className="flex items-center gap-2">
-                                    <GraduationCap className="w-4 h-4 text-muted-foreground" />
-                                    <SelectValue />
-                                </div>
-                            </SelectTrigger>
-                            <SelectContent>
-                                {JLPT_LEVELS.map((level) => (
-                                    <SelectItem key={level.value} value={level.value.toString()}>
-                                        {level.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <p className="text-xs text-muted-foreground">
-                            Your current Japanese proficiency level
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <Separator className="my-6" />
-
-            {/* Localization Section */}
-            <div className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-border/50">
-                    <Globe className="w-6 h-6 text-primary" />
-                    <div>
-                        <h3 className="text-lg font-medium">Localization</h3>
-                        <p className="text-sm text-muted-foreground">Language and regional settings</p>
-                    </div>
-                </div>
-
-                <div className="space-y-4">
-                    <div className="space-y-2">
-                        <Label htmlFor="ui-language">Interface Language</Label>
-                        <Select
-                            value={uiLanguage}
-                            onValueChange={setUILanguage}
-                        >
-                            <SelectTrigger id="ui-language" className="w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {UI_LANGUAGES.map((lang) => (
-                                    <SelectItem key={lang.value} value={lang.value}>
-                                        {lang.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <p className="text-xs text-muted-foreground">
-                            Language for the user interface
-                        </p>
-                    </div>
-
-                    <div className="space-y-2">
-                        <Label htmlFor="timezone">Timezone</Label>
-                        <Select
-                            value={timezone}
-                            onValueChange={setTimezone}
-                        >
-                            <SelectTrigger id="timezone" className="w-full">
-                                <div className="flex items-center gap-2">
-                                    <Clock className="w-4 h-4 text-muted-foreground" />
-                                    <SelectValue />
-                                </div>
-                            </SelectTrigger>
-                            <SelectContent>
-                                {TIMEZONES.map((tz) => (
-                                    <SelectItem key={tz.value} value={tz.value}>
-                                        {tz.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                        <p className="text-xs text-muted-foreground">
-                            Your local timezone for scheduling reviews
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            {/* Auto-save status indicator */}
-            {hasInitialized && (
-                <div className="pt-4 border-t border-border/50">
-                    <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                        {saveStatus === "saving" && (
-                            <>
-                                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                                <span>Saving...</span>
-                            </>
-                        )}
-                        {saveStatus === "saved" && (
-                            <>
-                                <CheckCircle2 className="w-4 h-4 text-green-500" />
-                                <span className="text-green-500">Settings saved</span>
-                            </>
-                        )}
-                        {saveStatus === "idle" && (
-                            <span className="text-xs">Changes are saved automatically</span>
-                        )}
-                    </div>
-                </div>
-            )}
-        </div>
+  const { data, isError, isPaused, refetch } = useUserSettings()
+  if (!data) {
+    return isError || isPaused ? (
+      <p role="alert" className={styles.status}>
+        We couldn’t load your learning preferences.{" "}
+        <button className="text-link" onClick={() => refetch()}>
+          Try again
+        </button>
+      </p>
+    ) : (
+      <p role="status" className={styles.status}>
+        Loading preferences…
+      </p>
     )
+  }
+  return <LearningForm key={data.user_id} saved={data} />
 }
 
+type Draft = Omit<SettingsPatch, "daily_review_target"> & { daily_review_target?: string }
+
+function LearningForm({ saved }: { saved: UserSettings }) {
+  const save = useUpdateUserSettings()
+  const [draft, setDraft] = useState<Draft>({})
+  const current = { ...saved, ...draft }
+  const target = Number(current.daily_review_target)
+  const valid = Number.isInteger(target) && target >= 1 && target <= 100
+  const changes: SettingsPatch = {}
+  if (target !== saved.daily_review_target) changes.daily_review_target = target
+  if (current.hide_english !== saved.hide_english) changes.hide_english = current.hide_english
+  if (current.current_jlpt_level !== saved.current_jlpt_level)
+    changes.current_jlpt_level = current.current_jlpt_level
+  if (current.ui_language !== saved.ui_language) changes.ui_language = current.ui_language
+  if (current.timezone !== saved.timezone) changes.timezone = current.timezone
+  const changed = Object.keys(changes).length > 0
+
+  function edit(fields: Draft) {
+    save.reset()
+    setDraft((previous) => ({ ...previous, ...fields }))
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (valid && changed && !save.isPending) {
+          save.mutate(changes, { onSuccess: () => setDraft({}) })
+        }
+      }}
+    >
+      <fieldset disabled={save.isPending}>
+        <h2 className={styles.heading}>Study goals</h2>
+        <div className={styles.row}>
+          <div>
+            <label htmlFor="current-jlpt-level">Current JLPT level</label>
+            <p>Choose the level you’re studying for.</p>
+          </div>
+          <select
+            className={styles.input}
+            id="current-jlpt-level"
+            value={current.current_jlpt_level}
+            onChange={(event) => edit({ current_jlpt_level: Number(event.target.value) })}
+          >
+            {levels.map(([value, label]) => (
+              <option key={value} value={value}>
+                N{value} · {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className={styles.row}>
+          <div>
+            <label htmlFor="daily-review-target">Daily review target</label>
+            <p id="target-help" className={!valid ? styles.error : undefined}>
+              Enter a whole number from 1 to 100.
+            </p>
+          </div>
+          <div className={styles.inline}>
+            <input
+              className={styles.input}
+              id="daily-review-target"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100}
+              step={1}
+              required
+              value={current.daily_review_target}
+              aria-invalid={!valid}
+              aria-describedby="target-help"
+              onChange={(event) => edit({ daily_review_target: event.target.value })}
+            />
+            <span>reviews per day</span>
+          </div>
+        </div>
+        <div className={styles.row}>
+          <div>
+            <label htmlFor="hide-english">Hide English translations</label>
+            <p>Questions and answer choices can still include English.</p>
+          </div>
+          <Switch
+            id="hide-english"
+            checked={current.hide_english}
+            disabled={save.isPending}
+            onCheckedChange={(hide_english) => edit({ hide_english })}
+          />
+        </div>
+
+        <h2 className={styles.heading}>Language and region</h2>
+        <div className={styles.row}>
+          <div>
+            <label htmlFor="ui-language">Preferred language</label>
+            <p>Mochi uses this language when your question doesn’t specify one.</p>
+          </div>
+          <select
+            className={styles.input}
+            id="ui-language"
+            value={current.ui_language}
+            onChange={(event) => edit({ ui_language: event.target.value })}
+          >
+            <option value="en">English</option>
+            <option value="ja" lang="ja">
+              日本語
+            </option>
+            {saved.ui_language !== "en" && saved.ui_language !== "ja" && (
+              <option value={saved.ui_language}>{saved.ui_language}</option>
+            )}
+          </select>
+        </div>
+        <div className={styles.row}>
+          <label htmlFor="timezone">Time zone</label>
+          <select
+            className={styles.input}
+            id="timezone"
+            value={current.timezone}
+            onChange={(event) => edit({ timezone: event.target.value })}
+          >
+            {Array.from(new Set(["UTC", ...timezones, saved.timezone])).map((zone) => (
+              <option key={zone} value={zone}>
+                {zone.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+        </div>
+      </fieldset>
+      <div className={styles.save}>
+        <button type="submit" className="action" disabled={!changed || !valid || save.isPending}>
+          {save.isPending ? "Saving…" : "Save changes"}
+        </button>
+        {changed && !save.isPending && (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              save.reset()
+              setDraft({})
+            }}
+          >
+            Discard changes
+          </button>
+        )}
+        <span role="status">
+          {save.isPaused
+            ? "Waiting for a connection…"
+            : save.isError
+              ? "Couldn’t save your changes. Please try again."
+              : save.isSuccess
+                ? "Changes saved."
+                : null}
+        </span>
+      </div>
+    </form>
+  )
+}

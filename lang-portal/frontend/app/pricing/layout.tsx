@@ -1,25 +1,12 @@
-import type { Metadata } from "next"
+import type { ReactNode } from "react"
+import { publicMetadata } from "@/components/pricing/public-metadata"
 
-export const metadata: Metadata = {
-    title: "Pricing",
-    description: "Sorami pricing plans - Choose the perfect plan for your Japanese language learning journey. Free tier available with limited features, or upgrade to Pro for unlimited access to all AI-powered learning tools.",
-    openGraph: {
-        title: "Pricing | Sorami",
-        description: "Sorami pricing plans - Choose the perfect plan for your Japanese language learning journey.",
-        type: "website",
-    },
-    twitter: {
-        card: "summary",
-        title: "Pricing | Sorami",
-        description: "Sorami pricing plans - Choose the perfect plan for your Japanese language learning journey.",
-    },
+export const metadata = publicMetadata(
+  "/pricing",
+  "Plans & Pricing",
+  "Compare Sorami’s Japanese study plans and review subscriptions, payment methods, cancellations and refunds.",
+)
+
+export default function PricingLayout({ children }: { children: ReactNode }) {
+  return children
 }
-
-export default function PricingLayout({
-    children,
-}: {
-    children: React.ReactNode
-}) {
-    return children
-}
-

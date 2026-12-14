@@ -1,242 +1,217 @@
 package flashcard
 
 import (
+	"cmp"
 	"encoding/json"
-	"fmt"
-	"math/rand"
+	"errors"
+	"slices"
+	"strconv"
 	"time"
 
-	"lang-portal/internal/database/models"
-
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// createFlashcardSession creates a flashcard session in the database
-func (h *FlashcardHandler) createFlashcardSession(session *FlashcardSession, seed int64) (int64, error) {
-	// Create payload with config, seed, and cards for caching
-	payload := map[string]interface{}{
-		"flashcard_config": session.Config,
-		"seed":             seed,
-		"card_count":       len(session.Cards),
-		"cards":            session.Cards, // NEW: Cache cards to avoid regeneration
-	}
+var (
+	errInvalidAnswers  = errors.New("Submit one valid choice for every card in this session")
+	errSessionConflict = errors.New("This flashcard session was already completed with different answers")
+	errInvalidSnapshot = errors.New("This session has no usable saved cards. Start a new flashcard session")
+)
 
-	payloadJSON, err := json.Marshal(payload)
+type flashcardSnapshot struct {
+	Config    FlashcardConfig  `json:"flashcard_config"`
+	CardCount int              `json:"card_count"`
+	Cards     []Flashcard      `json:"cards"`
+	Seed      int64            `json:"seed,omitempty"`
+	Result    *FlashcardResult `json:"result,omitempty"`
+}
+
+func (h *FlashcardHandler) createFlashcardSession(session *FlashcardSession) error {
+	if len(session.Cards) == 0 {
+		return nil
+	}
+	for i := range session.Cards {
+		session.Cards[i].ID = int64(i + 1)
+	}
+	notes, err := json.Marshal(flashcardSnapshot{
+		Config: session.Config, CardCount: len(session.Cards), Cards: session.Cards,
+	})
 	if err != nil {
-		return 0, fmt.Errorf("failed to marshal payload: %w", err)
+		return err
 	}
-
-	// Determine session type based on flashcard type
 	sessionType := "vocabulary_review"
 	if session.Config.FlashcardType == FlashcardTypeKanji {
 		sessionType = "kanji_study"
 	}
+	return h.db.Raw(`
+		INSERT INTO enhanced_study_sessions (user_id, session_type, notes, started_at)
+		VALUES (?, ?, ?, ?) RETURNING id
+	`, session.UserID, sessionType, string(notes), session.StartedAt).Scan(&session.ID).Error
+}
 
-	// Insert session into enhanced_study_sessions
-	var sessionID int64
-	err = h.db.Raw(`
-		INSERT INTO enhanced_study_sessions 
-		(user_id, session_type, notes, created_at, started_at) 
-		VALUES (?, ?, ?, NOW(), ?)
-		RETURNING id
-	`, session.UserID, sessionType, string(payloadJSON), session.StartedAt).Scan(&sessionID).Error
+func flashcardSessions(db *gorm.DB, userID int64) *gorm.DB {
+	return db.Table("enhanced_study_sessions").Where("user_id = ?", userID).
+		Where(`((session_type = 'vocabulary_review' AND notes -> 'flashcard_config' ->> 'flashcard_type' = 'word')
+			OR (session_type = 'kanji_study' AND notes -> 'flashcard_config' ->> 'flashcard_type' = 'kanji'))`)
+}
 
+type storedSession struct {
+	Notes     string
+	StartedAt time.Time
+	EndedAt   *time.Time
+}
+
+func getFlashcardSession(tx *gorm.DB, sessionID, userID int64) (*storedSession, *flashcardSnapshot, error) {
+	var row storedSession
+	err := flashcardSessions(tx, userID).Where("id = ?", sessionID).
+		Select("notes, started_at, ended_at").
+		Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row).Error
 	if err != nil {
-		return 0, fmt.Errorf("failed to create session: %w", err)
+		return nil, nil, err
 	}
-
-	// Assign ephemeral IDs to cards using index (not stored). Client will return positions.
-	for i := range session.Cards {
-		session.Cards[i].ID = int64(i + 1)
+	var snapshot flashcardSnapshot
+	if err := json.Unmarshal([]byte(row.Notes), &snapshot); err != nil ||
+		len(snapshot.Cards) == 0 || len(snapshot.Cards) > 100 || len(snapshot.Cards) != snapshot.CardCount {
+		return nil, nil, errInvalidSnapshot
 	}
-
-	return sessionID, nil
+	if snapshot.Seed != 0 && snapshot.Cards[0].ID == 0 {
+		for i := range snapshot.Cards {
+			if snapshot.Cards[i].ID != 0 {
+				return nil, nil, errInvalidSnapshot
+			}
+			snapshot.Cards[i].ID = int64(i + 1)
+		}
+	}
+	return &row, &snapshot, nil
 }
 
-// getFlashcardSession gets a flashcard session by ID
-func (h *FlashcardHandler) getFlashcardSession(sessionID int64, userID int64) (*FlashcardSession, error) {
-	// Read config + seed from enhanced_study_sessions.notes
-	var row struct {
-		ID        int64      `gorm:"column:id"`
-		UserID    int64      `gorm:"column:user_id"`
-		Notes     *string    `gorm:"column:notes"`
-		StartedAt time.Time  `gorm:"column:started_at"`
-		EndedAt   *time.Time `gorm:"column:ended_at"`
-	}
-	if err := h.db.Table("enhanced_study_sessions").Where("id = ? AND user_id = ?", sessionID, userID).First(&row).Error; err != nil {
-		return nil, err
-	}
-
-	var cfg FlashcardConfig
-	var seed int64
-	var cards []Flashcard
-	
-	if row.Notes != nil && *row.Notes != "" {
-		var payload map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(*row.Notes), &payload); err == nil {
-			if b, ok := payload["flashcard_config"]; ok {
-				_ = json.Unmarshal(b, &cfg)
-			}
-			if b, ok := payload["seed"]; ok {
-				_ = json.Unmarshal(b, &seed)
-			}
-			// NEW: Try to read cached cards first
-			if b, ok := payload["cards"]; ok {
-				_ = json.Unmarshal(b, &cards)
-			}
-		}
-	}
-
-	// If cards not cached, regenerate them (backwards compatibility)
-	if len(cards) == 0 {
-		if seed != 0 {
-			rand.Seed(seed)
-		}
-		var err error
-		cards, err = h.generateFlashcards(userID, &cfg)
+func (h *FlashcardHandler) submitFlashcardSession(userID int64, submission FlashcardSubmission) (*FlashcardResult, error) {
+	var result *FlashcardResult
+	err := h.db.Transaction(func(tx *gorm.DB) error {
+		row, snapshot, err := getFlashcardSession(tx, submission.SessionID, userID)
 		if err != nil {
-			return nil, err
+			return err
 		}
-	}
-	
-	// Assign ephemeral IDs to cards using index
-	for i := range cards {
-		cards[i].ID = int64(i + 1)
-	}
-
-	total := len(cards)
-	return &FlashcardSession{
-		ID:        sessionID,
-		UserID:    userID,
-		Config:    cfg,
-		Cards:     cards,
-		StartedAt: row.StartedAt,
-		EndedAt:   row.EndedAt,
-		Total:     total,
-	}, nil
-}
-
-// endFlashcardSession ends a flashcard session
-func (h *FlashcardHandler) endFlashcardSession(sessionID int64, result *FlashcardResult) error {
-	// Update enhanced_study_sessions summary (ended_at, totals)
-	return h.db.Table("enhanced_study_sessions").Where("id = ?", sessionID).Updates(map[string]any{
-		"ended_at":        time.Now(),
-		"total_correct":   result.CorrectCount,
-		"total_incorrect": result.WrongCount,
-	}).Error
-}
-
-// getFlashcardHistory gets user's flashcard history
-func (h *FlashcardHandler) getFlashcardHistory(userID int64, limit int, offset int) ([]FlashcardSession, int64, error) {
-	// Pull from enhanced_study_sessions filtered by session_type
-	var total int64
-	if err := h.db.Table("enhanced_study_sessions").Where("user_id = ? AND session_type IN ('vocabulary_review','kanji_study')", userID).Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	var rows []struct {
-		ID             int64      `gorm:"column:id"`
-		Notes          *string    `gorm:"column:notes"`
-		StartedAt      time.Time  `gorm:"column:started_at"`
-		EndedAt        *time.Time `gorm:"column:ended_at"`
-		TotalCorrect   *int       `gorm:"column:total_correct"`
-		TotalIncorrect *int       `gorm:"column:total_incorrect"`
-	}
-	if err := h.db.Table("enhanced_study_sessions").
-		Where("user_id = ? AND session_type IN ('vocabulary_review','kanji_study')", userID).
-		Order("started_at DESC").Limit(limit).Offset(offset).Find(&rows).Error; err != nil {
-		return nil, 0, err
-	}
-
-	sessions := make([]FlashcardSession, 0, len(rows))
-	for _, r := range rows {
-		var cfg FlashcardConfig
-		if r.Notes != nil && *r.Notes != "" {
-			var payload map[string]json.RawMessage
-			if err := json.Unmarshal([]byte(*r.Notes), &payload); err == nil {
-				if b, ok := payload["flashcard_config"]; ok {
-					_ = json.Unmarshal(b, &cfg)
-				}
+		graded, err := gradeFlashcards(snapshot, submission)
+		if row.EndedAt != nil || snapshot.Result != nil {
+			if err != nil || row.EndedAt == nil || snapshot.Result == nil ||
+				!slices.Equal(snapshot.Result.Results, graded.Results) {
+				return errSessionConflict
 			}
+			result = snapshot.Result
+			return nil
 		}
-		sessions = append(sessions, FlashcardSession{
-			ID:        r.ID,
-			UserID:    userID,
-			Config:    cfg,
-			StartedAt: r.StartedAt,
-			EndedAt:   r.EndedAt,
-			Score:     r.TotalCorrect,
-			Total: func() int {
-				if r.TotalCorrect != nil && r.TotalIncorrect != nil {
-					return *r.TotalCorrect + *r.TotalIncorrect
-				}
-				return 0
-			}(),
-		})
-	}
-	return sessions, total, nil
-}
-
-// updateSRSProgress updates SRS progress based on flashcard results
-func (h *FlashcardHandler) updateSRSProgress(userID int64, result *FlashcardResult) error {
-	for _, cardResult := range result.Results {
-		// Update SRS progress using existing function
-		err := h.db.Exec(
-			"SELECT update_srs_progress(?, ?, ?, ?)",
-			userID,
-			cardResult.ItemType,
-			cardResult.ItemID,
-			cardResult.IsCorrect,
-		).Error
-
 		if err != nil {
 			return err
 		}
 
-		// Update correct_count in words table if it's a word
-		if cardResult.ItemType == "word" {
-			correctIncrement := 0
-			if cardResult.IsCorrect {
-				correctIncrement = 1
-			}
-			err = h.db.Model(&models.Word{}).Where("id = ?", cardResult.ItemID).Update("correct_count", gorm.Expr("correct_count + ?", correctIncrement)).Error
-
-			if err != nil {
+		writes := slices.Clone(graded.Results)
+		slices.SortFunc(writes, func(a, b CardResult) int { return cmp.Compare(a.ItemID, b.ItemID) })
+		for _, answer := range writes {
+			if err := tx.Exec("SELECT update_srs_progress(?, ?, ?, ?)",
+				userID, answer.ItemType, answer.ItemID, answer.IsCorrect).Error; err != nil {
 				return err
 			}
 		}
-	}
 
-	return nil
+		endedAt := time.Now().UTC()
+		graded.Duration = max(0, int(endedAt.Sub(row.StartedAt).Seconds()))
+		snapshot.Result = graded
+		notes, err := json.Marshal(snapshot)
+		if err != nil {
+			return err
+		}
+		reviewed := "vocabulary_reviewed"
+		if snapshot.Config.FlashcardType == FlashcardTypeKanji {
+			reviewed = "kanji_reviewed"
+		}
+		saved := flashcardSessions(tx, userID).Where("id = ? AND ended_at IS NULL", submission.SessionID).
+			Updates(map[string]any{
+				"ended_at": endedAt, "duration_minutes": graded.Duration / 60,
+				"total_correct": graded.CorrectCount, "total_incorrect": graded.WrongCount,
+				reviewed: graded.Total, "notes": string(notes),
+			})
+		if saved.Error != nil {
+			return saved.Error
+		}
+		if saved.RowsAffected != 1 {
+			return errSessionConflict
+		}
+		result = graded
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
-// checkUnitCompletion checks if a unit is completed
-func (h *FlashcardHandler) checkUnitCompletion(userID int64, unitID int, requiredCorrectCount int) error {
-	// Check if all words in unit have been correctly answered the required number of times
-	var incompleteWords int64
-	err := h.db.Raw(`
-		SELECT COUNT(*) FROM unit_items ui
-		LEFT JOIN progress p ON ui.item_type = p.item_type AND ui.item_id = p.item_id AND p.user_id = ?
-		WHERE ui.unit_id = ? AND ui.item_type = 'word'
-		AND (p.correct_cnt IS NULL OR p.correct_cnt < ?)
-	`, userID, unitID, requiredCorrectCount).Scan(&incompleteWords).Error
-
+func (h *FlashcardHandler) getFlashcardHistory(userID int64, limit, offset int) ([]FlashcardSession, int64, error) {
+	var total int64
+	if err := flashcardSessions(h.db, userID).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	var rows []struct {
+		ID             int64
+		Config         string
+		StartedAt      time.Time
+		EndedAt        *time.Time
+		TotalCorrect   int
+		TotalIncorrect int
+	}
+	err := flashcardSessions(h.db, userID).
+		Select("id, notes -> 'flashcard_config' AS config, started_at, ended_at, total_correct, total_incorrect").
+		Order("started_at DESC, id DESC").Limit(limit).Offset(offset).Find(&rows).Error
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
-
-	// If no incomplete words, mark unit as completed
-	if incompleteWords == 0 {
-		err = h.db.Exec(`
-			INSERT INTO user_course_progress (user_id, unit_id, completion_percentage, completed_at)
-			VALUES (?, ?, 100, NOW())
-			ON CONFLICT (user_id, unit_id) DO UPDATE SET
-			completion_percentage = 100,
-			completed_at = NOW()
-		`, userID, unitID).Error
-
-		return err
+	sessions := make([]FlashcardSession, 0, len(rows))
+	for _, row := range rows {
+		session := FlashcardSession{
+			ID: row.ID, UserID: userID, StartedAt: row.StartedAt, EndedAt: row.EndedAt,
+			Total: row.TotalCorrect + row.TotalIncorrect, Cards: []Flashcard{},
+		}
+		if err := json.Unmarshal([]byte(row.Config), &session.Config); err != nil {
+			return nil, 0, err
+		}
+		if row.EndedAt != nil {
+			session.Score = &row.TotalCorrect
+		}
+		sessions = append(sessions, session)
 	}
+	return sessions, total, nil
+}
 
-	return nil
+type courseUnit struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	Completed bool   `json:"completed"`
+}
+
+func (h *FlashcardHandler) getCourseUnits(userID int64, courseID int) ([]courseUnit, error) {
+	units := make([]courseUnit, 0)
+	err := h.db.Raw(`
+		WITH attempts AS (
+			SELECT notes -> 'flashcard_config' ->> 'unit_id' AS unit_id,
+				CAST(notes -> 'flashcard_config' ->> 'required_correct_count' AS BIGINT) AS threshold,
+				ROW_NUMBER() OVER (
+					PARTITION BY notes -> 'flashcard_config' ->> 'unit_id' ORDER BY ended_at DESC, id DESC
+				) AS recency
+			FROM enhanced_study_sessions
+			WHERE user_id = ? AND session_type = 'vocabulary_review' AND ended_at IS NOT NULL
+				AND notes -> 'flashcard_config' ->> 'flashcard_type' = 'word'
+				AND notes -> 'flashcard_config' ->> 'content_source' = 'unit'
+				AND notes -> 'flashcard_config' ->> 'course_id' = CAST(? AS TEXT)
+		)
+		SELECT u.id, u.title AS name, u.path,
+			MIN(COALESCE(p.correct_cnt, 0)) >= COALESCE(a.threshold, 3) AS completed
+		FROM units u
+		LEFT JOIN attempts a ON a.unit_id = CAST(u.id AS TEXT) AND a.recency = 1
+		LEFT JOIN unit_items ui ON ui.unit_id = u.id AND ui.item_type = 'word'
+		LEFT JOIN progress p ON p.user_id = ? AND p.item_type = 'word' AND p.item_id = ui.item_id
+		WHERE u.course_id = ?
+		GROUP BY u.id, u.title, u.path, a.threshold ORDER BY u.path
+	`, userID, strconv.Itoa(courseID), userID, courseID).Scan(&units).Error
+	return units, err
 }

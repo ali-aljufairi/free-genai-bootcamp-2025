@@ -15,9 +15,10 @@ func NewKanjiStore(db *gorm.DB) *KanjiStore {
 	return &KanjiStore{DB: db}
 }
 
-// Search searches kanji with filters
-// Note: This uses kanji.KanjiSearchParams to avoid import cycles
 func (s *KanjiStore) Search(params kanji.KanjiSearchParams) ([]kanji.KanjiModel, int64, error) {
+	if params.UserID <= 0 {
+		return nil, 0, gorm.ErrInvalidData
+	}
 	limit := 50
 	offset := 0
 	if params.Limit != nil {
@@ -83,43 +84,44 @@ func (s *KanjiStore) Search(params kanji.KanjiSearchParams) ([]kanji.KanjiModel,
 	}
 
 	if len(params.GroupID) > 0 {
-		if len(params.GroupID) == 1 {
-			query = query.Joins("JOIN kanji_groups ON kanji.id = kanji_groups.kanji_id").
-				Where("kanji_groups.group_id = ?", params.GroupID[0])
-		} else {
-			// Multiple groups: find kanji that belong to ALL selected groups
-			query = query.Where("EXISTS (SELECT 1 FROM kanji_groups WHERE kanji_groups.kanji_id = kanji.id AND kanji_groups.group_id IN ?)", params.GroupID).
-				Group("kanji.id").
-				Having("COUNT(DISTINCT kanji_groups.group_id) = ?", len(params.GroupID))
-		}
+		members := groupItemIDs(s.DB, "kanji_groups", "kanji_id", params.UserID, params.GroupID)
+		query = query.Where("kanji.id IN (?)", members)
 	}
 
 	var kanjiModels []kanji.KanjiModel
 	var total int64
 
-	if err := query.Count(&total).Error; err != nil {
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	if err := query.Limit(limit).Offset(offset).Order("id ASC").Find(&kanjiModels).Error; err != nil {
+	if params.SortBy == "frequency" {
+		query = query.Order("frequency ASC NULLS LAST")
+	}
+	if err := query.Order("kanji.id ASC").Limit(limit).Offset(offset).Find(&kanjiModels).Error; err != nil {
 		return nil, 0, err
 	}
 
-	// Add fallback meanings from heisig_en or words table for kanji with empty meanings
+	ids := make([]int64, len(kanjiModels))
 	for i := range kanjiModels {
+		ids[i] = int64(kanjiModels[i].ID)
+	}
+	groups, err := groupIDsByItem(s.DB, params.UserID, "kanji_groups", "kanji_id", ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range kanjiModels {
+		kanjiModels[i].GroupIDs = groups[ids[i]]
 		if len(kanjiModels[i].Meanings) == 0 {
-			// First try to use heisig_en if available
 			if kanjiModels[i].HeisigEn != nil && *kanjiModels[i].HeisigEn != "" {
 				kanjiModels[i].Meanings = kanji.StringSlice{*kanjiModels[i].HeisigEn}
 			} else {
-				// Fallback to words table if heisig_en is not available
 				var word models.Word
 				err := s.DB.Model(&models.Word{}).
 					Where("kanji LIKE ?", "%"+kanjiModels[i].Character+"%").
 					First(&word).Error
 
 				if err == nil && word.English != "" {
-					// Populate meanings with the word's English translation
 					kanjiModels[i].Meanings = kanji.StringSlice{word.English}
 				}
 			}
@@ -129,7 +131,6 @@ func (s *KanjiStore) Search(params kanji.KanjiSearchParams) ([]kanji.KanjiModel,
 	return kanjiModels, total, nil
 }
 
-// GetRandom returns a single random kanji with optional filters
 func (s *KanjiStore) GetRandom(jlpt *int, hasSVG bool) (*kanji.KanjiModel, error) {
 	query := s.DB.Model(&kanji.KanjiModel{})
 
@@ -144,13 +145,12 @@ func (s *KanjiStore) GetRandom(jlpt *int, hasSVG bool) (*kanji.KanjiModel, error
 		query = query.Where("strokes_svg IS NOT NULL AND strokes_svg != ''")
 	}
 
-	// Check if there are any matching records
 	var count int64
 	countQuery := query
 	if err := countQuery.Count(&count).Error; err != nil {
 		return nil, err
 	}
-	
+
 	if count == 0 {
 		return nil, gorm.ErrRecordNotFound
 	}
@@ -160,7 +160,6 @@ func (s *KanjiStore) GetRandom(jlpt *int, hasSVG bool) (*kanji.KanjiModel, error
 		return nil, err
 	}
 
-	// Add fallback meanings if empty
 	if len(kanjiModel.Meanings) == 0 {
 		if kanjiModel.HeisigEn != nil && *kanjiModel.HeisigEn != "" {
 			kanjiModel.Meanings = kanji.StringSlice{*kanjiModel.HeisigEn}

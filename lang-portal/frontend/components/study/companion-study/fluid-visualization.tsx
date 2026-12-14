@@ -1,162 +1,36 @@
-"use client";
-
-import { useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { LearnerMochi } from "@/components/coach/mochi-rewards"
 
 interface FluidVisualizationProps {
-    isActive: boolean;
-    isListening: boolean;
-    isSpeaking: boolean;
-    size?: number;
+  connecting: boolean
+  speaking: boolean
+  level: number
 }
 
-export function FluidVisualization({
-    isActive,
-    isListening,
-    isSpeaking,
-    size = 300,
-}: FluidVisualizationProps) {
-    const canvasRef = useRef<HTMLCanvasElement>(null);
-
-    useEffect(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) {
-            return;
-        }
-
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-            return;
-        }
-
-        let animationFrameId = 0;
-        let particles: Array<{
-            x: number;
-            y: number;
-            radius: number;
-            color: string;
-            vx: number;
-            vy: number;
-            life: number;
-            maxLife: number;
-        }> = [];
-
-        const createParticles = () => {
-            const centerX = canvas.width / 2;
-            const centerY = canvas.height / 2;
-
-            if (isActive && particles.length < 100) {
-                const angle = Math.random() * Math.PI * 2;
-                const distance = Math.random() * 30 + 20;
-                const speed = Math.random() * 0.5 + 0.2;
-
-                let color = `rgba(150, 220, 255, ${Math.random() * 0.3 + 0.2})`;
-                if (isSpeaking) {
-                    color = `rgba(100, 180, 255, ${Math.random() * 0.3 + 0.2})`;
-                } else if (isListening) {
-                    color = `rgba(120, 200, 255, ${Math.random() * 0.3 + 0.2})`;
-                }
-
-                particles.push({
-                    x: centerX + Math.cos(angle) * distance,
-                    y: centerY + Math.sin(angle) * distance,
-                    radius: Math.random() * 8 + 2,
-                    color,
-                    vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed,
-                    life: 0,
-                    maxLife: Math.random() * 100 + 50,
-                });
-            }
-        };
-
-        const animate = () => {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            const gradient = ctx.createRadialGradient(
-                canvas.width / 2,
-                canvas.height / 2,
-                0,
-                canvas.width / 2,
-                canvas.height / 2,
-                canvas.width / 2,
-            );
-
-            if (isSpeaking) {
-                gradient.addColorStop(0, "rgba(220, 240, 255, 0.8)");
-                gradient.addColorStop(0.5, "rgba(100, 180, 255, 0.4)");
-                gradient.addColorStop(1, "rgba(50, 120, 220, 0)");
-            } else if (isListening) {
-                gradient.addColorStop(0, "rgba(230, 245, 255, 0.8)");
-                gradient.addColorStop(0.5, "rgba(120, 200, 255, 0.4)");
-                gradient.addColorStop(1, "rgba(70, 140, 230, 0)");
-            } else {
-                gradient.addColorStop(0, "rgba(240, 250, 255, 0.7)");
-                gradient.addColorStop(0.5, "rgba(150, 220, 255, 0.3)");
-                gradient.addColorStop(1, "rgba(100, 160, 240, 0)");
-            }
-
-            ctx.beginPath();
-            ctx.arc(canvas.width / 2, canvas.height / 2, canvas.width / 2 - 10, 0, Math.PI * 2);
-            ctx.fillStyle = gradient;
-            ctx.fill();
-
-            if (isActive) {
-                createParticles();
-            }
-
-            particles = particles.filter((particle) => particle.life < particle.maxLife);
-
-            particles.forEach((particle) => {
-                particle.life += 1;
-                particle.x += particle.vx;
-                particle.y += particle.vy;
-
-                const opacity = 1 - particle.life / particle.maxLife;
-
-                ctx.beginPath();
-                ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
-                ctx.fillStyle = particle.color.replace(/[\d.]+\)$/, `${opacity})`);
-                ctx.fill();
-            });
-
-            animationFrameId = requestAnimationFrame(animate);
-        };
-
-        const resizeCanvas = () => {
-            const canvasSize = Math.min(size, window.innerWidth - 40);
-            canvas.width = canvasSize;
-            canvas.height = canvasSize;
-        };
-
-        resizeCanvas();
-        window.addEventListener("resize", resizeCanvas);
-        animate();
-
-        return () => {
-            window.removeEventListener("resize", resizeCanvas);
-            cancelAnimationFrame(animationFrameId);
-        };
-    }, [isActive, isListening, isSpeaking, size]);
-
-    return (
-        <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{
-                opacity: isActive ? 1 : 0.7,
-                scale: isActive ? 1 : 0.9,
-            }}
-            transition={{ duration: 0.5 }}
-            className="relative flex items-center justify-center"
+export function FluidVisualization({ connecting, speaking, level }: FluidVisualizationProps) {
+  const amplitude = connecting ? 0 : Math.min(1, Math.max(0, level))
+  return (
+    <div className="flex w-full max-w-sm items-center justify-center gap-3" aria-hidden>
+      {["left", "right"].map((side) => (
+        <div
+          key={side}
+          className={`flex h-14 flex-1 items-center justify-between gap-1 ${side === "right" ? "order-last flex-row-reverse" : ""}`}
         >
-            <canvas
-                ref={canvasRef}
-                className="rounded-full"
-                style={{
-                    filter: `blur(${isActive ? 4 : 2}px)`,
-                    transition: "filter 0.5s ease",
-                }}
+          {[0.25, 0.6, 0.36, 1, 0.62, 0.85, 0.3].map((scale) => (
+            <span
+              key={scale}
+              className={`max-w-2 flex-1 motion-safe:transition-[height] motion-safe:duration-100 ${speaking ? "bg-[var(--sun)]" : "bg-[var(--ice)]"}`}
+              style={{ height: `${8 + 92 * scale * amplitude}%` }}
             />
-        </motion.div>
-    );
+          ))}
+        </div>
+      ))}
+      <LearnerMochi
+        pose={connecting ? "think" : speaking ? "hello" : "cheer"}
+        width={192}
+        height={171}
+        alt=""
+        className="w-[35%] max-w-32 md:w-[48%] md:max-w-48"
+      />
+    </div>
+  )
 }

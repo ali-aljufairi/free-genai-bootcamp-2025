@@ -2,7 +2,6 @@ package flashcard
 
 import "time"
 
-// FlashcardType represents the type of content
 type FlashcardType string
 
 const (
@@ -10,7 +9,6 @@ const (
 	FlashcardTypeKanji FlashcardType = "kanji"
 )
 
-// ContentSource represents the source of flashcard content
 type ContentSource string
 
 const (
@@ -20,96 +18,84 @@ const (
 	ContentSourceSRS   ContentSource = "srs"
 )
 
-// WordPracticeOptions represents what the user wants to practice for words
 type WordPracticeOptions struct {
-	ShowKana    bool `json:"show_kana"`    // Show hiragana/katakana reading
-	ShowKanji   bool `json:"show_kanji"`   // Show kanji writing
-	ShowRomaji  bool `json:"show_romaji"`  // Show romanized reading
-	ShowEnglish bool `json:"show_english"` // Show English meaning
+	ShowKana         bool `json:"show_kana"`
+	ShowKanji        bool `json:"show_kanji"`
+	ShowRomaji       bool `json:"show_romaji"`
+	ShowEnglish      bool `json:"show_english"`
+	ShowPartOfSpeech bool `json:"show_part_of_speech"`
 
-	// What to ask for (one must be true)
-	AskForKana    bool `json:"ask_for_kana"`    // Ask for hiragana/katakana
-	AskForKanji   bool `json:"ask_for_kanji"`   // Ask for kanji writing
-	AskForRomaji  bool `json:"ask_for_romaji"`  // Ask for romaji
-	AskForEnglish bool `json:"ask_for_english"` // Ask for English meaning
+	AskForKana         bool `json:"ask_for_kana"`
+	AskForKanji        bool `json:"ask_for_kanji"`
+	AskForRomaji       bool `json:"ask_for_romaji"`
+	AskForEnglish      bool `json:"ask_for_english"`
+	AskForPartOfSpeech bool `json:"ask_for_part_of_speech"`
 }
 
-// KanjiPracticeOptions represents what the user wants to practice for kanji
 type KanjiPracticeOptions struct {
-	ShowCharacter bool `json:"show_character"` // Show kanji character
-	ShowOnyomi    bool `json:"show_onyomi"`    // Show onyomi reading
-	ShowKunyomi   bool `json:"show_kunyomi"`   // Show kunyomi reading
-	ShowEnglish   bool `json:"show_english"`   // Show English meaning
+	ShowCharacter bool `json:"show_character"`
+	ShowOnyomi    bool `json:"show_onyomi"`
+	ShowKunyomi   bool `json:"show_kunyomi"`
+	ShowEnglish   bool `json:"show_english"`
 
-	// What to ask for (one must be true)
-	AskForCharacter bool `json:"ask_for_character"` // Ask for kanji character
-	AskForOnyomi    bool `json:"ask_for_onyomi"`    // Ask for onyomi reading
-	AskForKunyomi   bool `json:"ask_for_kunyomi"`   // Ask for kunyomi reading
-	AskForEnglish   bool `json:"ask_for_english"`   // Ask for English meaning
+	AskForCharacter bool `json:"ask_for_character"`
+	AskForOnyomi    bool `json:"ask_for_onyomi"`
+	AskForKunyomi   bool `json:"ask_for_kunyomi"`
+	AskForEnglish   bool `json:"ask_for_english"`
 }
 
-// ContentFilters represents filters for content selection
 type ContentFilters struct {
-	JLPTLevels       []int    `json:"jlpt_levels"`       // Filter by JLPT levels (1-5)
-	PartsOfSpeech    []string `json:"parts_of_speech"`   // Filter by parts of speech
-	DifficultyLevels []int    `json:"difficulty_levels"` // Filter by difficulty levels
-	HasKanji         *bool    `json:"has_kanji"`         // Filter words that have/don't have kanji
+	JLPTLevels       []int    `json:"jlpt_levels"`
+	PartsOfSpeech    []string `json:"parts_of_speech"`
+	DifficultyLevels []int    `json:"difficulty_levels"`
+	HasKanji         *bool    `json:"has_kanji"`
 }
 
-// FlashcardConfig represents the complete flashcard configuration
 type FlashcardConfig struct {
-	FlashcardType FlashcardType `json:"flashcard_type"`
-	ContentSource ContentSource `json:"content_source"`
+	FlashcardType   FlashcardType `json:"flashcard_type"`
+	ContentSource   ContentSource `json:"content_source"`
+	AutomaticReview bool          `json:"automatic_review,omitempty"`
 
-	// Content source specific IDs
-	CourseID *int `json:"course_id"` // Required for unit-based practice
-	UnitID   *int `json:"unit_id"`   // Optional: specific unit
-	GroupID  *int `json:"group_id"`  // Required for group-based practice
+	CourseID *int `json:"course_id"`
+	UnitID   *int `json:"unit_id"`
+	GroupID  *int `json:"group_id"`
 
-	// Practice options
-	WordOptions  *WordPracticeOptions  `json:"word_options"`  // Required if flashcard_type is "word"
-	KanjiOptions *KanjiPracticeOptions `json:"kanji_options"` // Required if flashcard_type is "kanji"
+	WordOptions  *WordPracticeOptions  `json:"word_options"`
+	KanjiOptions *KanjiPracticeOptions `json:"kanji_options"`
 
-	// Content filters
 	Filters ContentFilters `json:"filters"`
 
-	// Session settings
-	CardCount            int  `json:"card_count"`             // Number of cards (1-100)
-	TimeLimit            *int `json:"time_limit"`             // seconds per card, nil for no limit
-	ShuffleOptions       bool `json:"shuffle_options"`        // Whether to shuffle multiple choice options
-	RequiredCorrectCount *int `json:"required_correct_count"` // How many correct answers needed for SRS progression (default: 3)
+	CardCount            int  `json:"card_count"`
+	TimeLimit            *int `json:"time_limit"`
+	ShuffleOptions       bool `json:"shuffle_options"`
+	RequiredCorrectCount *int `json:"required_correct_count"`
 }
 
-// FlashcardContent represents the content shown on a flashcard
 type FlashcardContent struct {
-	// Word content
 	Kana         *string `json:"kana,omitempty"`
 	Kanji        *string `json:"kanji,omitempty"`
 	Romaji       *string `json:"romaji,omitempty"`
 	English      *string `json:"english,omitempty"`
 	PartOfSpeech *string `json:"part_of_speech,omitempty"`
 
-	// Kanji content
 	Character *string `json:"character,omitempty"`
 	Onyomi    *string `json:"onyomi,omitempty"`
 	Kunyomi   *string `json:"kunyomi,omitempty"`
 	Meanings  *string `json:"meanings,omitempty"`
 }
 
-// Flashcard represents a single flashcard
 type Flashcard struct {
 	ID           int64              `json:"id"`
 	Type         FlashcardType      `json:"type"`
-	Question     FlashcardContent   `json:"question"`      // What user sees
-	Answer       FlashcardContent   `json:"answer"`        // What user should answer
-	Options      []FlashcardContent `json:"options"`       // Multiple choice options (includes correct answer)
-	CorrectIndex int                `json:"correct_index"` // Index of correct answer in options
+	Question     FlashcardContent   `json:"question"`
+	Answer       FlashcardContent   `json:"answer"`
+	Options      []FlashcardContent `json:"options"`
+	CorrectIndex int                `json:"correct_index"`
 	ItemID       int64              `json:"item_id"`
 	ItemType     string             `json:"item_type"`
-	AudioPath    *string            `json:"audio_path,omitempty"` // Audio file path for pronunciation
+	AudioPath    *string            `json:"audio_path,omitempty"`
 }
 
-// FlashcardSession represents a flashcard session
 type FlashcardSession struct {
 	ID        int64           `json:"id"`
 	UserID    int64           `json:"user_id"`
@@ -121,19 +107,17 @@ type FlashcardSession struct {
 	Total     int             `json:"total"`
 }
 
-// FlashcardAnswer represents a user's answer to a flashcard
 type FlashcardAnswer struct {
-	CardID int64 `json:"card_id"`
-	Answer int   `json:"answer"` // index of selected option
+	CardID     int64 `json:"card_id,omitempty"`
+	QuestionID int64 `json:"question_id,omitempty"`
+	Answer     *int  `json:"answer"`
 }
 
-// FlashcardSubmission represents a complete flashcard submission
 type FlashcardSubmission struct {
 	SessionID int64             `json:"session_id"`
 	Answers   []FlashcardAnswer `json:"answers"`
 }
 
-// FlashcardResult represents flashcard results
 type FlashcardResult struct {
 	SessionID    int64        `json:"session_id"`
 	Score        int          `json:"score"`
@@ -141,11 +125,10 @@ type FlashcardResult struct {
 	Percentage   float64      `json:"percentage"`
 	CorrectCount int          `json:"correct_count"`
 	WrongCount   int          `json:"wrong_count"`
-	Duration     int          `json:"duration"` // seconds
+	Duration     int          `json:"duration"`
 	Results      []CardResult `json:"results"`
 }
 
-// CardResult represents individual card results
 type CardResult struct {
 	CardID       int64  `json:"card_id"`
 	ItemID       int64  `json:"item_id"`

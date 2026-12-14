@@ -1,8 +1,13 @@
 package repositories
 
 import (
+	"slices"
+	"strings"
+
 	"lang-portal/internal/database/models"
+
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type WordsStore struct {
@@ -13,8 +18,7 @@ func NewWordsStore(db *gorm.DB) *WordsStore {
 	return &WordsStore{DB: db}
 }
 
-// List returns paginated words
-func (s *WordsStore) List(page, pageSize int) ([]models.Word, int64, error) {
+func (s *WordsStore) List(userID int64, page, pageSize int) ([]models.Word, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -22,24 +26,65 @@ func (s *WordsStore) List(page, pageSize int) ([]models.Word, int64, error) {
 		pageSize = 10
 	}
 
-	var words []models.Word
-	var total int64
-
 	offset := (page - 1) * pageSize
-
-	if err := s.DB.Model(&models.Word{}).Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	if err := s.DB.Offset(offset).Limit(pageSize).Find(&words).Error; err != nil {
-		return nil, 0, err
-	}
-
-	return words, total, nil
+	return s.Search(SearchWordsParams{UserID: userID, Limit: &pageSize, Offset: &offset})
 }
 
-// Search searches words with filters
+func groupItemIDs(db *gorm.DB, table, itemColumn string, userID int64, groupIDs []int64) *gorm.DB {
+	ids := slices.Clone(groupIDs)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+
+	members := db.Table(table).Select(itemColumn).
+		Joins("JOIN groups AS g ON g.id = group_id").
+		Where("(g.user_id = ? OR g.user_id IS NULL)", userID).
+		Where("group_id IN ?", ids)
+	if len(ids) > 1 {
+		members = members.Group(itemColumn).Having("COUNT(DISTINCT group_id) = ?", len(ids))
+	}
+	return members
+}
+
+func wordMatch(pattern string) clause.Expr {
+	return gorm.Expr("words.kana ILIKE ? OR words.kanji ILIKE ? OR words.romaji ILIKE ? OR words.english ILIKE ?",
+		pattern, pattern, pattern, pattern)
+}
+
+type SavedWord struct {
+	Kana         string  `json:"kana"`
+	Kanji        *string `json:"kanji"`
+	English      string  `json:"english"`
+	PartOfSpeech string  `json:"part_of_speech"`
+	JLPT         *int    `json:"jlpt" gorm:"column:jlpt"`
+	ExactMatch   bool    `json:"exact_match"`
+}
+
+func (s *WordsStore) SearchSaved(userID int64, term string) ([]SavedWord, bool, error) {
+	if userID <= 0 || strings.TrimSpace(term) == "" {
+		return nil, false, gorm.ErrInvalidData
+	}
+	const limit = 5
+	var items []SavedWord
+	membership := s.DB.Table("word_groups AS wg").Select("1").
+		Joins("JOIN groups AS g ON g.id = wg.group_id").
+		Where("wg.word_id = words.id AND g.user_id = ?", userID)
+	err := s.DB.Model(&models.Word{}).
+		Select(`words.kana, words.kanji, words.english, words.part_of_speech, words.jlpt,
+			COALESCE(?, FALSE) AS exact_match`, wordMatch(term)).
+		Where("EXISTS (?)", membership).
+		Where(wordMatch("%" + term + "%")).
+		Order("exact_match DESC, words.id").
+		Limit(limit + 1).Find(&items).Error
+	if err != nil {
+		return nil, false, err
+	}
+	return items[:min(limit, len(items))], len(items) > limit, nil
+}
+
 func (s *WordsStore) Search(params SearchWordsParams) ([]models.Word, int64, error) {
+	if params.UserID <= 0 {
+		return nil, 0, gorm.ErrInvalidData
+	}
 	limit := 50
 	offset := 0
 	if params.Limit != nil {
@@ -55,14 +100,11 @@ func (s *WordsStore) Search(params SearchWordsParams) ([]models.Word, int64, err
 		}
 	}
 
-	query := s.DB.Model(&models.Word{})
+	query := s.DB.Model(&models.Word{}).
+		Joins("LEFT JOIN progress AS p ON p.user_id = ? AND p.item_type = 'word' AND p.item_id = words.id", params.UserID)
 
 	if params.Query != nil && *params.Query != "" {
-		q := *params.Query
-		query = query.Where(
-			"kana ILIKE ? OR kanji ILIKE ? OR romaji ILIKE ? OR english ILIKE ?",
-			"%"+q+"%", "%"+q+"%", "%"+q+"%", "%"+q+"%",
-		)
+		query = query.Where(wordMatch("%" + *params.Query + "%"))
 	}
 
 	if params.JLPT != nil {
@@ -72,8 +114,19 @@ func (s *WordsStore) Search(params SearchWordsParams) ([]models.Word, int64, err
 		}
 	}
 
-	if params.PartOfSpeech != nil && *params.PartOfSpeech != "" {
-		query = query.Where("part_of_speech = ?", *params.PartOfSpeech)
+	if len(params.PartOfSpeech) > 0 {
+		query = query.Where("part_of_speech IN ?", params.PartOfSpeech)
+	}
+
+	if params.CorrectCount != nil {
+		switch *params.CorrectCount {
+		case 0:
+			query = query.Where("COALESCE(p.correct_cnt, 0) = 0")
+		case 1:
+			query = query.Where("p.correct_cnt >= 1")
+		default:
+			return nil, 0, gorm.ErrInvalidData
+		}
 	}
 
 	if params.Level != nil {
@@ -91,48 +144,52 @@ func (s *WordsStore) Search(params SearchWordsParams) ([]models.Word, int64, err
 		}
 	}
 
-	if params.GroupID != nil && len(params.GroupID) > 0 {
-		if len(params.GroupID) == 1 {
-			query = query.Joins("JOIN word_groups ON words.id = word_groups.word_id").
-				Where("word_groups.group_id = ?", params.GroupID[0])
-		} else {
-			// Multiple groups: find words that belong to ALL selected groups
-			query = query.Where("EXISTS (SELECT 1 FROM word_groups WHERE word_groups.word_id = words.id AND word_groups.group_id IN ?)", params.GroupID).
-				Group("words.id").
-				Having("COUNT(DISTINCT word_groups.group_id) = ?", len(params.GroupID))
-		}
+	if len(params.GroupID) > 0 {
+		members := groupItemIDs(s.DB, "word_groups", "word_id", params.UserID, params.GroupID)
+		query = query.Where("words.id IN (?)", members)
 	}
 
 	var words []models.Word
 	var total int64
 
-	if err := query.Count(&total).Error; err != nil {
+	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	if err := query.Limit(limit).Offset(offset).Order("id ASC").Find(&words).Error; err != nil {
+	if err := query.Select(`words.id, words.kana, words.kanji, words.romaji, words.english,
+		words.part_of_speech, words.jlpt, words.level, words.audio_path,
+		COALESCE(p.correct_cnt, 0) AS correct_count`).
+		Order("words.id ASC").Limit(limit).Offset(offset).Find(&words).Error; err != nil {
 		return nil, 0, err
+	}
+
+	ids := make([]int64, len(words))
+	for i := range words {
+		ids[i] = words[i].ID
+	}
+	groups, err := groupIDsByItem(s.DB, params.UserID, "word_groups", "word_id", ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range words {
+		words[i].GroupIDs = groups[words[i].ID]
 	}
 
 	return words, total, nil
 }
 
-// GetRandom returns a single random word
 func (s *WordsStore) GetRandom() (*models.Word, error) {
 	var word models.Word
-	
-	// First, check if there are any words in the database
+
 	var count int64
 	if err := s.DB.Model(&models.Word{}).Count(&count).Error; err != nil {
 		return nil, err
 	}
-	
+
 	if count == 0 {
 		return nil, gorm.ErrRecordNotFound
 	}
-	
-	// Use database-agnostic random ordering
-	// RANDOM() works for both SQLite and PostgreSQL
+
 	if err := s.DB.Order("RANDOM()").Limit(1).First(&word).Error; err != nil {
 		return nil, err
 	}
@@ -140,13 +197,14 @@ func (s *WordsStore) GetRandom() (*models.Word, error) {
 }
 
 type SearchWordsParams struct {
+	UserID       int64
 	Query        *string
 	JLPT         *int
-	PartOfSpeech *string
+	PartOfSpeech []string
+	CorrectCount *int
 	Level        *int
 	HasKanji     *bool
 	GroupID      []int64
 	Limit        *int
 	Offset       *int
 }
-

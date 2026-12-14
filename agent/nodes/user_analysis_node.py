@@ -4,13 +4,14 @@ User analysis node for learning plan generation.
 
 import json
 import logging
+
+from config import llm
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import PromptTemplate
-
 from models.schemas import State
+from nodes import MODEL_ERRORS
+from utils.go_backend_client import get_dashboard_stats, get_user_profile
 from utils.prompt_templates import USER_ANALYSIS_TEMPLATE
-from utils.go_backend_client import get_user_profile, get_dashboard_stats
-from config import llm
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(
@@ -21,24 +22,23 @@ logging.basicConfig(
 def user_analysis_node(state: State):
     """
     Fetch and analyze user progress data from Go backend API.
-    
+
     Args:
         state: The current state with user_id and token
-        
+
     Returns:
         dict: Updated state with user_data
     """
     try:
         user_id = state.get("user_id")
         token = state.get("token")
-        
+
         if not user_id:
             logger.error("No user_id in state")
             return state
-        
+
         if not token:
             logger.warning("No token in state, cannot fetch user data from Go backend")
-            # Return minimal state for new users
             return {
                 "user_data": {
                     "profile": {"current_jlpt_level": 5, "daily_review_target": 20},
@@ -49,13 +49,12 @@ def user_analysis_node(state: State):
                     "analytics": {},
                 }
             }
-        
-        logger.info(f"Fetching user data for user_id: {user_id} from Go backend")
-        
-        # Fetch user profile from Go backend
+
+        logger.info("Fetching learner progress")
+
         profile_data = get_user_profile(token)
         if not profile_data:
-            logger.warning(f"No user data found for user_id: {user_id}")
+            logger.warning("Learner profile unavailable")
             return {
                 "user_data": {
                     "profile": {"current_jlpt_level": 5, "daily_review_target": 20},
@@ -66,25 +65,29 @@ def user_analysis_node(state: State):
                     "analytics": {},
                 }
             }
-        
-        # Fetch dashboard stats
+
         dashboard_stats = get_dashboard_stats(token) or {}
-        
-        # Transform Go backend response to our format
+
         user_data = {
             "profile": {
-                "current_jlpt_level": profile_data.get("settings", {}).get("current_jlpt_level", 5),
-                "daily_review_target": profile_data.get("settings", {}).get("daily_review_target", 20),
+                "current_jlpt_level": profile_data.get("settings", {}).get(
+                    "current_jlpt_level", 5
+                ),
+                "daily_review_target": profile_data.get("settings", {}).get(
+                    "daily_review_target", 20
+                ),
                 "email": profile_data.get("user", {}).get("email", ""),
                 "display_name": profile_data.get("user", {}).get("display_name", ""),
             },
             "progress": {
                 "kanji": {
-                    "total_kanji_studied": 0,  # Will be filled from dashboard stats if available
+                    "total_kanji_studied": 0,
                     "kanji_mastered": 0,
                 },
                 "vocabulary": {
-                    "total_words_studied": dashboard_stats.get("total_words_studied", 0),
+                    "total_words_studied": dashboard_stats.get(
+                        "total_words_studied", 0
+                    ),
                     "words_mastered": 0,
                 },
                 "grammar": {
@@ -102,32 +105,23 @@ def user_analysis_node(state: State):
             },
             "recent_activities": [],
         }
-        
-        logger.info(f"Successfully fetched user data for user_id: {user_id}")
-        
-        # Use LLM to analyze user data
+
+        logger.info("Learner progress received")
+
         parser = JsonOutputParser()
         prompt = PromptTemplate(
             template=USER_ANALYSIS_TEMPLATE,
             input_variables=["user_data"],
-            partial_variables={
-                "format_instructions": parser.get_format_instructions()
-            },
+            partial_variables={"format_instructions": parser.get_format_instructions()},
         )
-        
+
         chain = prompt | llm | parser
-        analysis = chain.invoke({
-            "user_data": json.dumps(user_data, default=str)
-        })
-        
-        # Add analysis to user_data
+        analysis = chain.invoke({"user_data": json.dumps(user_data, default=str)})
+
         user_data["analysis"] = analysis
-        
+
         return {"user_data": user_data}
-        
-    except Exception as e:
-        logger.error(f"Error in user_analysis_node: {str(e)}", exc_info=True)
+
+    except MODEL_ERRORS as exc:
+        logger.error("Could not analyze learning progress (%s)", type(exc).__name__)
         return state
-
-
-

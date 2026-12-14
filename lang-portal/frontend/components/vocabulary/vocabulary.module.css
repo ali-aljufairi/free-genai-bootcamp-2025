@@ -1,0 +1,87 @@
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.75fr) auto;
+  grid-template-areas: "term reading meaning tools";
+  align-items: center;
+  gap: 0.5rem clamp(0.65rem, 2vw, 2.4rem);
+  border-bottom: 1px solid var(--border);
+  padding-block: 1.05rem;
+  min-height: 6rem;
+  overflow-wrap: anywhere;
+}
+.term,
+.tools {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.term {
+  grid-area: term;
+  gap: 0.3rem;
+}
+.term h3 {
+  min-width: 0;
+}
+.reading {
+  grid-area: reading;
+  display: grid;
+  gap: 0.2rem;
+}
+.reading:empty {
+  display: none;
+}
+.reading small {
+  color: var(--primary);
+  font-size: 0.75rem;
+  margin-right: 0.7rem;
+  font-weight: 620;
+}
+.definition {
+  grid-area: meaning;
+  line-height: 1.45;
+}
+.tools {
+  grid-area: tools;
+  justify-self: end;
+}
+@media (max-width: 52rem) {
+  .entry {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+    grid-template-areas: "term meaning tools" "reading meaning tools";
+    gap: 0.15rem 0.6rem;
+  }
+  .reading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.65rem;
+    align-items: baseline;
+  }
+}
+@media (max-width: 38rem) {
+  .entry {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "term tools" "reading reading" "meaning meaning";
+    gap: 0.25rem;
+    padding-block: 0.75rem 1rem;
+  }
+  .tools {
+    margin-right: -0.5rem;
+  }
+  .term {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .definition {
+    margin-top: 0.35rem;
+  }
+}
+@media (max-width: 23rem) {
+  .entry {
+    grid-template-columns: 100%;
+    grid-template-areas: "term" "reading" "meaning" "tools";
+  }
+  .tools {
+    justify-self: start;
+    margin: 0 0 -0.5rem -0.65rem;
+  }
+}

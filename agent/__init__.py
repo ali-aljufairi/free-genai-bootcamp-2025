@@ -1,4 +1,3 @@
-"""
-ShopGenie - AI-powered shopping assistant using LangGraph
-"""
+"""Sorami study planner."""
+
 __version__ = "1.0.0"

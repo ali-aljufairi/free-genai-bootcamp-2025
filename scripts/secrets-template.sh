@@ -1,55 +1,46 @@
 #!/usr/bin/env bash
-# Create ~/.secrets/sorami/.env.template
 set -euo pipefail
+umask 077
 
 SECRETS_DIR="${SORAMI_SECRETS_DIR:-$HOME/.secrets/sorami}"
 mkdir -p "$SECRETS_DIR"
 cat > "$SECRETS_DIR/.env.template" << 'TEMPLATE'
-# Sorami Master Secrets File
-# Copy to ~/.secrets/sorami/.env and fill in your values
-# Then run: just init
 
-# === DATABASE ===
 DB_HOST=localhost
 DB_PORT=5432
 DB_USER=sorami_user
 DB_PASSWORD=your_secure_password
 DB_NAME=sorami
 
-# === DOCKER POSTGRES (defaults to DB_* above) ===
 POSTGRES_USER=sorami_user
 POSTGRES_PASSWORD=your_secure_password
 POSTGRES_DB=sorami
 
-# === CLERK AUTHENTICATION ===
 CLERK_ISSUER=https://your-clerk-domain.clerk.accounts.dev
 CLERK_JWKS_URL=https://your-clerk-domain.clerk.accounts.dev/.well-known/jwks.json
-CLERK_AUDIENCE=your-audience
+CLERK_AUDIENCE=
+CLERK_AUTHORIZED_PARTIES=
 CLERK_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
 NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
 NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
-NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
+NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
+NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/onboarding
 
-# === API KEYS ===
+OPENAI_API_KEY=
+GOOGLE_API_KEY=
 GROQ_API_KEY=gsk_...
 TAVILY_API_KEY=tvly-...
 YOUTUBE_API_KEY=AIza...
 
-# === EMAIL (agent) ===
 GMAIL_USER=your@gmail.com
 GMAIL_PASS=your_app_password
 
-# === PORTS (auto-detected if in use) ===
 PORT=8080
 FRONTEND_PORT=3000
 
-# === PATHS ===
 SEED_BUNDLE_PATH=/path/to/data/cleaned_json/db
 
-# === OPTIONAL ===
-ALLOW_DEV_FALLBACK_USER=0
 NEXT_PUBLIC_APP_ENV=development
 NEXT_PUBLIC_VAPI_PUBLIC_KEY=
 NEXT_PUBLIC_POSTHOG_KEY=

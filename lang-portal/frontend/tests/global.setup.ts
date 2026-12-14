@@ -1,9 +1,5 @@
-import { clerkSetup } from '@clerk/testing/playwright';
-import { test as setup } from '@playwright/test';
+import { clerkSetup } from "@clerk/testing/playwright"
 
-// Setup must be run serially, this is necessary if Playwright is configured to run fully parallel
-setup.describe.configure({ mode: 'serial' });
-
-setup('global setup', async ({}) => {
-  await clerkSetup();
-});
+export default async function globalSetup() {
+  await clerkSetup()
+}

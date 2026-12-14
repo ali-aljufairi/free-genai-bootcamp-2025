@@ -1,0 +1,11 @@
+*
+!go.mod
+!go.sum
+!cmd
+!cmd/api
+!cmd/api/*.go
+!internal
+!internal/**/*.go
+**/*_test.go
+internal/testdb/
+internal/test/

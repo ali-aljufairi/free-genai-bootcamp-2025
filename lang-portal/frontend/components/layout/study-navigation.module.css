@@ -1,0 +1,234 @@
+.sidebar {
+  width: var(--nav-width);
+  min-height: 0;
+  grid-area: 1/1/-1/2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: clip;
+  background: var(--background);
+  border-right: 1px solid var(--border);
+  z-index: 7;
+}
+.sidebar[data-compact] {
+  width: var(--rail-width);
+}
+.sidebar[data-peek] {
+  box-shadow: 5px 2px 14px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.identity {
+  width: calc(var(--nav-width) - 1px);
+  min-height: calc(var(--member-header) + 1px);
+  padding: 0 10px 0 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  letter-spacing: -0.048em;
+  font-size: 27px;
+  font-weight: 765;
+  color: var(--primary);
+}
+.brand img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.toggle {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+.toggle:hover {
+  color: var(--primary);
+}
+.navigation {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  padding: 14px 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.navigation a,
+.navigation button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 15px;
+  white-space: nowrap;
+  min-height: 44px;
+  width: 100%;
+  text-align: left;
+  font-weight: 535;
+  font-size: 15px;
+  padding: 6px 20px 6px 24px;
+}
+.navigation svg {
+  width: 19px;
+  flex: none;
+}
+.navigation :is(a, button):focus-visible,
+.brand:focus-visible {
+  outline-offset: -3px;
+}
+.navigation :is(a, button):hover,
+.navigation [aria-current],
+.navigation .group:has([aria-current="page"]) .section[aria-expanded="false"] {
+  color: var(--primary);
+}
+.navigation [aria-current] {
+  font-weight: 680;
+}
+.navigation [aria-current]::before,
+.group:has([aria-current="page"]) .section[aria-expanded="false"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  background: currentColor;
+}
+.group,
+.lower {
+  flex: none;
+}
+.group:first-of-type::before,
+.lower::before,
+.group:not(.shortcuts):has(+ .shortcuts)::after {
+  content: "";
+  display: block;
+  height: 1px;
+  background: var(--border);
+  margin: 10px 21px;
+}
+.lower {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.arrow {
+  margin-left: auto;
+  color: var(--muted-foreground);
+}
+.section[aria-expanded="false"] .arrow {
+  transform: rotate(-90deg);
+}
+.section[aria-expanded="true"] {
+  font-weight: 665;
+}
+.links {
+  position: relative;
+  padding-bottom: 4px;
+}
+.links::before {
+  content: "";
+  position: absolute;
+  left: 33px;
+  top: 1px;
+  bottom: 6px;
+  width: 1px;
+  background: var(--border);
+}
+.navigation .links :is(a, button) {
+  padding: 7px 10px 7px 58px;
+  font-size: 14px;
+  min-height: 36px;
+}
+.navigation .links :is(a, button) svg {
+  display: none;
+}
+.navigation .links [aria-current]::before {
+  left: 32px;
+  top: 5px;
+  bottom: 5px;
+}
+.sidebar[data-compact] :is(.identity span, .toggle, .navigation span, .arrow) {
+  opacity: 0;
+  pointer-events: none;
+}
+.sidebar[data-compact] .navigation :is(a, button) {
+  width: calc(var(--rail-width) - 1px);
+  padding-right: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar:not([data-compact]) :is(.identity span, .toggle, .navigation span, .arrow) {
+    transition: opacity 0.15s ease;
+  }
+}
+.dock {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.dock > :is(a, button) {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 530;
+  color: var(--muted-foreground);
+}
+.dock :is(a, button):focus-visible {
+  outline-offset: -3px;
+}
+.dock :is([aria-current], [aria-expanded="true"]) {
+  color: var(--primary);
+  font-weight: 680;
+}
+.dock > :is([aria-current], [aria-expanded="true"])::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  width: min(40px, 65%);
+  height: 3px;
+  background: currentColor;
+}
+.library {
+  position: absolute;
+  inset: auto 0 100%;
+  z-index: 5;
+  max-height: min(60dvh, 306px);
+  overflow: auto;
+  background: var(--background);
+  border-block: 1px solid var(--border);
+  padding-inline: max(22px, calc(50vw - 310px));
+}
+.library a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 50px;
+  font-weight: 560;
+}
+.library a + a {
+  border-top: 1px solid var(--border);
+}
+.library a[aria-current] span {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .dock > :is(a, button) {
+    min-height: 46px;
+    flex-direction: row;
+    gap: 6px;
+  }
+}

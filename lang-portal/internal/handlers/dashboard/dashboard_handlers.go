@@ -1,13 +1,16 @@
 package dashboard
 
 import (
-	"sort"
+	"database/sql"
 	"strconv"
-	"strings"
 	"time"
+
+	"lang-portal/internal/handlers/flashcard"
+	"lang-portal/internal/handlers/quiz"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gofiber/fiber/v2"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -15,41 +18,39 @@ type DashboardHandler struct {
 	DB *gorm.DB
 }
 
-type LastStudySession struct {
-	ID              int       `json:"id"`
-	GroupID         int       `json:"group_id"`
-	CreatedAt       time.Time `json:"created_at"`
-	StudyActivityID int       `json:"study_activity_id"`
-	GroupName       string    `json:"group_name"`
-}
-
 type StudyProgress struct {
 	TotalWordsStudied   int64 `json:"total_words_studied"`
 	TotalAvailableWords int64 `json:"total_available_words"`
 }
 
+type ReviewCounts struct {
+	Vocabulary int64 `json:"vocabulary"`
+	Kanji      int64 `json:"kanji"`
+	Grammar    int64 `json:"grammar"`
+	Reading    int64 `json:"reading"`
+}
+
 type QuickStats struct {
-	SuccessRate            float64 `json:"success_rate"`
-	TotalStudySessions     int64   `json:"total_study_sessions"`
-	TotalActiveGroups      int64   `json:"total_active_groups"`
-	StudyStreakDays        int     `json:"study_streak_days"`
-	TotalSessionsCompleted int64   `json:"total_sessions_completed"`
-	ItemsInReview          int64   `json:"items_in_review"`
+	SuccessRate            float64      `json:"success_rate"`
+	TotalStudySessions     int64        `json:"total_study_sessions"`
+	TotalActiveGroups      int64        `json:"total_active_groups"`
+	StudyStreakDays        int          `json:"study_streak_days"`
+	TotalSessionsCompleted int64        `json:"total_sessions_completed"`
+	ReviewsCompletedToday  int64        `json:"reviews_completed_today"`
+	ItemsInReview          int64        `json:"items_in_review"`
+	ReviewCounts           ReviewCounts `json:"review_counts" gorm:"-"`
 }
 
 func NewDashboardHandler(db *gorm.DB) *DashboardHandler {
 	return &DashboardHandler{DB: db}
 }
 
-// GetLastStudySession returns information about the most recent study session
 func (h *DashboardHandler) GetLastStudySession(c *fiber.Ctx) error {
-	// Get user_id from the middleware (set by auth middleware)
 	userID, ok := c.Locals("user_id").(int64)
-	if !ok || userID == 0 {
+	if !ok || userID <= 0 {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
-	// Use enhanced_study_sessions instead of study_sessions
 	var session struct {
 		ID        int64     `json:"id"`
 		CreatedAt time.Time `json:"created_at"`
@@ -57,7 +58,7 @@ func (h *DashboardHandler) GetLastStudySession(c *fiber.Ctx) error {
 	}
 	result := h.DB.Table("enhanced_study_sessions").
 		Where("user_id = ?", userID).
-		Order("started_at DESC").
+		Order("started_at DESC NULLS LAST, id DESC").
 		Limit(1).
 		Scan(&session)
 
@@ -68,184 +69,204 @@ func (h *DashboardHandler) GetLastStudySession(c *fiber.Ctx) error {
 	return c.JSON(session)
 }
 
-// GetStudyProgress returns study progress statistics
 func (h *DashboardHandler) GetStudyProgress(c *fiber.Ctx) error {
-	// Get user_id from the middleware (set by auth middleware)
 	userID, ok := c.Locals("user_id").(int64)
-	if !ok || userID == 0 {
+	if !ok || userID <= 0 {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
 	var progress StudyProgress
-
-	// Get total words studied (unique words that have been reviewed) from progress table
-	h.DB.Table("progress").
-		Where("user_id = ? AND item_type = 'word' AND seen_cnt > 0", userID).
-		Select("COUNT(DISTINCT item_id)").
-		Scan(&progress.TotalWordsStudied)
-
-	// Get total available words
-	h.DB.Table("words").Count(&progress.TotalAvailableWords)
-
+	err := h.DB.Raw(`
+		SELECT COUNT(seen.item_id) AS total_words_studied, COUNT(*) AS total_available_words
+		FROM words w
+		LEFT JOIN (
+			SELECT item_id FROM progress
+			WHERE user_id = @uid AND item_type = 'word' AND seen_cnt > 0
+			UNION
+			SELECT r.item_id FROM review_items r JOIN study_sessions s ON s.id = r.session_id
+			WHERE s.user_id = @uid AND r.item_type = 'word' AND r.correct IS NOT NULL
+		) seen ON seen.item_id = w.id`, sql.Named("uid", userID)).Scan(&progress).Error
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
 	return c.JSON(progress)
 }
 
-// GetQuickStats returns quick overview statistics
+const learnerClockSQL = `
+	WITH learner AS (
+		SELECT COALESCE((
+			SELECT z.name FROM user_settings s
+			JOIN pg_catalog.pg_timezone_names z ON z.name = s.timezone
+			WHERE s.user_id = @uid
+		), 'UTC') AS zone
+	), clock AS (
+		SELECT zone, DATE(CURRENT_TIMESTAMP AT TIME ZONE zone) AS today FROM learner
+	)`
+
 func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
-	// Get user_id from the middleware (set by auth middleware)
 	userID, ok := c.Locals("user_id").(int64)
-	if !ok || userID == 0 {
+	if !ok || userID <= 0 {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
 	var stats QuickStats
-
-	// Calculate success rate for this user from progress table
-	var totalReviews, correctReviews int64
-	h.DB.Table("progress").Where("user_id = ? AND seen_cnt > 0", userID).Count(&totalReviews)
-	h.DB.Table("progress").Where("user_id = ? AND seen_cnt > 0 AND correct_cnt > 0", userID).Count(&correctReviews)
-	if totalReviews > 0 {
-		stats.SuccessRate = float64(correctReviews) / float64(totalReviews) * 100
+	err := h.DB.Raw(learnerClockSQL+`
+		SELECT COUNT(*) AS total_study_sessions, COUNT(ended_at) AS total_sessions_completed,
+			COALESCE(SUM(COALESCE(total_correct, 0) + COALESCE(total_incorrect, 0)) FILTER (
+				WHERE DATE(ended_at AT TIME ZONE zone) = today AND (
+					(session_type IN ('vocabulary_review', 'kanji_study')
+						AND notes @> '{"flashcard_config":{"content_source":"srs"}}')
+					OR (session_type IN ('jlpt_practice', 'vocabulary_review') AND (
+						notes @> '{"grammar_config":{"use_srs":true}}'
+						OR notes @> '{"reading_config":{"use_srs":true}}'
+					))
+				)
+			), 0) AS reviews_completed_today
+		FROM enhanced_study_sessions CROSS JOIN clock
+		WHERE user_id = @uid`, sql.Named("uid", userID)).Scan(&stats).Error
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
 
-	// Get total study sessions for this user from enhanced_study_sessions
-	h.DB.Table("enhanced_study_sessions").Where("user_id = ?", userID).Count(&stats.TotalStudySessions)
-
-	// Get total active groups - count distinct groups from user's groups table
-	h.DB.Table("groups").Where("user_id = ?", userID).Count(&stats.TotalActiveGroups)
-
-	// Get total completed sessions - count all sessions (mark as complete by default)
-	h.DB.Table("enhanced_study_sessions").Where("user_id = ?", userID).Count(&stats.TotalSessionsCompleted)
-
-	// Get items in review (SRS items due for review)
-	h.DB.Table("progress").Where("user_id = ? AND next_due <= NOW()", userID).Count(&stats.ItemsInReview)
-
-	// Calculate study streak - Check for any activity type for this user
-	type StudyDate struct {
-		Date string `gorm:"column:activity_date"`
+	var progress struct {
+		Reviewed int64
+		Correct  int64
+		Groups   int64
 	}
-	var dates []StudyDate
-
-	// Use Raw SQL to combine dates from all activity sources for this user
-	// Include: enhanced_study_sessions (flashcards/grammar), learning_activities (word builder), chat_sessions (chat), and progress (SRS reviews)
-	// Use TO_CHAR to ensure consistent YYYY-MM-DD format
-	h.DB.Raw(`
-		SELECT TO_CHAR(activity_date, 'YYYY-MM-DD') as activity_date FROM (
-			SELECT DATE(started_at) as activity_date FROM enhanced_study_sessions WHERE user_id = ?
-			UNION
-			SELECT DATE(started_at) as activity_date FROM learning_activities WHERE user_id = ?
-			UNION
-			SELECT DATE(started_at) as activity_date FROM chat_sessions WHERE user_id = ?
-			UNION
-			SELECT DATE(last_seen) as activity_date FROM progress WHERE user_id = ? AND last_seen IS NOT NULL
-		) all_activity
-		GROUP BY activity_date
-		ORDER BY activity_date DESC
-	`, userID, userID, userID, userID).Scan(&dates)
-
-	streak := 0
-	if len(dates) > 0 {
-		// Get today's date from database to ensure timezone consistency with activity dates
-		var dbToday string
-		h.DB.Raw("SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD')").Scan(&dbToday)
-		
-		// Normalize database date (remove time if present)
-		dbToday = normalizeDateString(dbToday)
-		
-		// Parse the database date
-		today, err := time.Parse("2006-01-02", dbToday)
-		if err != nil {
-			// Fallback to local time if database date parsing fails
-			today = time.Now().Truncate(24 * time.Hour)
-		}
-
-		// Create a map of activity dates for quick lookup (normalize all dates)
-		activityMap := make(map[string]bool)
-		for _, dateItem := range dates {
-			normalizedDate := normalizeDateString(dateItem.Date)
-			activityMap[normalizedDate] = true
-		}
-
-		// Determine the starting date for streak calculation
-		// Start from today if there's activity today, otherwise start from yesterday if there's activity yesterday
-		todayStr := today.Format("2006-01-02")
-		yesterday := today.AddDate(0, 0, -1)
-		yesterdayStr := yesterday.Format("2006-01-02")
-		
-		var startDate time.Time
-		if activityMap[todayStr] {
-			// Activity today, start counting from today
-			startDate = today
-		} else if activityMap[yesterdayStr] {
-			// No activity today, but activity yesterday - streak is still active
-			startDate = yesterday
-		} else {
-			// No activity today or yesterday, streak is broken
-			streak = 0
-		}
-
-		// Count consecutive days backwards from start date
-		if activityMap[todayStr] || activityMap[yesterdayStr] {
-			currentDate := startDate
-			for {
-				dateStr := currentDate.Format("2006-01-02")
-				if activityMap[dateStr] {
-					streak++
-					// Move to previous day
-					currentDate = currentDate.AddDate(0, 0, -1)
-				} else {
-					// No activity on this day, streak is broken
-					break
-				}
-			}
-		}
+	err = h.DB.Raw(`
+		SELECT COUNT(*) FILTER (WHERE seen_cnt > 0) AS reviewed,
+			COUNT(*) FILTER (WHERE seen_cnt > 0 AND correct_cnt > 0) AS correct,
+			(SELECT COUNT(*) FROM groups WHERE user_id = @uid) AS groups
+		FROM progress WHERE user_id = @uid`, sql.Named("uid", userID)).Scan(&progress).Error
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
-	stats.StudyStreakDays = streak
-
+	if progress.Reviewed > 0 {
+		stats.SuccessRate = float64(progress.Correct) / float64(progress.Reviewed) * 100
+	}
+	stats.TotalActiveGroups = progress.Groups
+	counts, err := h.reviewCounts(userID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
+	stats.ReviewCounts = counts
+	stats.ItemsInReview = counts.Vocabulary + counts.Kanji + counts.Grammar + counts.Reading
+	calendar, err := h.activityDays(userID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
+	stats.StudyStreakDays = calendar.streak()
 	return c.JSON(stats)
 }
 
-// GetActivityDates returns dates when the user had study activity (for calendar display)
-func (h *DashboardHandler) GetActivityDates(c *fiber.Ctx) error {
-	// Get user_id from the middleware (set by auth middleware)
-	userID, ok := c.Locals("user_id").(int64)
-	if !ok || userID == 0 {
-		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
+func (h *DashboardHandler) reviewCounts(userID int64) (ReviewCounts, error) {
+	var counts ReviewCounts
+	err := h.DB.Raw(`
+		WITH due AS (
+			SELECT CAST(item_type AS TEXT) AS kind, item_id
+			FROM progress WHERE user_id = ? AND next_due <= CURRENT_TIMESTAMP
+		), quizzes AS (
+			SELECT d.kind, q.answers, q.correct_answer_index, q.question_text
+			FROM due d
+			JOIN jlpt_grammar_questions q ON d.kind = 'grammar_question' AND q.id = d.item_id
+			JOIN jlpt_questions j ON j.id = q.question_id AND j.tag = 'grammar'
+			UNION ALL
+			SELECT d.kind, q.answers, q.correct_answer_index, q.question_text
+			FROM due d
+			JOIN jlpt_reading_questions q ON d.kind = 'reading_question' AND q.id = d.item_id
+			JOIN jlpt_questions j ON j.id = q.question_id AND j.tag = 'read'
+			WHERE `+quiz.HasReadingPassageSQL+`
+		)
+		SELECT
+			(SELECT COUNT(*) FROM due WHERE kind = 'word') AS vocabulary,
+			(SELECT COUNT(*) FROM due WHERE kind = 'kanji') AS kanji,
+			COUNT(*) FILTER (WHERE kind = 'grammar_question') AS grammar,
+			COUNT(*) FILTER (WHERE kind = 'reading_question') AS reading
+		FROM quizzes q
+		WHERE `+quiz.ValidQuestionSQL, userID).Scan(&counts).Error
+	if err != nil {
+		return ReviewCounts{}, err
 	}
-
-	type ActivityDate struct {
-		Date string `json:"date" gorm:"column:activity_date"`
+	cards := flashcard.NewFlashcardHandler(h.DB)
+	if counts.Vocabulary > 0 {
+		counts.Vocabulary, err = cards.CountAutomaticReviews(userID, flashcard.FlashcardTypeWord)
+		if err != nil {
+			return ReviewCounts{}, err
+		}
 	}
-	var dates []ActivityDate
-
-	// Use the same logic as streak calculation - combine dates from all activity sources
-	// Include: enhanced_study_sessions (flashcards/grammar), learning_activities (word builder), chat_sessions (chat), and progress (SRS reviews)
-	h.DB.Raw(`
-		SELECT activity_date FROM (
-			SELECT DATE(started_at) as activity_date FROM enhanced_study_sessions WHERE user_id = ?
-			UNION
-			SELECT DATE(started_at) as activity_date FROM learning_activities WHERE user_id = ?
-			UNION
-			SELECT DATE(started_at) as activity_date FROM chat_sessions WHERE user_id = ?
-			UNION
-			SELECT DATE(last_seen) as activity_date FROM progress WHERE user_id = ? AND last_seen IS NOT NULL
-		) all_activity
-		GROUP BY activity_date
-		ORDER BY activity_date DESC
-	`, userID, userID, userID, userID).Scan(&dates)
-
-	// Convert to simple array of date strings
-	dateStrings := make([]string, len(dates))
-	for i, d := range dates {
-		dateStrings[i] = d.Date
+	if counts.Kanji > 0 {
+		counts.Kanji, err = cards.CountAutomaticReviews(userID, flashcard.FlashcardTypeKanji)
 	}
-
-	return c.JSON(fiber.Map{
-		"dates": dateStrings,
-	})
+	return counts, err
 }
 
-// RecentActivity represents a recent activity item
+type activityCalendar struct {
+	Today string         `json:"today"`
+	Dates pq.StringArray `json:"dates" gorm:"type:text[]"`
+}
+
+func (h *DashboardHandler) activityDays(userID int64) (activityCalendar, error) {
+	var calendar activityCalendar
+	err := h.DB.Raw(learnerClockSQL+`, events AS (
+			SELECT ended_at AS studied_at FROM enhanced_study_sessions
+			WHERE user_id = @uid AND ended_at IS NOT NULL
+			UNION ALL
+			SELECT completed_at FROM learning_activities
+			WHERE user_id = @uid AND completed_at IS NOT NULL
+			UNION ALL
+			SELECT started_at FROM chat_sessions
+			WHERE user_id = @uid AND (messages @> '[{"role":"user"}]' OR messages @> '[{"sender":"user"}]')
+			UNION ALL
+			SELECT m.created_at FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
+			WHERE s.user_id = @uid AND m.sender = 'user' AND TRIM(m.message) <> ''
+			UNION ALL
+			SELECT last_seen FROM progress
+			WHERE user_id = @uid AND seen_cnt > 0 AND last_seen IS NOT NULL
+			UNION ALL
+			SELECT r.created_at FROM review_items r JOIN study_sessions s ON s.id = r.session_id
+			WHERE s.user_id = @uid AND r.correct IS NOT NULL
+		), studied AS (
+			SELECT DISTINCT DATE(studied_at AT TIME ZONE zone) AS studied_on FROM events CROSS JOIN clock
+		)
+		SELECT TO_CHAR(today, 'YYYY-MM-DD') AS today, ARRAY(
+			SELECT TO_CHAR(studied_on, 'YYYY-MM-DD') FROM studied
+			WHERE studied_on <= today ORDER BY studied_on DESC
+		) AS dates FROM clock`, sql.Named("uid", userID)).Scan(&calendar).Error
+	return calendar, err
+}
+
+func (calendar activityCalendar) streak() int {
+	if len(calendar.Dates) == 0 {
+		return 0
+	}
+	expected, err := time.Parse(time.DateOnly, calendar.Today)
+	if err != nil {
+		return 0
+	}
+	if calendar.Dates[0] != calendar.Today {
+		expected = expected.AddDate(0, 0, -1)
+	}
+	for i, day := range calendar.Dates {
+		if day != expected.Format(time.DateOnly) {
+			return i
+		}
+		expected = expected.AddDate(0, 0, -1)
+	}
+	return len(calendar.Dates)
+}
+
+func (h *DashboardHandler) GetActivityDates(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID <= 0 {
+		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
+	}
+	calendar, err := h.activityDays(userID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
+	return c.JSON(calendar)
+}
+
 type RecentActivity struct {
 	ID          int64     `json:"id"`
 	Type        string    `json:"type"`
@@ -254,11 +275,9 @@ type RecentActivity struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// GetRecentActivities returns recent activities from all sources (including started sessions)
 func (h *DashboardHandler) GetRecentActivities(c *fiber.Ctx) error {
-	// Get user_id from the middleware (set by auth middleware)
 	userID, ok := c.Locals("user_id").(int64)
-	if !ok || userID == 0 {
+	if !ok || userID <= 0 {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
@@ -269,172 +288,63 @@ func (h *DashboardHandler) GetRecentActivities(c *fiber.Ctx) error {
 		}
 	}
 
-	var activities []RecentActivity
-
-	// Get activities from enhanced_study_sessions (flashcards, grammar)
-	var flashcardActivities []struct {
-		ID        int64     `gorm:"column:id"`
-		Type      string    `gorm:"column:session_type"`
-		StartedAt time.Time `gorm:"column:started_at"`
-		Notes     *string   `gorm:"column:notes"`
+	activities := make([]RecentActivity, 0, limit)
+	err := h.DB.Raw(`
+		WITH recent AS (
+			SELECT id, started_at AS created_at,
+				CASE
+					WHEN notes -> 'reading_config' IS NOT NULL OR notes ->> 'kind' = 'reading' THEN 'reading'
+					WHEN notes -> 'grammar_config' IS NOT NULL OR notes ->> 'kind' = 'grammar' THEN 'quiz'
+					WHEN session_type = 'kanji_study' THEN 'kanji'
+					WHEN session_type = 'speech' AND notes -> 'assistant_id' IS NOT NULL THEN 'companion'
+					WHEN session_type = 'speech' OR notes -> 'transcription' IS NOT NULL THEN 'speech'
+					ELSE 'flashcards'
+				END AS type,
+				CASE WHEN ended_at IS NULL THEN 'Started' ELSE 'Completed' END AS description
+			FROM enhanced_study_sessions WHERE user_id = @uid
+			UNION ALL
+			SELECT id, started_at, activity_type,
+				CASE WHEN completed_at IS NULL THEN 'Started' ELSE 'Completed' END
+			FROM learning_activities WHERE user_id = @uid AND activity_type = 'word_builder'
+			UNION ALL
+			SELECT id, started_at, 'chat', 'Conversation practice'
+			FROM chat_sessions WHERE user_id = @uid
+		)
+		SELECT id, type, created_at, description FROM recent
+		WHERE created_at IS NOT NULL
+		ORDER BY created_at DESC, id DESC, type LIMIT @limit`,
+		sql.Named("uid", userID), sql.Named("limit", limit)).Scan(&activities).Error
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
-	h.DB.Table("enhanced_study_sessions").
-		Where("user_id = ?", userID).
-		Select("id, session_type, started_at, notes").
-		Order("started_at DESC").
-		Limit(limit).
-		Find(&flashcardActivities)
-
-	for _, act := range flashcardActivities {
-		activityType := "flashcards"
-		name := "Studied Flashcards"
-		description := "Flashcard session"
-
-		// Determine type from session_type or notes
-		if act.Type == "kanji_study" {
-			activityType = "flashcards"
-			name = "Studied Kanji"
-			description = "Kanji flashcards"
-		} else if act.Notes != nil && len(*act.Notes) > 0 {
-			// Check if it's a grammar session
-			if contains(*act.Notes, "grammar_config") {
-				activityType = "quiz"
-				name = "Grammar Quiz"
-				description = "Grammar practice"
-			}
-		}
-
-		activities = append(activities, RecentActivity{
-			ID:          act.ID,
-			Type:        activityType,
-			Name:        name,
-			Description: description,
-			CreatedAt:   act.StartedAt,
-		})
+	names := map[string]string{
+		"flashcards": "Flashcards", "kanji": "Kanji flashcards",
+		"quiz": "Grammar Quiz", "reading": "Reading Quiz",
+		"speech": "Speech practice", "companion": "Conversation",
+		"word_builder": "Word Builder", "chat": "Chat Practice",
 	}
-
-	// Get activities from learning_activities (word builder)
-	var wordBuilderActivities []struct {
-		ID          int64      `gorm:"column:id"`
-		StartedAt   time.Time  `gorm:"column:started_at"`
-		CompletedAt *time.Time `gorm:"column:completed_at"`
+	for i := range activities {
+		activities[i].Name = names[activities[i].Type]
 	}
-	h.DB.Table("learning_activities").
-		Where("user_id = ? AND activity_type = 'word_builder'", userID).
-		Select("id, started_at, completed_at").
-		Order("started_at DESC").
-		Limit(limit).
-		Find(&wordBuilderActivities)
-
-	for _, act := range wordBuilderActivities {
-		status := "Started"
-		if act.CompletedAt != nil {
-			status = "Completed"
-		}
-		activities = append(activities, RecentActivity{
-			ID:          act.ID,
-			Type:        "word_builder",
-			Name:        "Word Builder",
-			Description: status,
-			CreatedAt:   act.StartedAt,
-		})
-	}
-
-	// Get activities from chat_sessions
-	var chatActivities []struct {
-		ID        int64     `gorm:"column:id"`
-		StartedAt time.Time `gorm:"column:started_at"`
-	}
-	h.DB.Table("chat_sessions").
-		Where("user_id = ?", userID).
-		Select("id, started_at").
-		Order("started_at DESC").
-		Limit(limit).
-		Find(&chatActivities)
-
-	for _, act := range chatActivities {
-		activities = append(activities, RecentActivity{
-			ID:          act.ID,
-			Type:        "chat",
-			Name:        "Chat Practice",
-			Description: "Conversation practice",
-			CreatedAt:   act.StartedAt,
-		})
-	}
-
-	// Sort all activities by created_at descending and limit
-	sort.Slice(activities, func(i, j int) bool {
-		return activities[i].CreatedAt.After(activities[j].CreatedAt)
-	})
-
-	if len(activities) > limit {
-		activities = activities[:limit]
-	}
-
-	return c.JSON(fiber.Map{
-		"items": activities,
-		"total": len(activities),
-	})
+	return c.JSON(fiber.Map{"items": activities, "total": len(activities)})
 }
 
-// Helper function to check if string contains substring
-func contains(s, substr string) bool {
-	return strings.Contains(s, substr)
-}
-
-// normalizeDateString normalizes a date string to YYYY-MM-DD format
-// Handles various formats that might come from PostgreSQL (with time, timezone, etc.)
-func normalizeDateString(dateStr string) string {
-	// Remove any whitespace
-	dateStr = strings.TrimSpace(dateStr)
-	
-	// If it contains 'T' (ISO format with time), take only the date part
-	if idx := strings.Index(dateStr, "T"); idx != -1 {
-		dateStr = dateStr[:idx]
-	}
-	
-	// If it contains a space (date with time), take only the date part
-	if idx := strings.Index(dateStr, " "); idx != -1 {
-		dateStr = dateStr[:idx]
-	}
-	
-	// If it contains '+' or '-' after the date (timezone), take only the date part
-	// This handles formats like "2025-01-02+00:00" or "2025-01-02-05:00"
-	for i := 0; i < len(dateStr); i++ {
-		if dateStr[i] == '+' || (dateStr[i] == '-' && i > 4) {
-			// Check if this is a timezone separator (after YYYY-MM-DD)
-			if i >= 10 {
-				dateStr = dateStr[:i]
-				break
-			}
-		}
-	}
-	
-	return dateStr
-}
-
-// TestSentry is a test endpoint to verify Sentry error reporting
 func (h *DashboardHandler) TestSentry(c *fiber.Ctx) error {
-	// Test different types of Sentry events
 	testType := c.Query("type", "error")
 
 	switch testType {
 	case "error":
-		// Test error reporting
 		sentry.CaptureException(fiber.NewError(fiber.StatusInternalServerError, "Test error from backend"))
 		return c.JSON(fiber.Map{"message": "Test error sent to Sentry"})
 
 	case "message":
-		// Test message reporting
 		sentry.CaptureMessage("Test message from backend")
 		return c.JSON(fiber.Map{"message": "Test message sent to Sentry"})
 
 	case "performance":
-		// Test performance monitoring
 		transaction := sentry.StartTransaction(c.Context(), "Test Transaction")
 		defer transaction.Finish()
 
-		// Simulate some work
 		time.Sleep(100 * time.Millisecond)
 
 		return c.JSON(fiber.Map{"message": "Test performance transaction sent to Sentry"})

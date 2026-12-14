@@ -1,0 +1,475 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { chromium, expect } from "@playwright/test"
+import { buildAssets, intercept } from "./bundle.mjs"
+
+import { origin, button, link, tab, inspect, visit } from "./browser.mjs"
+import { trialChecks } from "./trial.mjs"
+import { onboardingCases } from "./onboarding.mjs"
+import { libraryCases } from "./library.mjs"
+import { quizCases } from "./quiz.mjs"
+import { coachCases } from "./coach.mjs"
+import { sidebarCases } from "./sidebar.mjs"
+import { answerSoundCases } from "./answer-sounds.mjs"
+
+async function dashboard(page) {
+  await visit(page, "/dashboard")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Aki!")
+  await expect(page.getByText("7 of 15 reviews today")).toBeVisible()
+  await expect(link(page, "Review now")).toHaveAttribute("href", "/srs-review")
+  await expect(page.getByText("4/5 correct")).toHaveCount(4)
+  await inspect(page)
+  await page.keyboard.press("Tab")
+  await expect(link(page, "Skip to content")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.locator("main")).toBeFocused()
+  await button(page, "Show more").click()
+  await expect(page.locator("#activity-list li")).toHaveCount(6)
+  await button(page, "Calendar").click()
+  await expect(page.getByRole("cell")).toHaveCount(28)
+  await expect(page.locator("td[aria-current=date]")).toHaveCount(1)
+  await button(page, "Recent activity").click()
+  await button(page, "Show fewer").click()
+  await expect(page.locator("#activity-list li")).toHaveCount(4)
+  await link(page, "Review now").click()
+  await expect(page).toHaveURL(origin + "/srs-review")
+}
+
+async function study(page, scenario) {
+  await visit(page, "/study")
+  await expect(link(page, "Review now")).toBeVisible()
+  await expect(page.locator("#study-hub-header [data-mochi]")).toBeInViewport({ ratio: 1 })
+  await inspect(page)
+  const rows = page.locator("[data-study-type]")
+  await expect(rows).toHaveCount(10)
+  for (const name of ["Read & review", "Speak & write", "Get help"]) {
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
+  }
+  for (const [name, count] of [
+    ["JLPT", 4],
+    ["Speak & write", 3],
+    ["Get help", 2],
+    ["All", 10],
+  ]) {
+    await button(page, name).click()
+    await expect(rows).toHaveCount(count)
+  }
+  await button(page, "Reorder").click()
+  await button(page, "Move Vocabulary down").press("Enter")
+  const first = page.locator("[data-study-type]").first()
+  await expect(first).toHaveAttribute("data-study-type", "kanji")
+  await expect(page.locator("p[aria-live=polite]")).toContainText("position 2")
+  scenario.userId = "second-learner"
+  await page.reload()
+  await expect(first).toHaveAttribute("data-study-type", "words")
+  delete scenario.userId
+  await page.reload()
+  await expect(first).toHaveAttribute("data-study-type", "kanji")
+  await button(page, "Reorder").click()
+  await button(page, "Reset").click()
+  await button(page, "Done").click()
+  await expect(first).toHaveAttribute("data-study-type", "words")
+  await button(page, "Get help").click()
+  await page
+    .locator("#study-card-chat")
+    .getByRole("button", { name: /^Chat tutor/ })
+    .click()
+  await expect(page).toHaveURL(/^https:\/\/sorami\.invalid\/study\/chat\/chat-[\da-f-]{36}$/)
+}
+
+async function navigation(page) {
+  await visit(page, "/dashboard")
+  if (page.viewportSize().width < 640) await button(page, "Search actions").tap()
+  else await page.keyboard.press("Control+k")
+  const search = page.getByRole("combobox", { name: "Search destinations and activities" })
+  await expect(search).toBeFocused()
+  await search.fill("settings")
+  await expect(page.getByRole("option", { selected: true })).toHaveText("Settings")
+  await search.press("Enter")
+  await expect(page).toHaveURL(origin + "/settings")
+  await expect(page.getByLabel("Display name")).toBeVisible()
+  await inspect(page, "body")
+}
+
+async function commandSearch(page) {
+  if (page.viewportSize().width < 640) await page.setViewportSize({ width: 320, height: 640 })
+  await visit(page, "/dashboard")
+  const trigger = button(page, "Search actions")
+  const input = page.getByRole("combobox", { name: "Search destinations and activities" })
+  const selected = page.getByRole("option", { selected: true })
+  await page.keyboard.press("Meta+k")
+  await expect(input).toBeFocused()
+  await expect(trigger).toBeHidden()
+  assert.ok(
+    await input.evaluate(async (el) => {
+      await document.fonts.ready
+      const context = document.createElement("canvas").getContext("2d")
+      const style = getComputedStyle(el, "::placeholder")
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+      return context.measureText(el.placeholder).width <= el.clientWidth
+    }),
+    "the complete search hint should fit next to the close button",
+  )
+  for (const [value, name] of [
+    ["かんじ", "Practice · Kanji"],
+    ["srs", "Review"],
+    ["vocab list", "Vocabulary"],
+    ["trial code", "Billing"],
+  ]) {
+    await input.fill(value)
+    await expect(selected).toHaveText(name)
+  }
+  await input.fill("no such command")
+  await expect(page.getByRole("status").filter({ hasText: "No matches" })).toBeVisible()
+  await input.press("Escape")
+  await expect(input).toHaveValue("")
+  await expect(input).toBeFocused()
+  await input.press("ArrowUp")
+  await expect(selected).toBeInViewport({ ratio: 1 })
+  await input.press("ArrowDown")
+  await expect(selected).toHaveText("Today")
+  await input.press("Tab")
+  await expect(button(page, "Close search")).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(input).toBeHidden()
+  await trigger.click()
+  if (page.viewportSize().width > 640) {
+    await page.getByRole("option", { name: "Vocabulary", exact: true }).hover()
+    await expect(selected).toHaveText("Vocabulary")
+    await expect(input).toBeFocused()
+    await input.press("Enter")
+    await expect(page).toHaveURL(origin + "/vocabulary")
+  } else {
+    await button(page, "Close search").tap()
+    await expect(trigger).toBeFocused()
+  }
+}
+
+async function focusReturn(page) {
+  await visit(page, "/dashboard")
+  const trigger = button(page, "Search actions")
+  await trigger.click()
+  await expect(page.getByRole("combobox")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+}
+
+async function darkSettings(page) {
+  await visit(page, "/settings")
+  if (page.viewportSize().width < 966) {
+    await button(page, "Search actions").click()
+    await page.getByRole("combobox", { name: "Search destinations and activities" }).fill("theme")
+    await page.getByRole("option", { name: "Switch light or dark theme" }).click()
+  } else {
+    await button(page, "Switch light or dark theme").click()
+  }
+  await expect(page.locator("html")).toHaveClass(/dark/)
+  await expect(page.getByLabel("Display name")).toBeVisible()
+  await inspect(page)
+}
+
+async function review(page) {
+  await visit(page, "/srs-review")
+  await expect(button(page, "Retry")).toBeVisible()
+  await button(page, "Retry").click()
+  await expect(page.getByRole("status").filter({ hasText: /3 items due/ })).toBeVisible()
+  for (const subject of ["vocabulary", "kanji", "grammar", "reading"]) {
+    await expect(page.locator(`main a[href="/srs-review/${subject}"]`)).toBeVisible()
+  }
+  await inspect(page)
+  await page.locator('main a[href="/srs-review/grammar"]').click()
+  await expect(page).toHaveURL(origin + "/srs-review/grammar")
+}
+
+async function checkReviewAction(page, name) {
+  const action = button(page, name)
+  await expect(action).toBeVisible()
+  const bounds = await action.boundingBox()
+  const content = await page.getByRole("heading", { level: 1 }).boundingBox()
+  if (page.viewportSize().width < 640) {
+    assert.ok(Math.abs(bounds.x - content.x) <= 1, name + " aligns with the review heading")
+    assert.ok(Math.abs(bounds.width - content.width) <= 1, name + " fills the review on phones")
+  } else {
+    assert.ok(bounds.width < content.width, name + " stays compact on desktop")
+  }
+}
+
+async function practice(page, subject) {
+  await visit(page, "/srs-review/" + subject)
+  await checkReviewAction(page, "Start review")
+  await button(page, "Start review").click()
+  const prompt = page.getByRole("heading", { name: /青いです/ })
+  await expect(prompt).toBeVisible()
+  await expect(
+    subject === "reading" ? page.getByText("今日は晴れです。 空が青いです。", { exact: true }) : prompt,
+  ).toBeFocused()
+  const settings = await button(page, "Practice settings").boundingBox()
+  assert.ok(settings.width >= 44 && settings.height >= 44)
+  await inspect(page)
+  await page.keyboard.press("2")
+  await expect(page.getByText("Correct!", { exact: true })).toBeVisible()
+  await expect(button(page, "Save and finish")).toBeFocused()
+  await checkReviewAction(page, "Save and finish")
+  await expect(button(page, "Save and finish")).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("alert")).toContainText("answers are still here")
+  await checkReviewAction(page, "Retry save")
+  await button(page, "Retry save").click()
+  await expect(page.getByText("1 of 1 correct")).toBeVisible()
+  await checkReviewAction(page, "Next review set")
+  const requests = await page.evaluate(() => window.calls.filter((call) => call.method === "post"))
+  assert.equal(requests.length, 3)
+  assert.equal(requests[0].body.level, 0)
+  assert.equal(requests[0].body.use_srs, true)
+  assert.equal(requests[1].path, "/api/langportal/" + subject + "/submit")
+  assert.deepEqual(requests[1].body, { session_id: 200, answers: [{ question_id: 724, answer: 1 }] })
+  assert.deepEqual(requests[2], requests[1])
+}
+
+async function vocabulary(page) {
+  await visit(page, "/vocabulary")
+  await expect(page.getByText("Sky", { exact: true })).toBeVisible()
+  await inspect(page)
+  await page.keyboard.press("/")
+  const input = page.getByRole("searchbox")
+  await expect(input).toBeFocused()
+  await input.fill("empty")
+  await expect(page.getByText("No matching entries")).toBeVisible()
+  await input.press("Escape")
+  await expect(page.getByText("Sky", { exact: true })).toBeVisible()
+  await button(page, "N5").click()
+  await button(page, "Filters").click()
+  await page.getByRole("checkbox", { name: "Favorites" }).check()
+  await expect(page.getByRole("link", { name: "Manage group" })).toBeVisible()
+  assert.equal(new URL(page.url()).searchParams.get("group"), "111")
+  assert.equal(new URL(page.url()).searchParams.get("jlpt"), "5")
+  await visit(page, "/vocabulary?group=404")
+  await expect(page.getByText("Group unavailable")).toBeVisible()
+  assert.equal(
+    await page.evaluate(() => window.calls.some((call) => /words\/search|\/kanji\?/.test(call.path))),
+    false,
+  )
+}
+
+async function flashcards(page, subject) {
+  await visit(page, "/srs-review/" + subject)
+  await button(page, "Start review").click()
+  await expect(page.getByRole("heading", { name: "Choose the match" })).toBeVisible()
+  await page.getByRole("button", { name: /Earth/ }).click()
+  await expect(page.getByText("The answer is Sky.")).toBeVisible()
+  await checkReviewAction(page, "Save and finish")
+  await expect(button(page, "Save and finish")).toBeInViewport({ ratio: 1 })
+  await button(page, "Save and finish").click()
+  await expect(page.getByText("0 of 1 correct")).toBeVisible()
+  await expect(page.getByText("You chose Earth")).toBeVisible()
+  const calls = await page.evaluate(() => window.calls.filter((call) => call.method === "post"))
+  assert.equal(calls[0].body.content_source, "srs")
+  assert.equal(calls[0].body.flashcard_type, subject === "kanji" ? "kanji" : "word")
+  assert.deepEqual(calls[1].body, { session_id: 201, answers: [{ card_id: 821, answer: 3 }] })
+  await inspect(page)
+}
+
+async function settings(page, scenario) {
+  await visit(page, "/settings")
+  const name = page.getByLabel("Display name")
+  await expect(name).toHaveValue("Aki")
+  await inspect(page)
+  await name.fill("Haru")
+  await tab(page, "Learning").click()
+  const daily = page.getByLabel("Daily review target")
+  await daily.fill("101")
+  await expect(button(page, "Save changes")).toBeDisabled()
+  await daily.fill("20")
+  await tab(page, "Account").click()
+  await expect(name).toHaveValue("Haru")
+  await button(page, "Save").click()
+  await expect(page.getByText("Name saved.")).toBeVisible()
+  await tab(page, "Learning").click()
+  await expect(daily).toHaveValue("20")
+  await button(page, "Save changes").click()
+  await expect(page.getByText("Changes saved.")).toBeVisible()
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.filter((c) => c.method === "put").map((c) => c.patch)),
+    [{ display_name: "Haru" }, { daily_review_target: 20 }],
+  )
+  await tab(page, "Billing").click()
+  await expect(page.getByText("Pro plan", { exact: true })).toBeVisible()
+  await tab(page, "Practice").click()
+  await expect(button(page, "N4")).toHaveAttribute("aria-pressed", "true")
+  await button(page, "N3").click()
+  await button(page, "Save practice settings").click()
+  await visit(page, "/study/words")
+  await expect(button(page, "N3")).toHaveAttribute("aria-pressed", "true")
+  scenario.userId = "second-learner"
+  await page.reload()
+  await expect(button(page, "N4")).toHaveAttribute("aria-pressed", "true")
+}
+
+async function firstVisit(page) {
+  await visit(page, "/dashboard")
+  await expect(page.getByText("Welcome, Aki!")).toBeVisible()
+  await expect(page.locator('main a[href="/learn/jlpt-n4"]')).toBeVisible()
+  await expect(page.getByText("No recent activity")).toBeVisible()
+  await visit(page, "/study")
+  await expect(link(page, "Try a free lesson")).toHaveAttribute("href", "/learn")
+  await expect(link(page, "See plans")).toHaveAttribute("href", "/pricing")
+  await inspect(page)
+}
+
+async function gated(page, target) {
+  await visit(page, "/vocabulary")
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  await expect(link(page, "Try a free lesson")).toHaveAttribute("href", "/learn")
+  await inspect(page)
+  assert.equal(
+    await page.evaluate(() => window.calls.some((call) => call.path.includes("words/search"))),
+    false,
+  )
+  await page
+    .locator("main")
+    .getByRole("link", { name: target === "/pricing" ? "Compare plans" : "Sign in" })
+    .click()
+  await expect(page).toHaveURL((url) => url.pathname === target)
+  if (target === "/sign-in") assert.equal(new URL(page.url()).searchParams.get("redirect_url"), "/vocabulary")
+}
+
+async function changedSettings(page) {
+  await visit(page, "/study/words")
+  await button(page, "N2").click()
+  await page.getByLabel("Session length").selectOption("5")
+  await page.getByText("Practice options", { exact: true }).click()
+  await page.getByLabel("Shuffle answer options").uncheck()
+  await page.getByLabel("Correct answers for mastery").selectOption("4")
+  await page.getByLabel("Meaning").selectOption("hide")
+  await expect(button(page, "Start practice")).toBeDisabled()
+  await page.getByLabel("Meaning").selectOption("ask")
+  await button(page, "Start practice").click()
+  await page.getByRole("button", { name: /Earth/ }).click()
+  await button(page, "Practice settings").click()
+  await page.getByLabel("Session length").selectOption("20")
+  await button(page, "Apply settings").click()
+  await expect(page.getByRole("alertdialog")).toBeVisible()
+  await button(page, "Keep this set").click()
+  await expect(page.getByText("The answer is Sky.")).toBeVisible()
+  await button(page, "Save and finish").click()
+  await expect(page.getByText("0 of 1 correct")).toBeVisible()
+  const requests = await page.evaluate(() => window.calls.filter((call) => call.method === "post"))
+  assert.equal(requests.length, 2)
+  const [start] = requests
+  assert.deepEqual(start.body.filters.jlpt_levels, [2])
+  assert.equal(start.body.shuffle_options, false)
+  assert.equal(start.body.required_correct_count, 4)
+  assert.equal(start.body.card_count, 5)
+  assert.equal(start.body.content_source, "jlpt")
+  await button(page, "Change settings").click()
+  await expect(page.getByLabel("Session length")).toHaveValue("5")
+}
+
+test("offline signed-in components", async (t) => {
+  const assets = await buildAssets()
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
+  t.after(() => browser.close())
+  const cases = [
+    ...trialChecks,
+    ...onboardingCases,
+    ...libraryCases,
+    [
+      "hidden translations, explicit reveal and required answer choices",
+      { hideEnglish: true },
+      async (page) => {
+        await visit(page, "/vocabulary")
+        await expect(page.getByRole("heading", { name: "空", exact: true })).toBeVisible()
+        const sky = page.getByText("Sky", { exact: true })
+        await expect(sky).toHaveCount(0)
+        const item = page
+          .getByRole("listitem")
+          .filter({ has: page.getByRole("heading", { name: "空", exact: true }) })
+        await button(item, "Show English").click()
+        await expect(sky).toBeVisible()
+        await button(item, "Hide English").click()
+        await expect(sky).toHaveCount(0)
+        await visit(page, "/grammar/71")
+        await button(page, "Show English").click()
+        await expect(page.getByText("It is a mountain.")).toBeVisible()
+        await visit(page, "/learn/jlpt-n5")
+        await expect(button(page, "Show English")).toBeVisible()
+        await expect(sky).toHaveCount(0)
+        await button(page, "Test yourself").click()
+        await expect(button(page, "Sky")).toBeVisible()
+      },
+    ],
+    ...quizCases,
+    ...coachCases,
+    ...sidebarCases,
+    ...answerSoundCases,
+    ["dashboard, keyboard skip and calendar", { reviewsToday: 7 }, dashboard],
+    ["study filters, reorder and session links", {}, study],
+    ["custom practice and keeping an answered set", {}, changedSettings],
+    ["command navigation", {}, navigation],
+    ["command visibility, keyboard and pointer agreement", {}, commandSearch],
+    ["return focus on Escape", {}, focusReturn],
+    ["dark settings", {}, darkSettings],
+    ["review error recovery", { failStats: true }, review],
+    [
+      "empty review queue",
+      { due: 0 },
+      async (page) => {
+        await visit(page, "/srs-review")
+        await expect(link(page, "Study something new")).toHaveAttribute("href", "/study")
+      },
+    ],
+    ...["grammar", "reading"].map((subject) => [
+      subject + " practice, feedback and retry",
+      { failSave: true },
+      (page) => practice(page, subject),
+    ]),
+    ...["vocabulary", "kanji"].map((subject) => [
+      subject + " flashcard feedback and save",
+      {},
+      (page) => flashcards(page, subject),
+    ]),
+    ["new free learner", { plan: "free", firstVisit: true }, firstVisit],
+    [
+      "former subscriber with due items",
+      { plan: "free" },
+      async (page) => {
+        await visit(page, "/dashboard")
+        await expect(page.getByText("4/5 correct")).toHaveCount(4)
+        await expect(link(page, "Try a free lesson")).toHaveAttribute("href", "/learn/jlpt-n4")
+        await expect(link(page, "Review now")).toHaveCount(0)
+      },
+    ],
+    ["visitor sign-in prompt", { plan: "visitor" }, (page) => gated(page, "/sign-in")],
+    ["free account plan prompt", { plan: "free" }, (page) => gated(page, "/pricing")],
+    ["paid vocabulary and unavailable groups", { plan: "basic" }, vocabulary],
+    ["settings validation, drafts and saves", {}, settings],
+  ]
+  for (const [width, height] of [
+    [1366, 850],
+    [390, 844],
+  ]) {
+    for (const [title, scenario, check] of cases) {
+      await t.test(width + "px " + title, async (t) => {
+        const issues = []
+        const page = await browser.newPage({
+          viewport: { width, height },
+          isMobile: width < 640,
+          hasTouch: width < 640,
+          serviceWorkers: "block",
+          offline: true,
+          reducedMotion: "reduce",
+        })
+        t.after(() => page.close())
+        page.setDefaultTimeout(4000)
+        page.on("pageerror", (error) => issues.push(error.message))
+        page.on("console", (msg) => {
+          if (msg.type() === "error") issues.push(msg.text())
+        })
+        const learner = { plan: "pro", ...scenario }
+        await intercept(page, assets, learner, issues)
+        await check(page, learner)
+        assert.deepEqual(issues, [])
+      })
+    }
+  }
+})

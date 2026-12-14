@@ -1,232 +1,130 @@
 "use client"
 
 import { useState } from "react"
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useGenerateQuiz, type QuizQuestion } from "@/hooks/api/useQuiz"
-import { toast } from "@/components/ui/sonner"
-import { Loader2 } from "lucide-react"
+import Link from "next/link"
+import { ArrowRight } from "lucide-react"
+import { useGenerateQuiz } from "@/hooks/api/useQuiz"
+import { useUserSettings } from "@/hooks/api/useUserSettings"
+import { Question } from "./practice/question"
+import { useStudySound } from "./sound-toggle"
 
-interface QuizStudyProps {
-  sessionId?: string;
-  onComplete?: () => void;
-}
-
-export function QuizStudy({ sessionId, onComplete }: QuizStudyProps) {
-  const [questions, setQuestions] = useState<QuizQuestion[]>([])
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [selectedOption, setSelectedOption] = useState<string | null>(null)
-  const [isCorrect, setIsCorrect] = useState<boolean | null>(null)
-  const [showExplanation, setShowExplanation] = useState(false)
-  const [level, setLevel] = useState(5) // N5 default
-  const [numQuestions, setNumQuestions] = useState(3)
-  const [showConfig, setShowConfig] = useState(true)
-  const [score, setScore] = useState(0)
-
-  const { mutate: generateQuiz, isPending } = useGenerateQuiz()
-
-  const handleStartQuiz = () => {
-    generateQuiz(
-      { level, num_questions: numQuestions },
-      {
-        onSuccess: (data) => {
-          setQuestions(data.quiz.questions)
-          setCurrentIndex(0)
-          setSelectedOption(null)
-          setIsCorrect(null)
-          setShowExplanation(false)
-          setShowConfig(false)
-          setScore(0)
-        },
-        onError: (error) => {
-          toast({
-            variant: "destructive",
-            title: "Failed to generate quiz",
-            description: error instanceof Error ? error.message : "Please try again"
-          })
-        }
-      }
+export function QuizStudy({ onComplete }: { sessionId?: string; onComplete?: () => void }) {
+  const settings = useUserSettings()
+  const [chosenLevel, setLevel] = useState<number>()
+  const level = chosenLevel ?? settings.data?.current_jlpt_level ?? 5
+  const [count, setCount] = useState(3)
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState<number[]>([])
+  const quiz = useGenerateQuiz()
+  const play = useStudySound()
+  const questions = quiz.data?.quiz?.questions ?? []
+  const ready =
+    questions.length > 0 &&
+    questions.length === quiz.variables?.num_questions &&
+    questions.every(
+      (q) =>
+        q.question &&
+        q.choices?.length === 4 &&
+        q.choices.filter((c) => c.is_correct).length === 1 &&
+        new Set(q.choices.map((c) => c.text)).size === 4,
     )
-  }
+  const current = ready && questions[index]
 
-  const handleOptionSelect = (option: string, correct: boolean) => {
-    setSelectedOption(option)
-    setIsCorrect(correct)
-
-    if (correct) {
-      setScore(prev => prev + 1)
-    }
-
-    setShowExplanation(true)
-  }
-
-  const handleNext = () => {
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex(currentIndex + 1)
-      setSelectedOption(null)
-      setIsCorrect(null)
-      setShowExplanation(false)
-    } else {
-      // Quiz completed
-      setShowConfig(true)
-
-      if (onComplete) {
-        onComplete()
-      }
-    }
-  }
-
-  if (showConfig) {
+  if (current) {
     return (
-      <div className="flex flex-col h-[calc(100vh-8rem)]">
-        <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
-          <CardContent className="flex-1 p-8">
-            <div className="flex flex-col items-center justify-center h-full space-y-8">
-              {questions.length > 0 ? (
-                <>
-                  <h2 className="text-3xl font-bold">Quiz Complete!</h2>
-                  <div className="text-center mb-6">
-                    <p className="text-2xl font-semibold">Your Score: {score}/{questions.length}</p>
-                    <p className="text-xl text-muted-foreground">{Math.round((score / questions.length) * 100)}% Correct</p>
-                  </div>
-                </>
-              ) : (
-                <h2 className="text-3xl font-bold">Japanese Grammar Quiz</h2>
-              )}
-
-              <div className="space-y-4 w-full max-w-md">
-                <div className="space-y-2">
-                  <p className="text-muted-foreground">JLPT Level:</p>
-                  <Select
-                    value={level.toString()}
-                    onValueChange={(value) => setLevel(parseInt(value))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select level" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="5">N5 (Beginner)</SelectItem>
-                      <SelectItem value="4">N4 (Basic)</SelectItem>
-                      <SelectItem value="3">N3 (Intermediate)</SelectItem>
-                      <SelectItem value="2">N2 (Advanced)</SelectItem>
-                      <SelectItem value="1">N1 (Expert)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-muted-foreground">Number of Questions:</p>
-                  <Select
-                    value={numQuestions.toString()}
-                    onValueChange={(value) => setNumQuestions(parseInt(value))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select number of questions" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="3">3 questions</SelectItem>
-                      <SelectItem value="5">5 questions</SelectItem>
-                      <SelectItem value="10">10 questions</SelectItem>
-                      <SelectItem value="15">15 questions</SelectItem>
-                      <SelectItem value="20">20 questions</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <Button
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-lg py-6 mt-8"
-                  onClick={handleStartQuiz}
-                  disabled={isPending}
-                >
-                  {isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Generating Quiz...
-                    </>
-                  ) : (
-                    questions.length > 0 ? "Start New Quiz" : "Start Quiz"
-                  )}
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <Question
+        key={index}
+        index={index}
+        total={questions.length}
+        target={0}
+        cards={false}
+        prompt={{
+          id: index,
+          prompt: [current.question],
+          correct: current.choices.findIndex((choice) => choice.is_correct),
+          options: current.choices.map((choice) => choice.text),
+          explanation: [current.grammar_point, current.explanation].filter(Boolean).join("\n"),
+        }}
+        answer={answers[index]}
+        onPick={(choice) => setAnswers((prev) => (prev.length === index ? [...prev, choice] : prev))}
+        onNext={() => {
+          if (index + 1 === questions.length) play("complete")
+          setIndex(index + 1)
+        }}
+        finishLabel="See score"
+      />
     )
   }
-
-  if (questions.length === 0 || isPending) {
-    return (
-      <div className="flex flex-col h-[calc(100vh-8rem)] items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
-        <p className="mt-4 text-lg">Loading questions...</p>
-      </div>
-    )
-  }
-
-  const currentQuestion = questions[currentIndex]
 
   return (
-    <div className="flex flex-col h-[calc(100vh-8rem)]">
-      <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
-        <CardHeader className="border-b">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 px-4">
-            <p className="text-sm sm:text-lg text-muted-foreground">
-              Question {currentIndex + 1} of {questions.length}
-            </p>
-            <p className="text-sm sm:text-lg text-muted-foreground">
-              Grammar Point: {currentQuestion.grammar_point}
-            </p>
-          </div>
-        </CardHeader>
-        <CardContent className="flex-1 p-4 sm:p-8 overflow-y-auto">
-          <div className="flex flex-col h-full">
-            <div className="w-full max-w-5xl mx-auto space-y-4 sm:space-y-8">
-              <div className="text-center mb-4 sm:mb-8">
-                <h2 className="text-xl sm:text-2xl font-bold whitespace-pre-wrap">{currentQuestion.question}</h2>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:gap-4">
-                {currentQuestion.choices.map((choice, idx) => (
-                  <Button
-                    key={idx}
-                    className={`p-4 sm:p-6 h-auto text-base sm:text-lg text-left justify-start transition-all duration-200 ${selectedOption !== null
-                        ? choice.is_correct
-                          ? "bg-green-500 hover:bg-green-600 text-white"
-                          : selectedOption === choice.text
-                            ? "bg-red-400 hover:bg-red-400 text-white"
-                            : "opacity-70"
-                        : "hover:scale-102 hover:shadow-md"
-                      }`}
-                    variant="outline"
-                    onClick={() => handleOptionSelect(choice.text, choice.is_correct)}
-                    disabled={selectedOption !== null}
-                  >
-                    {choice.text}
-                  </Button>
-                ))}
-              </div>
-
-              {showExplanation && (
-                <div className="mt-4 sm:mt-8 p-4 sm:p-6 bg-muted/50 rounded-lg">
-                  <h3 className="font-bold text-base sm:text-lg mb-2">Explanation:</h3>
-                  <p className="text-sm sm:text-base">{currentQuestion.explanation}</p>
-
-                  <div className="mt-4 sm:mt-6 flex justify-end">
-                    <Button
-                      onClick={handleNext}
-                      className="bg-blue-600 hover:bg-blue-700 px-4 sm:px-8 py-2 w-full sm:w-auto"
-                    >
-                      {currentIndex < questions.length - 1 ? "Next Question" : "Complete Quiz"}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="max-w-2xl border-y border-border py-6">
+      {ready && (
+        <div className="mb-6 border-b border-border pb-6" role="status">
+          <h2 className="text-3xl font-bold">
+            {questions.filter((q, i) => q.choices[answers[i]]?.is_correct).length} of {questions.length}{" "}
+            correct
+          </h2>
+          <button
+            type="button"
+            onClick={onComplete}
+            className="mt-3 min-h-11 font-medium text-primary hover:underline"
+          >
+            Return to dashboard
+          </button>
+        </div>
+      )}
+      <h2 className="text-2xl font-semibold tracking-tight">Generate a grammar quiz</h2>
+      <div className="my-5 grid gap-4 sm:grid-cols-2">
+        <label>
+          JLPT level
+          <select
+            className="mt-2 block h-11 w-full border border-border bg-background px-3"
+            value={level}
+            onChange={(e) => setLevel(Number(e.target.value))}
+          >
+            {[5, 4, 3, 2, 1].map((n) => (
+              <option value={n} key={n}>
+                N{n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Questions
+          <select
+            className="mt-2 block h-11 w-full border border-border bg-background px-3"
+            value={count}
+            onChange={(e) => setCount(Number(e.target.value))}
+          >
+            {[3, 5, 10, 15, 20].map((n) => (
+              <option value={n} key={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {(quiz.isError || (quiz.isSuccess && !ready)) && (
+        <p role="alert" className="mb-4">
+          Quiz generation is unavailable.{" "}
+          <Link href="/study/grammar" className="text-primary underline">
+            Practice from the grammar library
+          </Link>
+        </p>
+      )}
+      <button
+        type="button"
+        className="action w-full sm:w-auto"
+        disabled={quiz.isPending || (chosenLevel == null && settings.isPending)}
+        onClick={() => {
+          setIndex(0)
+          setAnswers([])
+          quiz.mutate({ level, num_questions: count })
+        }}
+      >
+        {quiz.isPending ? "Generating…" : "Start quiz"}
+        <ArrowRight className="size-5" />
+      </button>
     </div>
   )
 }

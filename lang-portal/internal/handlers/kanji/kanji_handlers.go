@@ -7,7 +7,6 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-// KanjiStoreInterface defines the interface for kanji store operations
 type KanjiStoreInterface interface {
 	Search(params KanjiSearchParams) ([]KanjiModel, int64, error)
 	GetRandom(jlpt *int, hasSVG bool) (*KanjiModel, error)
@@ -21,8 +20,12 @@ func NewKanjiHandler(store KanjiStoreInterface) *KanjiHandler {
 	return &KanjiHandler{Store: store}
 }
 
-// SearchKanji searches for kanji with filters
 func (h *KanjiHandler) SearchKanji(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID <= 0 {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "User not authenticated"})
+	}
+
 	var q *string
 	if qStr := c.Query("q"); qStr != "" {
 		q = &qStr
@@ -82,25 +85,17 @@ func (h *KanjiHandler) SearchKanji(c *fiber.Ctx) error {
 	}
 
 	var groupIDs []int64
-	if groupIDStr := c.Query("group_id"); groupIDStr != "" {
-		// Support comma-separated group IDs
-		ids := strings.Split(groupIDStr, ",")
-		for _, idStr := range ids {
-			val, _ := strconv.ParseInt(strings.TrimSpace(idStr), 10, 64)
-			if val > 0 {
-				groupIDs = append(groupIDs, val)
+	if c.Context().QueryArgs().Has("group_id") {
+		for idStr := range strings.SplitSeq(c.Query("group_id"), ",") {
+			val, err := strconv.ParseInt(strings.TrimSpace(idStr), 10, 32)
+			if err != nil || val <= 0 {
+				return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid group ID"})
 			}
+			groupIDs = append(groupIDs, val)
 		}
 	}
 
-	var limit *int
-	if limitStr := c.Query("limit"); limitStr != "" {
-		val, _ := strconv.Atoi(limitStr)
-		limit = &val
-	} else if pageSizeStr := c.Query("pageSize"); pageSizeStr != "" {
-		val, _ := strconv.Atoi(pageSizeStr)
-		limit = &val
-	}
+	pageSize, _ := strconv.Atoi(c.Query("limit", c.Query("pageSize", "20")))
 
 	var offset *int
 	if offsetStr := c.Query("offset"); offsetStr != "" {
@@ -108,10 +103,8 @@ func (h *KanjiHandler) SearchKanji(c *fiber.Ctx) error {
 		offset = &val
 	} else if pageStr := c.Query("page"); pageStr != "" {
 		page, _ := strconv.Atoi(pageStr)
-		if limit != nil {
-			val := (page - 1) * *limit
-			offset = &val
-		}
+		val := (page - 1) * pageSize
+		offset = &val
 	}
 
 	queryStr := ""
@@ -120,7 +113,9 @@ func (h *KanjiHandler) SearchKanji(c *fiber.Ctx) error {
 	}
 
 	params := buildSearchParams(queryStr, jlpt, strokesMin, strokesMax, hasSVG,
-		freqMin, freqMax, onyomi, kunyomi, components, groupIDs, limit, offset)
+		freqMin, freqMax, onyomi, kunyomi, components, groupIDs, &pageSize, offset)
+	params.UserID = userID
+	params.SortBy = c.Query("sort_by")
 
 	if err := h.validateSearchParams(&params); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
@@ -136,12 +131,8 @@ func (h *KanjiHandler) SearchKanji(c *fiber.Ctx) error {
 	}
 
 	page := 1
-	if params.Offset != nil && params.Limit != nil && *params.Limit > 0 {
-		page = (*params.Offset / *params.Limit) + 1
-	}
-	pageSize := 20
-	if params.Limit != nil {
-		pageSize = *params.Limit
+	if params.Offset != nil {
+		page = (*params.Offset / pageSize) + 1
 	}
 	totalPages := calculateTotalPages(total, pageSize)
 
@@ -156,7 +147,6 @@ func (h *KanjiHandler) SearchKanji(c *fiber.Ctx) error {
 	return c.JSON(response)
 }
 
-// GetRandomKanji returns a single random kanji
 func (h *KanjiHandler) GetRandomKanji(c *fiber.Ctx) error {
 	var jlpt *int
 	if jlptStr := c.Query("jlpt"); jlptStr != "" {
@@ -170,21 +160,19 @@ func (h *KanjiHandler) GetRandomKanji(c *fiber.Ctx) error {
 
 	kanjiModel, err := h.Store.GetRandom(jlpt, hasSVG)
 	if err != nil {
-		// Log the actual error for debugging
 		c.App().Config().ErrorHandler(c, err)
-		
+
 		errorMsg := "Failed to get random kanji"
 		if err.Error() == "record not found" {
 			errorMsg = "No kanji found in database"
 		}
-		
+
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error":  errorMsg,
 			"detail": err.Error(),
 		})
 	}
 
-	// Convert to response format
 	response := Kanji{
 		ID:          kanjiModel.ID,
 		Character:   kanjiModel.Character,

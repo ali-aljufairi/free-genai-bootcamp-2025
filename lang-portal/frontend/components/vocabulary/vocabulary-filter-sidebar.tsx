@@ -1,442 +1,255 @@
-"use client";
+"use client"
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Filter, X } from "lucide-react";
-import { cn } from "@/lib/utils";
-import type { ContentType } from "@/hooks/api/useVocabularyBrowser";
-import { Badge } from "@/components/ui/badge";
-import { GroupMultiSelect } from "@/components/ui/group-multi-select";
+import { useState } from "react"
+import { SlidersHorizontal, X } from "lucide-react"
+import { PARTS_OF_SPEECH, PART_OF_SPEECH_LABELS } from "@/types/pos-enum"
+import type { LibraryGroup } from "@/hooks/api/useGroup"
+import type { useVocabularyBrowserState } from "@/hooks/useVocabularyBrowserState"
+import { changeFilters } from "./library-navigation"
+import { LevelFilters, LibrarySearch } from "./library-controls"
+import styles from "./library.module.css"
 
-interface VocabularyFilterSidebarProps {
-    contentType: ContentType;
-    hasKanji: boolean | undefined;
-    partOfSpeech: string[];
-    jlpt: number | undefined;
-    correctCountMin: number | undefined;
-    onyomi: boolean | undefined;
-    kunyomi: boolean | undefined;
-    sortBy: 'frequency' | 'default';
-    group: number | undefined;
-    groups?: Array<{ id: number; name: string }>;
-    onContentTypeChange: (type: ContentType) => void;
-    onHasKanjiChange: (hasKanji: boolean | undefined) => void;
-    onTogglePartOfSpeech: (pos: string) => void;
-    onSetPartOfSpeech: (pos: string[]) => void;
-    onJlptChange: (jlpt: number | undefined) => void;
-    onCorrectCountMinChange: (count: number | undefined) => void;
-    onOnyomiChange: (onyomi: boolean | undefined) => void;
-    onKunyomiChange: (kunyomi: boolean | undefined) => void;
-    onSortByChange: (sort: 'frequency' | 'default') => void;
-    onGroupChange: (group: number | undefined) => void;
-    selectedGroups?: number[];
-    onToggleGroup: (groupId: number) => void;
-    onSetSelectedGroups?: (ids: number[]) => void;
+function toggle<T>(values: T[], item: T) {
+  return values.includes(item) ? values.filter((value) => value !== item) : [...values, item]
 }
 
-const FilterContent = ({
+export function GroupChoices({
+  groups,
+  selected,
+  saved = [],
+  onChange,
+}: {
+  groups: LibraryGroup[]
+  selected: number[]
+  saved?: number[]
+  onChange: (selected: number[]) => void
+}) {
+  const [search, setSearch] = useState("")
+  const matching = groups.filter((group) => group.name.toLowerCase().includes(search.trim().toLowerCase()))
+  return (
+    <div className="min-w-0">
+      {groups.length > 5 && (
+        <input
+          type="search"
+          className={styles.field}
+          aria-label="Search groups"
+          placeholder="Search groups"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      )}
+      <div className="max-h-52 overflow-y-auto overscroll-contain">
+        {matching.map((group) => (
+          <label
+            key={group.id}
+            className="flex min-h-11 cursor-pointer items-center gap-2.5 py-1.5 pr-3 text-base wrap-anywhere"
+          >
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-primary"
+              disabled={saved.includes(group.id)}
+              checked={saved.includes(group.id) || selected.includes(group.id)}
+              onChange={() => onChange(toggle(selected, group.id))}
+            />
+            {group.name}
+            {saved.includes(group.id) && <span className="ml-auto text-sm text-muted-foreground">Saved</span>}
+          </label>
+        ))}
+        {!matching.length && (
+          <p className="py-3 text-sm text-muted-foreground">
+            {groups.length ? "No matching groups." : "Create a group to organize your vocabulary."}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function VocabularyFilters({
+  browser,
+  groups,
+}: {
+  browser: ReturnType<typeof useVocabularyBrowserState>
+  groups: LibraryGroup[]
+}) {
+  const [open, setOpen] = useState(false)
+  const { filters, selectedGroups, setType, setGroups, clearFilters } = browser
+  const {
+    search,
     contentType,
-    hasKanji,
-    partOfSpeech,
     jlpt,
+    partOfSpeech = [],
     correctCountMin,
+    hasKanji,
     onyomi,
     kunyomi,
     sortBy,
-    group,
-    groups = [],
-    onContentTypeChange,
-    onHasKanjiChange,
-    onTogglePartOfSpeech,
-    onSetPartOfSpeech,
-    onJlptChange,
-    onCorrectCountMinChange,
-    onOnyomiChange,
-    onKunyomiChange,
-    onSortByChange,
-    onGroupChange,
-    selectedGroups = [],
-    onToggleGroup,
-    onSetSelectedGroups,
-}: VocabularyFilterSidebarProps) => {
-    const jlptLevels = [1, 2, 3, 4, 5];
+  } = filters
+  const labels = [
+    ...selectedGroups.map((id) => ({
+      name: groups.find((group) => group.id === id)?.name ?? `Group ${id}`,
+      clear: () => setGroups(toggle(selectedGroups, id)),
+    })),
+    ...partOfSpeech.map((pos) => ({
+      name: PART_OF_SPEECH_LABELS[pos],
+      clear: () => changeFilters({ pos: toggle(partOfSpeech, pos).join(",") }),
+    })),
+    ...(correctCountMin !== undefined
+      ? [
+          {
+            name: correctCountMin ? "Answered correctly" : "No correct answers",
+            clear: () => changeFilters({ correct: null }),
+          },
+        ]
+      : []),
+    ...(hasKanji ? [{ name: "Contains kanji", clear: () => changeFilters({ script: null }) }] : []),
+    ...(onyomi ? [{ name: "On’yomi", clear: () => changeFilters({ on: null }) }] : []),
+    ...(kunyomi ? [{ name: "Kun’yomi", clear: () => changeFilters({ kun: null }) }] : []),
+    ...(sortBy ? [{ name: "Kanji frequency", clear: () => changeFilters({ sort: null }) }] : []),
+  ]
 
-    const partsOfSpeech = [
-        { value: 'noun', label: 'Noun' },
-        { value: 'verb', label: 'Verb' },
-        { value: 'adjective', label: 'Adj' },
-        { value: 'adverb', label: 'Adv' },
-        { value: 'particle', label: 'Particle' },
-        { value: 'prefix', label: 'Prefix' },
-        { value: 'suffix', label: 'Suffix' },
-        { value: 'expression', label: 'Expr' },
-    ];
-
-    return (
-        <div className="space-y-4">
-            {/* Content Type - Buttons */}
-            <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Content</h3>
-                <div className="grid grid-cols-3 gap-1.5">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onContentTypeChange('words')}
-                        className={cn(
-                            "h-7 text-xs",
-                            contentType === 'words' && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
-                        Words
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onContentTypeChange('kanji')}
-                        className={cn(
-                            "h-7 text-xs",
-                            contentType === 'kanji' && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
-                        Kanji
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onContentTypeChange('both')}
-                        className={cn(
-                            "h-7 text-xs",
-                            contentType === 'both' && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
-                        Both
-                    </Button>
-                </div>
-            </div>
-
-            {/* Sort By */}
-            <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Sort By</h3>
-                <Select value={sortBy} onValueChange={(v) => onSortByChange(v as 'frequency' | 'default')}>
-                    <SelectTrigger className="h-7 text-xs">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="default">Default</SelectItem>
-                        <SelectItem value="frequency">Frequency</SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
-
-            {/* Group Filter */}
-            {groups.length > 0 && (
-                <div className="space-y-2">
-                    <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Groups</h3>
-                    <GroupMultiSelect
-                        groups={groups}
-                        selectedGroups={selectedGroups || []}
-                        onSelectionChange={(ids) => {
-                            // Use direct setter if available, otherwise fall back to toggling
-                            if (onSetSelectedGroups) {
-                                onSetSelectedGroups(ids);
-                            } else {
-                                // Fallback: toggle groups that changed
-                                const currentIds = new Set(selectedGroups || []);
-                                const newIds = new Set(ids);
-                                
-                                // Remove groups that are no longer selected
-                                currentIds.forEach(id => {
-                                    if (!newIds.has(id)) {
-                                        onToggleGroup(id);
-                                    }
-                                });
-                                
-                                // Add groups that are newly selected
-                                newIds.forEach(id => {
-                                    if (!currentIds.has(id)) {
-                                        onToggleGroup(id);
-                                    }
-                                });
-                            }
-                        }}
-                        placeholder="Filter by groups..."
-                        variant="outline"
-                        size="sm"
-                    />
-                </div>
-            )}
-
-            {/* JLPT Level - Buttons */}
-            <div className="space-y-2">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">JLPT</h3>
-                <div className="grid grid-cols-6 gap-1.5">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onJlptChange(undefined)}
-                        className={cn(
-                            "h-7 text-xs",
-                            jlpt === undefined && "bg-accent text-accent-foreground border-2 border-primary/50"
-                        )}
-                    >
-                        All
-                    </Button>
-                    {jlptLevels.map((level) => (
-                        <Button
-                            key={level}
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onJlptChange(level)}
-                            className={cn(
-                                "h-7 text-xs",
-                                jlpt === level && "bg-accent text-accent-foreground border-2 border-primary/50"
-                            )}
-                        >
-                            N{level}
-                        </Button>
-                    ))}
-                </div>
-            </div>
-
-            {/* Word-Specific Filters */}
-            {contentType !== 'kanji' && (
-                <>
-                    {/* Has Kanji Checkbox */}
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Options</h3>
-                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-accent cursor-pointer transition-colors">
-                            <Checkbox
-                                checked={hasKanji === true}
-                                onCheckedChange={(v) => onHasKanjiChange(v ? true : undefined)}
-                                className="h-4 w-4"
-                            />
-                            <span className="text-xs">Has Kanji</span>
-                        </label>
-                    </div>
-
-                    {/* Part of Speech - Multiple Selection Buttons */}
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Part of Speech</h3>
-                        <div className="grid grid-cols-4 gap-1.5">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onSetPartOfSpeech([])}
-                                className={cn(
-                                    "h-7 text-xs col-span-4",
-                                    partOfSpeech.length === 0 && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
-                            >
-                                All Types
-                            </Button>
-                            {partsOfSpeech.map((pos) => {
-                                const isSelected = partOfSpeech.includes(pos.value);
-                                return (
-                                    <Button
-                                        key={pos.value}
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => onTogglePartOfSpeech(pos.value)}
-                                        className={cn(
-                                            "h-7 text-xs",
-                                            isSelected && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                        )}
-                                    >
-                                        {pos.label}
-                                    </Button>
-                                );
-                            })}
-                        </div>
-                    </div>
-
-                    {/* Study Progress */}
-                    <div className="space-y-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Study Progress</h3>
-                        <div className="grid grid-cols-3 gap-1.5">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onCorrectCountMinChange(undefined)}
-                                className={cn(
-                                    "h-7 text-xs",
-                                    correctCountMin === undefined && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
-                            >
-                                All
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onCorrectCountMinChange(0)}
-                                className={cn(
-                                    "h-7 text-xs",
-                                    correctCountMin === 0 && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
-                            >
-                                Not Studied
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => onCorrectCountMinChange(1)}
-                                className={cn(
-                                    "h-7 text-xs",
-                                    correctCountMin !== undefined && correctCountMin >= 1 && "bg-accent text-accent-foreground border-2 border-primary/50"
-                                )}
-                            >
-                                Studied
-                            </Button>
-                        </div>
-                    </div>
-                </>
-            )}
-
-            {/* Kanji-Specific Filters */}
-            {contentType !== 'words' && (
-                <div className="space-y-2">
-                    <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Reading Type</h3>
-                    <div className="space-y-1.5">
-                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-accent cursor-pointer transition-colors">
-                            <Checkbox
-                                checked={onyomi === true}
-                                onCheckedChange={(v) => onOnyomiChange(v ? true : undefined)}
-                                className="h-4 w-4"
-                            />
-                            <span className="text-xs">Onyomi</span>
-                        </label>
-                        <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-accent cursor-pointer transition-colors">
-                            <Checkbox
-                                checked={kunyomi === true}
-                                onCheckedChange={(v) => onKunyomiChange(v ? true : undefined)}
-                                className="h-4 w-4"
-                            />
-                            <span className="text-xs">Kunyomi</span>
-                        </label>
-                    </div>
-                </div>
-            )}
+  return (
+    <>
+      <div className={styles.toolbar}>
+        <LibrarySearch value={search ?? ""} label="Search Japanese or English" />
+        <div className={styles.controls}>
+          <div className={styles.levels} role="group" aria-label="Vocabulary type">
+            {(["words", "kanji", "both"] as const).map((type) => (
+              <button
+                type="button"
+                key={type}
+                className="capitalize"
+                aria-pressed={contentType === type}
+                onClick={() => setType(type)}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+          <LevelFilters
+            selected={jlpt ? [`N${jlpt}`] : []}
+            onChange={([level]) => changeFilters({ jlpt: level?.slice(1) })}
+          />
+          <button
+            type="button"
+            className={styles.action}
+            aria-controls="vocabulary-filters"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            <SlidersHorizontal size={17} aria-hidden /> Filters{labels.length ? ` (${labels.length})` : ""}
+          </button>
         </div>
-    );
-};
-
-export function VocabularyFilterSidebar({
-    contentType,
-    hasKanji,
-    partOfSpeech,
-    jlpt,
-    correctCountMin,
-    onyomi,
-    kunyomi,
-    sortBy,
-    group,
-    groups,
-    selectedGroups,
-    onToggleGroup,
-    onSetSelectedGroups,
-    onContentTypeChange,
-    onHasKanjiChange,
-    onTogglePartOfSpeech,
-    onSetPartOfSpeech,
-    onJlptChange,
-    onCorrectCountMinChange,
-    onOnyomiChange,
-    onKunyomiChange,
-    onSortByChange,
-    onGroupChange,
-}: VocabularyFilterSidebarProps) {
-    const [isMobileOpen, setIsMobileOpen] = useState(false);
-    const [isDesktopOpen, setIsDesktopOpen] = useState(false);
-
-    return (
-        <>
-            {/* Mobile: Use Sheet */}
-            <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>
-                <SheetTrigger asChild>
-                    <Button variant="outline" size="sm" className="md:hidden">
-                        <Filter className="h-4 w-4 mr-2" />
-                    </Button>
-                </SheetTrigger>
-                <SheetContent side="left" className="w-80">
-                    <SheetHeader>
-                        <SheetTitle>Filters</SheetTitle>
-                    </SheetHeader>
-                    <div className="mt-6">
-                        <FilterContent
-                            contentType={contentType}
-                            hasKanji={hasKanji}
-                            partOfSpeech={partOfSpeech}
-                            jlpt={jlpt}
-                            correctCountMin={correctCountMin}
-                            onyomi={onyomi}
-                            kunyomi={kunyomi}
-                            sortBy={sortBy}
-                            group={group}
-                            groups={groups}
-                            selectedGroups={selectedGroups}
-                            onToggleGroup={onToggleGroup}
-                            onSetSelectedGroups={onSetSelectedGroups}
-                            onContentTypeChange={onContentTypeChange}
-                            onHasKanjiChange={onHasKanjiChange}
-                            onTogglePartOfSpeech={onTogglePartOfSpeech}
-                            onSetPartOfSpeech={onSetPartOfSpeech}
-                            onJlptChange={onJlptChange}
-                            onCorrectCountMinChange={onCorrectCountMinChange}
-                            onOnyomiChange={onOnyomiChange}
-                            onKunyomiChange={onKunyomiChange}
-                            onSortByChange={onSortByChange}
-                            onGroupChange={onGroupChange}
-                        />
-                    </div>
-                </SheetContent>
-            </Sheet>
-
-            {/* Desktop: Popover dropdown */}
-            <Popover open={isDesktopOpen} onOpenChange={setIsDesktopOpen}>
-                <PopoverTrigger asChild>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="hidden md:flex"
-                    >
-                        <Filter className="h-4 w-4 mr-2 text-blue-600 dark:text-blue-400" />
-                        Filters
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-80 max-h-[80vh] overflow-y-auto" align="start">
-                    <div className="space-y-4">
-                        <h2 className="text-sm font-semibold mb-2">Filters</h2>
-                        <FilterContent
-                            contentType={contentType}
-                            hasKanji={hasKanji}
-                            partOfSpeech={partOfSpeech}
-                            jlpt={jlpt}
-                            correctCountMin={correctCountMin}
-                            onyomi={onyomi}
-                            kunyomi={kunyomi}
-                            sortBy={sortBy}
-                            group={group}
-                            groups={groups}
-                            selectedGroups={selectedGroups}
-                            onToggleGroup={onToggleGroup}
-                            onSetSelectedGroups={onSetSelectedGroups}
-                            onContentTypeChange={onContentTypeChange}
-                            onHasKanjiChange={onHasKanjiChange}
-                            onTogglePartOfSpeech={onTogglePartOfSpeech}
-                            onSetPartOfSpeech={onSetPartOfSpeech}
-                            onJlptChange={onJlptChange}
-                            onCorrectCountMinChange={onCorrectCountMinChange}
-                            onOnyomiChange={onOnyomiChange}
-                            onKunyomiChange={onKunyomiChange}
-                            onSortByChange={onSortByChange}
-                            onGroupChange={onGroupChange}
-                        />
-                    </div>
-                </PopoverContent>
-            </Popover>
-        </>
-    );
+      </div>
+      <div id="vocabulary-filters" hidden={!open}>
+        <div className="grid gap-5 border-y border-border py-5 sm:grid-cols-2 lg:grid-cols-3">
+          <fieldset className="min-w-0">
+            <legend className={styles.kicker}>Groups</legend>
+            {groups.length > 1 && (
+              <p className="my-2 text-sm text-muted-foreground">Match all selected groups.</p>
+            )}
+            <GroupChoices groups={groups} selected={selectedGroups} onChange={setGroups} />
+          </fieldset>
+          {contentType !== "kanji" && (
+            <fieldset className="min-w-0 lg:col-span-2">
+              <legend className={styles.kicker}>Words</legend>
+              <div className="flex flex-wrap items-center gap-x-6 py-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={!!hasKanji}
+                    onChange={() => changeFilters({ script: hasKanji ? null : "kanji" })}
+                  />
+                  Contains kanji
+                </label>
+                <select
+                  className={styles.field + " max-w-60"}
+                  aria-label="Word progress"
+                  value={correctCountMin ?? ""}
+                  onChange={(event) => changeFilters({ correct: event.target.value })}
+                >
+                  <option value="">All progress</option>
+                  <option value="0">No correct answers yet</option>
+                  <option value="1">Answered correctly</option>
+                </select>
+              </div>
+              <div className="mt-2 text-sm text-muted-foreground">Part of speech</div>
+              <div role="group" aria-label="Part of speech" className={styles.levels}>
+                <button
+                  type="button"
+                  aria-pressed={!partOfSpeech.length}
+                  onClick={() => changeFilters({ pos: null })}
+                >
+                  All
+                </button>
+                {PARTS_OF_SPEECH.map((pos) => (
+                  <button
+                    key={pos}
+                    type="button"
+                    aria-pressed={partOfSpeech.includes(pos)}
+                    onClick={() => changeFilters({ pos: toggle(partOfSpeech, pos).join(",") })}
+                  >
+                    {PART_OF_SPEECH_LABELS[pos]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {contentType !== "words" && (
+            <fieldset className="min-w-0">
+              <legend className={styles.kicker}>Kanji</legend>
+              <div className="flex flex-wrap gap-x-6 py-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={!!onyomi}
+                    onChange={() => changeFilters({ on: onyomi ? null : 1 })}
+                  />
+                  On’yomi
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={!!kunyomi}
+                    onChange={() => changeFilters({ kun: kunyomi ? null : 1 })}
+                  />
+                  Kun’yomi
+                </label>
+              </div>
+              <select
+                className={styles.field}
+                value={sortBy ?? ""}
+                aria-label="Sort kanji"
+                onChange={(event) => changeFilters({ sort: event.target.value })}
+              >
+                <option value="">Default order</option>
+                <option value="frequency">Most frequent first</option>
+              </select>
+            </fieldset>
+          )}
+        </div>
+      </div>
+      {(labels.length > 0 || search || jlpt || browser.invalidGroup) && (
+        <div className={styles.actions}>
+          {labels.map(({ name, clear }, index) => (
+            <button
+              type="button"
+              key={`${index}-${name}`}
+              className="inline-flex min-h-11 max-w-full items-center gap-2 text-sm font-medium hover:text-primary"
+              aria-label={`Remove filter ${name}`}
+              onClick={clear}
+            >
+              {name} <X className="shrink-0" size={15} aria-hidden />
+            </button>
+          ))}
+          <button type="button" className={styles.action} onClick={clearFilters}>
+            Clear filters
+          </button>
+        </div>
+      )}
+    </>
+  )
 }

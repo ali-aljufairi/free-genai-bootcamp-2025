@@ -3,10 +3,11 @@ Utility functions for sending emails.
 """
 
 import smtplib
-from email.mime.text import MIMEText
+from email.errors import MessageError
 from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
-from config import SMTP_SERVER, SMTP_PORT, GMAIL_USER, GMAIL_PASSWORD
+from config import GMAIL_PASSWORD, GMAIL_USER, SMTP_PORT, SMTP_SERVER
 from utils import log
 
 
@@ -23,24 +24,21 @@ def send_email(recipient_email, subject, body):
         bool: True if email was sent successfully, False otherwise
     """
     try:
-        # Create email content
         message = MIMEMultipart()
         message["From"] = GMAIL_USER
         message["To"] = recipient_email
         message["Subject"] = subject
 
-        # Add the email body
         message.attach(MIMEText(body, "html"))
 
-        # Connect to the SMTP server
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
-            server.starttls()  # Start TLS encryption
-            server.login(GMAIL_USER, GMAIL_PASSWORD)  # Login to the server
-            server.send_message(message)  # Send the email
+        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=20) as server:
+            server.starttls()
+            server.login(GMAIL_USER, GMAIL_PASSWORD)
+            server.send_message(message)
 
-            log(f"Email sent successfully to {recipient_email}.")
+            log("Email sent.")
             return True
 
-    except Exception as e:
-        log(f"Failed to send email: {e}")
+    except (OSError, MessageError, ValueError, TypeError, RuntimeError):
+        log("Failed to send email.")
         return False

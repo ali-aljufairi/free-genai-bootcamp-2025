@@ -1,220 +1,267 @@
 "use client"
 
-import { useChat } from '@ai-sdk/react';
-import { DefaultChatTransport, UIMessage } from 'ai';
-import { useState, useEffect, useRef, useMemo } from "react";
-import { Card, CardContent, CardFooter } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
-import { modelID } from "@/ai/providers";
-import { SystemPromptID } from "@/ai/prompts";
-import { defaultModel, defaultPrompt } from "@/ai/config";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { chatApi } from "@/services/api";
-import { ChatInput } from "../chat/chat-input";
-import { ChatMessages } from "../chat/chat-messages";
-import { MobileChatStudy } from "./mobile/mobile-chat-study";
-import { getCachedToken } from "@/lib/token-cache";
+import { Chat as TutorChat, useChat } from "@ai-sdk/react"
+import { useSession } from "@clerk/nextjs"
+import { useQueryClient } from "@tanstack/react-query"
+import { DefaultChatTransport, type UIMessage } from "ai"
+import { Check, LoaderCircle, RotateCcw } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { availablePrompts, defaultModel, defaultPrompt, type TutorModel } from "@/ai/config"
+import type { SystemPromptID } from "@/ai/prompts"
+import { ChatInput } from "@/components/chat/chat-input"
+import { ChatMessages, tutorModes } from "@/components/chat/chat-messages"
+import { createTranscriptSaver, messageText, readPending } from "@/components/chat/transcript"
+import { tutorFetch } from "@/hooks/api/use-tutor-post"
+import { ApiError } from "@/lib/api-client"
 
 interface ChatProps {
-    sessionId: string;
-    onComplete: () => void;
+  sessionId: string
+  onComplete: () => void
 }
 
-// Helper function to extract text content from a message
-function getMessageContent(message: UIMessage): string {
-    // Check for parts property (new AI SDK format)
-    if (message.parts && Array.isArray(message.parts)) {
-        return message.parts
-            .filter((part: any) => part.type === 'text')
-            .map((part: any) => part.text)
-            .join('');
-    }
+type ClerkSession = NonNullable<ReturnType<typeof useSession>["session"]>
 
-    // Fallback for any other format
-    return '';
+export function Chat(props: ChatProps) {
+  const { session, isLoaded } = useSession()
+  if (!isLoaded) return <p role="status">Loading the tutor…</p>
+  if (!session) return <p role="alert">Sign in to chat with the tutor.</p>
+  return <Conversation key={`${session.id}:${props.sessionId}`} {...props} session={session} />
 }
 
-export function Chat({ sessionId, onComplete }: ChatProps) {
-    const isMobile = useIsMobile();
-    const [selectedModel, setSelectedModel] = useState<modelID>(defaultModel);
-    const [selectedPrompt, setSelectedPrompt] = useState<SystemPromptID>(defaultPrompt);
-    const [isComplete, setIsComplete] = useState(false);
-    const [input, setInput] = useState("");
-    const initialized = useRef(false);
-    const messagesRef = useRef<UIMessage[]>([]);
-    const hasSavedRef = useRef(false);
-
-    // Create transport with the API endpoint and body data
-    const transport = useMemo(() => new DefaultChatTransport({
-        api: "/api/chat",
-        body: {
-            selectedModel,
-            selectedPrompt
-        }
-    }), [selectedModel, selectedPrompt]);
-
-    // Use the new AI SDK API
-    const { messages, status, stop, sendMessage, error } = useChat({
+function Conversation({ session, sessionId, onComplete }: ChatProps & { session: ClerkSession }) {
+  const cache = useQueryClient()
+  const key = `sorami:unsaved-chat:${session.user.id}:${sessionId}`
+  const [pending] = useState(() => readPending(key, sessionId))
+  const [model, setModel] = useState<TutorModel>(pending?.model_used ?? defaultModel)
+  const [prompt, setPrompt] = useState<SystemPromptID>(pending?.prompt_used ?? defaultPrompt)
+  const [input, setInput] = useState("")
+  const [notice, setNotice] = useState(
+    pending?.messages.at(-1)?.role === "user" ? "The reply was interrupted." : "",
+  )
+  const [saveError, setSaveError] = useState(
+    pending ? "Recovered an unsaved chat. Save it again when you finish." : "",
+  )
+  const [saving, setSaving] = useState(false)
+  const finishing = useRef(false)
+  const sending = useRef(false)
+  const mounted = useRef(false)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const used = useRef({ model_used: model, prompt_used: prompt })
+  const edited = useRef(false)
+  const [request] = useState(() => tutorFetch(() => session.getToken()))
+  const [saveTranscript] = useState(() =>
+    createTranscriptSaver(key, request, () => {
+      void cache.invalidateQueries({ queryKey: ["dashboard", session.user.id] })
+    }),
+  )
+  const [chat] = useState(
+    () =>
+      new TutorChat<UIMessage>({
         id: sessionId,
-        transport,
-        onError: (err) => {
-            toast.error(
-                err.message.length > 0
-                    ? err.message
-                    : "An error occurred, please try again later.",
-                { position: "top-center", richColors: true }
-            );
+        messages: pending?.messages.map(({ id, role, content }) => ({
+          id,
+          role,
+          parts: [{ type: "text", text: content }],
+        })),
+        transport: new DefaultChatTransport({ api: "/api/chat", fetch: request }),
+        onFinish({ isAbort, isDisconnect, isError, finishReason, message }) {
+          if (isAbort) setNotice("Response stopped.")
+          else if (
+            !isError &&
+            (isDisconnect || !finishReason || finishReason === "error" || !messageText(message))
+          ) {
+            setNotice("The reply was interrupted.")
+          }
         },
-    });
+      }),
+  )
+  const { messages, status, error, sendMessage, regenerate, stop } = useChat({ chat })
+  const busy = status === "submitted" || status === "streaming"
+  const full = messages.length >= 200
 
-    const isLoading = status === "streaming" || status === "submitted";
+  const save = useCallback(
+    (draftOnly = false) =>
+      saveTranscript(
+        {
+          session_id: sessionId,
+          ...used.current,
+          messages: chat.messages
+            .map((message) => ({
+              id: message.id,
+              role: message.role,
+              content: messageText(message),
+            }))
+            .filter((message) => message.content.trim()),
+        },
+        draftOnly,
+      ),
+    [chat, saveTranscript, sessionId],
+  )
 
-    // Keep messages ref updated
-    useEffect(() => {
-        messagesRef.current = messages;
-    }, [messages]);
-
-    // Add this useEffect to prevent unnecessary re-renders on first use
-    useEffect(() => {
-        initialized.current = true;
-    }, []);
-
-    // Background submission on unmount (user leaves page)
-    useEffect(() => {
-        return () => {
-            // Save messages in background when component unmounts
-            if (messagesRef.current.length > 0 && !hasSavedRef.current) {
-                const messagesToSave = messagesRef.current.map(msg => ({
-                    id: msg.id,
-                    role: msg.role,
-                    content: getMessageContent(msg),
-                }));
-
-                // Use sendBeacon for reliable submission on page unload
-                const data = JSON.stringify({
-                    session_id: sessionId,
-                    messages: messagesToSave,
-                    model_used: selectedModel,
-                    prompt_used: selectedPrompt,
-                });
-
-                // Try fetch with keepalive for reliable submission
-                (async () => {
-                    try {
-                        const headers: HeadersInit = { 'Content-Type': 'application/json' };
-                        
-                        // Attach Bearer token if available
-                        if (typeof window !== 'undefined') {
-                            try {
-                                const clerk: any = (window as any).Clerk;
-                                const session = clerk?.session;
-                                if (session) {
-                                    const token = await getCachedToken(session);
-                                    if (token) {
-                                        headers['Authorization'] = `Bearer ${token}`;
-                                    }
-                                }
-                            } catch {}
-                        }
-                        
-                        await fetch('/api/langportal/chat/sessions', {
-                            method: 'POST',
-                            headers,
-                            body: data,
-                            keepalive: true,
-                            credentials: 'omit',
-                            cache: 'no-store',
-                        });
-                    } catch {
-                        // Silently fail - background operation
-                    }
-                })();
-            }
-        };
-    }, [sessionId, selectedModel, selectedPrompt]);
-
-    // Save chat session function
-    const saveChatSession = async () => {
-        if (messages.length === 0 || hasSavedRef.current) return;
-
-        try {
-            hasSavedRef.current = true;
-            await chatApi.saveSession({
-                session_id: sessionId,
-                messages: messages.map(msg => ({
-                    id: msg.id,
-                    role: msg.role,
-                    content: getMessageContent(msg),
-                })),
-                model_used: selectedModel,
-                prompt_used: selectedPrompt,
-            });
-        } catch (err) {
-            console.error("Failed to save chat session:", err);
-            hasSavedRef.current = false; // Allow retry
-        }
-    };
-
-    const handleCompleteSession = async () => {
-        // Save session before completing
-        await saveChatSession();
-        toast.success("Chat session completed!");
-        onComplete();
+  useEffect(() => {
+    mounted.current = true
+    function leave() {
+      if (!edited.current) return
+      void stop()
+      void save().catch(() => {
+        if (mounted.current) setSaveError("Couldn’t save this chat. Try again before leaving.")
+      })
     }
-
-    // Handle input change
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        setInput(e.target.value);
-    };
-
-    // Handle form submit - use new sendMessage API
-    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        if (input.trim() && !isLoading) {
-            sendMessage({ text: input });
-            setInput("");
-        }
-    };
-
-    // Early return for mobile - use separate mobile component
-    if (isMobile) {
-        return <MobileChatStudy sessionId={sessionId} onComplete={handleCompleteSession} />;
+    function backup() {
+      if (document.hidden && edited.current) void save(true).catch(() => {})
     }
-
-    if (isComplete) {
-        return (
-            <div className="text-center py-8 space-y-4">
-                <h3 className="text-xl font-bold">Session Complete!</h3>
-                <p className="text-muted-foreground">
-                    You've completed your language chat practice session.
-                </p>
-                <Button onClick={handleCompleteSession}>Finish Session</Button>
-            </div>
-        )
+    document.addEventListener("visibilitychange", backup)
+    window.addEventListener("pagehide", leave)
+    return () => {
+      mounted.current = false
+      document.removeEventListener("visibilitychange", backup)
+      window.removeEventListener("pagehide", leave)
+      leave()
     }
+  }, [save, stop])
 
-    return (
-        <div className="flex flex-col h-[calc(100vh-8rem)]">
-            <Card className="flex-1 glass-card flex flex-col h-full overflow-hidden border-0 shadow-lg bg-background/60 backdrop-blur-sm">
-                <CardContent className="flex-1 overflow-y-auto p-4 pt-6 pb-0">
-                    <ChatMessages messages={messages} isLoading={isLoading} />
-                </CardContent>
+  async function finish() {
+    if (finishing.current || busy || sending.current || !messages.length) return
+    finishing.current = true
+    setSaving(true)
+    setSaveError("")
+    try {
+      await save()
+    } catch (cause) {
+      setSaveError(
+        cause instanceof ApiError && (cause.status ?? 0) < 500
+          ? cause.message
+          : "Couldn’t save this chat. Your messages are still here.",
+      )
+      finishing.current = false
+      setSaving(false)
+      return
+    }
+    if (mounted.current) onComplete()
+  }
 
-                <CardFooter className="border-t p-4 mt-auto">
-                    <ChatInput
-                        input={input}
-                        handleInputChange={handleInputChange}
-                        handleSubmit={handleSubmit}
-                        isLoading={isLoading}
-                        selectedModel={selectedModel}
-                        setSelectedModel={setSelectedModel}
-                        selectedPrompt={selectedPrompt}
-                        setSelectedPrompt={setSelectedPrompt}
-                    />
-                </CardFooter>
-            </Card>
+  async function send(retry = false) {
+    const text = input.trim()
+    if (sending.current || finishing.current || busy || (!retry && (!text || full))) return
+    sending.current = true
+    edited.current = true
+    setNotice("")
+    setSaveError("")
+    used.current = { model_used: model, prompt_used: prompt }
+    const options = { body: { selectedModel: model, selectedPrompt: prompt } }
+    try {
+      if (retry) await regenerate(options)
+      else {
+        setInput("")
+        field.current?.focus()
+        await sendMessage({ text }, options)
+      }
+    } catch {
+      setNotice("The message couldn’t be sent.")
+    } finally {
+      sending.current = false
+    }
+  }
 
+  const problem =
+    error instanceof ApiError && (error.status ?? 0) < 500
+      ? error.message
+      : error
+        ? "The tutor couldn’t finish this reply. Check your connection or try another model."
+        : notice
+
+  return (
+    <section className="mx-auto flex h-[clamp(26rem,calc(100dvh-var(--header-height)-var(--dock-height,0px)-9rem),56rem)] lg:h-[clamp(32rem,calc(100dvh-var(--header-height)-9rem),56rem)] max-w-4xl flex-col border bg-card">
+      <header className="border-b bg-secondary px-3 py-3 sm:px-6 sm:py-4">
+        <div className="flex items-center justify-between gap-2">
+          <select
+            aria-label="Tutor mode"
+            aria-describedby="tutor-mode-description"
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value as SystemPromptID)}
+            disabled={busy || saving}
+            className="min-h-11 min-w-0 max-w-full truncate bg-secondary text-sm font-semibold text-secondary-foreground min-[380px]:text-base sm:text-xl"
+          >
+            {availablePrompts.map((mode) => (
+              <option key={mode.id} value={mode.id}>
+                {mode.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!messages.length || busy || saving}
+            onClick={finish}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 bg-primary px-2 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 sm:px-5"
+            aria-label={saving ? "Saving…" : saveError ? "Retry save" : "Save and finish"}
+          >
+            {saving ? (
+              <LoaderCircle aria-hidden className="size-4 animate-spin" />
+            ) : (
+              <Check className="size-4" aria-hidden />
+            )}
+            {saving ? (
+              "Saving…"
+            ) : saveError ? (
+              "Retry save"
+            ) : (
+              <span>
+                <span className="hidden sm:inline">Save &amp; </span>Finish
+              </span>
+            )}
+          </button>
         </div>
-    )
+        <p id="tutor-mode-description" className="mt-1 text-sm text-muted-foreground">
+          {tutorModes[prompt].description}
+        </p>
+      </header>
+      <ChatMessages
+        messages={messages}
+        busy={busy}
+        prompt={prompt}
+        onExample={(text) => {
+          setInput(text)
+          field.current?.focus()
+        }}
+      />
+      {saveError && (
+        <p role="alert" className="border-t px-4 py-2 text-sm text-destructive">
+          {saveError}
+        </p>
+      )}
+      {problem && !busy && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-x-3 border-t px-4 py-1 text-sm"
+        >
+          <p className="min-w-0 flex-1 basis-40">{problem}</p>
+          <button
+            type="button"
+            onClick={() => void send(true)}
+            disabled={saving || !messages.length}
+            className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary hover:underline"
+          >
+            <RotateCcw className="size-4" aria-hidden />
+            Retry reply
+          </button>
+        </div>
+      )}
+      {full && (
+        <p role="status" className="px-4 py-2 text-sm">
+          This conversation is full. Finish to save it and start a new one.
+        </p>
+      )}
+      <ChatInput
+        field={field}
+        value={input}
+        onChange={setInput}
+        onSend={() => void send()}
+        onStop={() => void stop()}
+        model={model}
+        onModelChange={setModel}
+        busy={busy}
+        disabled={saving || full}
+      />
+    </section>
+  )
 }

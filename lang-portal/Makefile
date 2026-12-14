@@ -1,18 +1,15 @@
-# Sorami Language Learning Platform - Development Makefile
-
 .PHONY: help dev dev-backend dev-frontend build clean test
 .PHONY: docker-up docker-down db-reset db-migrate db-migrate-up db-migrate-down db-migrate-status
 .PHONY: db-seed db-seed-ndjson db-seed-kanji db-seed-words db-seed-grammar db-seed-jlpt db-seed-graph db-seed-courses db-seed-study
 .PHONY: db-setup db-status db-validate
 
-# Default target
 help:
 	@echo "Sorami Development Commands:"
 	@echo ""
 	@echo "Development:"
-	@echo "  make dev              - Start both backend (Air) and frontend (bun) in tmux panes"
+	@echo "  make dev              - Start both backend (Air) and frontend (pnpm) in tmux panes"
 	@echo "  make dev-backend      - Start backend with Air hot reloading"
-	@echo "  make dev-frontend     - Start frontend with bun dev"
+	@echo "  make dev-frontend     - Start frontend with pnpm dev"
 	@echo ""
 	@echo "Building & Testing:"
 	@echo "  make build            - Build the Go application"
@@ -41,7 +38,6 @@ help:
 	@echo "  make db-setup          - Full database setup from scratch"
 	@echo "  make dev               - Start development servers"
 
-# Development - Start both backend and frontend
 dev:
 	@echo "Starting development environment..."
 	@if command -v tmux >/dev/null 2>&1; then \
@@ -58,11 +54,8 @@ dev:
 		exit 1; \
 	fi
 
-# Backend development with Air
 dev-backend:
 	@echo "Starting backend with Air..."
-	@echo "Checking for existing processes on port 8080..."
-	@lsof -ti:8080 | xargs kill -9 2>/dev/null || echo "No existing process found on port 8080"
 	@if command -v air >/dev/null 2>&1; then \
 		air; \
 	else \
@@ -71,29 +64,23 @@ dev-backend:
 		air; \
 	fi
 
-# Frontend development with bun
 dev-frontend:
-	@echo "Starting frontend with bun..."
-	@echo "Checking for existing processes on port 3000..."
-	@lsof -ti:3000 | xargs kill -9 2>/dev/null || echo "No existing process found on port 3000"
-	@if command -v bun >/dev/null 2>&1; then \
-		cd frontend && bun run dev; \
+	@echo "Starting frontend with pnpm..."
+	@if command -v pnpm >/dev/null 2>&1; then \
+		cd frontend && pnpm run dev; \
 	else \
-		echo "bun not found. Please install bun: https://bun.sh/"; \
+		echo "Install pnpm to run the frontend."; \
 		exit 1; \
 	fi
 
-# Build the application
 build:
 	@echo "Building Go application..."
 	@CGO_ENABLED=1 go build -o main cmd/api/main.go
 
-# Run tests
 test:
 	@echo "Running Go tests..."
 	@go test -v ./...
 
-# Clean build artifacts
 clean:
 	@echo "Cleaning build artifacts..."
 	@rm -f main
@@ -101,13 +88,11 @@ clean:
 	@rm -f build-errors.tmp
 	@rm -f dbtools
 
-# Helper function to load .env file
 load-env:
 	@if [ -f .env ]; then \
 		export $$(grep -v '^#' .env | xargs); \
 	fi
 
-# Database management - Docker
 docker-up: load-env
 	@echo "Starting PostgreSQL database..."
 	@if command -v docker >/dev/null 2>&1; then \
@@ -173,7 +158,6 @@ db-reset: load-env
 		exit 1; \
 	fi
 
-# Database migrations
 db-migrate: db-migrate-up
 
 db-migrate-up:
@@ -203,7 +187,6 @@ db-migrate-status:
 		exit 1; \
 	fi
 
-# Database seeding
 db-seed: db-seed-ndjson
 
 db-seed-ndjson: load-env
@@ -219,9 +202,6 @@ db-seed-ndjson: load-env
 		exit 1; \
 	fi
 
-
-
-# Full database setup
 db-setup: db-reset
 	@echo ""
 	@echo "Running migrations..."
@@ -233,7 +213,6 @@ db-setup: db-reset
 	@echo "Database setup complete!"
 	@echo "Run 'make db-status' to verify."
 
-# Database validation
 db-validate: load-env
 	@echo "Validating database schema and data..."
 	@if command -v go >/dev/null 2>&1; then \
@@ -243,7 +222,6 @@ db-validate: load-env
 		exit 1; \
 	fi
 
-# Database status check
 db-status:
 	@echo "=== Database Status ==="
 	@echo ""

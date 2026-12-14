@@ -1,440 +1,270 @@
-"use client";
+"use client"
 
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { toast } from "@/components/ui/sonner";
-import { generateImageFromText } from '@/services/google-ai';
-import { transcribeAudio } from '@/app/actions/transcribe';
-import { useApiClient } from '@/hooks/useApiClient';
+import { useEffect, useRef, useState } from "react"
+import { useAuth } from "@clerk/nextjs"
+import type RecordRTC from "recordrtc"
+import { useApiClient } from "@/hooks/useApiClient"
 
-// Function to save speech study session to database
-async function saveSpeechStudySession(
-    apiClient: ReturnType<typeof useApiClient>,
-    data: {
-        sessionId: string;
-        transcription: string;
-        analysis: string;
-        imageUrl: string;
-        recordingDurationSeconds: number;
-        modelUsed: string;
-    }
-) {
-    return apiClient.post('/api/speech-study/save', data);
+type Phase = "idle" | "opening" | "recording" | "transcribing" | "reviewing" | "saving" | "done"
+type Recording = {
+  stream: MediaStream
+  recorder: RecordRTC
+  context: AudioContext
+  timer: ReturnType<typeof setInterval>
+  startedAt: number
+}
+type Clip = { blob: Blob; url: string; duration: number }
+type TranscriptResponse = { text: string } | { error: string; code?: string }
+type GeneratedScene = { imageUrl: string; model?: string }
+
+function micError(error: unknown) {
+  const name = error instanceof Error ? error.name : ""
+  switch (name) {
+    case "NotAllowedError":
+    case "PermissionDeniedError":
+      return "Allow microphone access in your browser’s site settings, then try again."
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+      return "No microphone found. Connect a microphone and try again."
+    case "NotReadableError":
+    case "TrackStartError":
+      return "Close other apps using your microphone and try again."
+    case "OverconstrainedError":
+      return "Your microphone doesn’t support these settings. Try another input device."
+    default:
+      return "Couldn’t start recording. Check your microphone and try again."
+  }
 }
 
-export function useSpeechStudy(sessionId?: string) {
-    const apiClient = useApiClient();
-    const [transcription, setTranscription] = useState<string>('');
-    const [generatedImage, setGeneratedImage] = useState<string>('');
-    const [analysisResult, setAnalysisResult] = useState<string>('');
-    const [isProcessing, setIsProcessing] = useState(false);
-    const [isRecording, setIsRecording] = useState(false);
-    const [recordingTime, setRecordingTime] = useState(0);
-    const [audioLevel, setAudioLevel] = useState(0);
-    const [error, setError] = useState<string | null>(null);
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
+function releaseRecording(recording: Recording) {
+  clearInterval(recording.timer)
+  recording.stream.getTracks().forEach((track) => track.stop())
+  void recording.context.close().catch(() => {})
+  recording.recorder.destroy()
+}
 
-    const recorderRef = useRef<any>(null);
-    const streamRef = useRef<MediaStream | null>(null);
-    const timerRef = useRef<NodeJS.Timeout | null>(null);
-    const audioContextRef = useRef<AudioContext | null>(null);
-    const analyserRef = useRef<AnalyserNode | null>(null);
-    const isStartingRef = useRef(false);
+function encodeRecording(recorder: RecordRTC): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    recorder.stopRecording((url?: string) => {
+      if (url) URL.revokeObjectURL(url)
+      try {
+        resolve(recorder.getBlob())
+      } catch (error) {
+        reject(error)
+      }
+    })
+  })
+}
 
-    const clearRecordingTimer = useCallback(() => {
-        if (timerRef.current) {
-            clearInterval(timerRef.current);
-            timerRef.current = null;
-        }
-    }, []);
+async function transcribe(blob: Blob, token: string | null, signal: AbortSignal) {
+  if (!token) throw new Error("Sign in again to transcribe your recording.")
+  const body = new FormData()
+  body.append("file", blob, "recording.wav")
+  const response = await fetch("/api/transcribe", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body,
+    signal,
+  })
+  const result: TranscriptResponse = await response.json()
+  if ("error" in result) {
+    if (result.code === "FILE_TOO_LARGE") throw new Error("Try a shorter recording under 25 MB.")
+    if (result.code === "AUTH_REQUIRED") throw new Error("Sign in again to transcribe your recording.")
+    throw new Error("Couldn’t transcribe your recording. Try again in a moment.")
+  }
+  if (!response.ok || !result.text?.trim())
+    throw new Error("No speech detected. Try speaking closer to the microphone.")
+  return result.text.trim()
+}
 
-    const stopMediaStream = useCallback(() => {
-        if (!streamRef.current) return;
+export function useSpeechStudy(sessionId: string) {
+  const apiClient = useApiClient()
+  const { getToken } = useAuth()
+  const [phase, setPhase] = useState<Phase>("idle")
+  const [transcription, setTranscription] = useState("")
+  const [analysisResult, setAnalysisResult] = useState<string | null>(null)
+  const [generatedImage, setGeneratedImage] = useState<string | null>(null)
+  const [includeImage, setIncludeImage] = useState(true)
+  const [recordingTime, setRecordingTime] = useState(0)
+  const [levels, setLevels] = useState<number[]>([])
+  const [audioUrl, setAudioUrl] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const recordingRef = useRef<Recording | null>(null)
+  const clipRef = useRef<Clip | null>(null)
+  const pendingRef = useRef<AbortController | null>(null)
 
-        streamRef.current.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-        console.log('Media tracks stopped');
-    }, []);
+  useEffect(
+    () => () => {
+      pendingRef.current?.abort()
+      if (recordingRef.current) releaseRecording(recordingRef.current)
+      if (clipRef.current) URL.revokeObjectURL(clipRef.current.url)
+      recordingRef.current = null
+      clipRef.current = null
+    },
+    [],
+  )
 
-    const closeAudioContextSafely = useCallback(async () => {
-        const context = audioContextRef.current;
-        audioContextRef.current = null;
-        analyserRef.current = null;
+  async function startRecording() {
+    if (recordingRef.current || pendingRef.current) return
+    if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
+      setError("Recording requires a secure connection and a browser with microphone support.")
+      return
+    }
 
-        if (!context || context.state === 'closed') return;
+    const request = new AbortController()
+    pendingRef.current = request
+    setPhase("opening")
+    setError(null)
+    let stream: MediaStream | undefined
+    let context: AudioContext | undefined
+    let recorder: RecordRTC | undefined
+    try {
+      const { default: Recorder } = await import("recordrtc")
+      if (request.signal.aborted) return
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      })
+      if (request.signal.aborted) return
 
-        try {
-            await context.close();
-        } catch (closeError) {
-            const isInvalidStateError =
-                closeError instanceof DOMException && closeError.name === 'InvalidStateError';
+      context = new AudioContext()
+      const analyser = context.createAnalyser()
+      analyser.fftSize = 256
+      context.createMediaStreamSource(stream).connect(analyser)
+      const samples = new Uint8Array(analyser.frequencyBinCount)
+      recorder = new Recorder(stream, {
+        type: "audio",
+        mimeType: "audio/wav",
+        recorderType: Recorder.StereoAudioRecorder,
+        desiredSampRate: 16000,
+        numberOfAudioChannels: 1,
+        bufferSize: 4096,
+        disableLogs: true,
+      })
+      recorder.startRecording()
+      const startedAt = performance.now()
+      const timer = setInterval(() => {
+        setRecordingTime(Math.floor((performance.now() - startedAt) / 1000))
+        analyser.getByteFrequencyData(samples)
+        const average = samples.reduce((sum, sample) => sum + sample, 0) / samples.length
+        setLevels((previous) => [...previous.slice(-31), Math.min(1, average / 100)])
+      }, 90)
+      recordingRef.current = { stream, context, recorder, timer, startedAt }
+      if (clipRef.current) URL.revokeObjectURL(clipRef.current.url)
+      clipRef.current = null
+      setAudioUrl("")
+      setLevels([])
+      setRecordingTime(0)
+      setTranscription("")
+      setAnalysisResult(null)
+      setGeneratedImage(null)
+      setPhase("recording")
+    } catch (error) {
+      if (request.signal.aborted) return
+      setError(micError(error))
+      setPhase(clipRef.current ? "done" : "idle")
+    } finally {
+      if (!recordingRef.current) {
+        stream?.getTracks().forEach((track) => track.stop())
+        void context?.close().catch(() => {})
+        recorder?.destroy()
+      }
+      pendingRef.current = null
+    }
+  }
 
-            if (!isInvalidStateError) {
-                console.error('Failed to close audio context:', closeError);
-            }
-        }
-    }, []);
+  async function reviewClip(clip: Clip, signal: AbortSignal) {
+    const text = await transcribe(clip.blob, await getToken(), signal)
+    if (signal.aborted) return
+    setTranscription(text)
+    setPhase("reviewing")
 
-    useEffect(() => {
-        return () => {
-            clearRecordingTimer();
-            stopMediaStream();
-            void closeAudioContextSafely();
-        };
-    }, [clearRecordingTimer, closeAudioContextSafely, stopMediaStream]);
+    const feedback = apiClient
+      .post<{ success: boolean; analysis: string }>("/api/analyze-speech", { transcript: text }, { signal })
+      .then((data) => (data.success ? data.analysis.trim() : ""))
+      .catch(() => "")
+      .then((analysis) => {
+        if (!signal.aborted) setAnalysisResult(analysis)
+        return analysis
+      })
+    const image = includeImage
+      ? apiClient
+          .post<GeneratedScene>("/api/generate-image", { text }, { signal })
+          .catch(() => null)
+          .then((scene) => {
+            if (!signal.aborted) setGeneratedImage(scene?.imageUrl ?? "")
+            return scene
+          })
+      : null
+    const [analysis, scene] = await Promise.all([feedback, image])
+    if (signal.aborted) return
 
-    const startRecording = async () => {
-        if (isRecording || isProcessing || isStartingRef.current) return;
-        isStartingRef.current = true;
+    setPhase("saving")
+    try {
+      await apiClient.post("/api/speech-study/save", {
+        session_id: sessionId,
+        transcription: text,
+        analysis,
+        image_url: scene?.imageUrl ?? "",
+        recording_duration_seconds: clip.duration,
+        model_used: scene?.model ?? "",
+      })
+    } catch {
+      setError("Couldn’t save this session. You can still review your results here.")
+    }
+  }
 
-        try {
-            setError(null);
-            clearRecordingTimer();
-            stopMediaStream();
-            await closeAudioContextSafely();
+  async function stopRecording() {
+    if (pendingRef.current || (!recordingRef.current && !clipRef.current)) return
+    const request = new AbortController()
+    pendingRef.current = request
+    setError(null)
+    setPhase("transcribing")
+    try {
+      const recording = recordingRef.current
+      if (recording) {
+        const duration = Math.floor((performance.now() - recording.startedAt) / 1000)
+        clearInterval(recording.timer)
+        setRecordingTime(duration)
+        const blob = await encodeRecording(recording.recorder).finally(() => {
+          if (recordingRef.current === recording) {
+            recordingRef.current = null
+            releaseRecording(recording)
+          }
+        })
+        if (request.signal.aborted) return
+        if (!blob || blob.size <= 44) throw new Error("Empty recording")
+        const url = URL.createObjectURL(blob)
+        clipRef.current = { blob, url, duration }
+        setAudioUrl(url)
+      }
+      if (clipRef.current) await reviewClip(clipRef.current, request.signal)
+    } catch (error) {
+      if (request.signal.aborted) return
+      setError(
+        !clipRef.current
+          ? "Couldn’t capture audio. Please record again."
+          : error instanceof Error && !(error instanceof TypeError || error instanceof SyntaxError)
+            ? error.message
+            : "Couldn’t transcribe your recording. Check your connection and try again.",
+      )
+    } finally {
+      pendingRef.current = null
+      if (!request.signal.aborted) setPhase(clipRef.current ? "done" : "idle")
+    }
+  }
 
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                const errorMsg = 'Your browser does not support audio recording. Please try a modern browser like Chrome, Firefox, or Edge.';
-                console.error(errorMsg);
-                setError(errorMsg);
-                toast({
-                    variant: "destructive",
-                    title: "Browser Not Supported",
-                    description: errorMsg,
-                });
-                return;
-            }
-
-            // Request microphone permissions with detailed error handling
-            try {
-                console.log('Requesting microphone permissions...');
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    audio: {
-                        echoCancellation: true,
-                        noiseSuppression: true,
-                        autoGainControl: true
-                    }
-                });
-                console.log('Microphone access granted:', stream);
-                streamRef.current = stream;
-            } catch (mediaError: any) {
-                console.error('Detailed microphone error:', mediaError);
-                let errorMessage = 'Failed to access microphone. ';
-
-                if (mediaError.name === 'NotAllowedError' || mediaError.name === 'PermissionDeniedError') {
-                    errorMessage += 'Please grant microphone permissions in your browser settings.';
-                } else if (mediaError.name === 'NotFoundError' || mediaError.name === 'DevicesNotFoundError') {
-                    errorMessage += 'No microphone was found on your device.';
-                } else if (mediaError.name === 'NotReadableError' || mediaError.name === 'TrackStartError') {
-                    errorMessage += 'Your microphone is already in use by another application.';
-                } else if (mediaError.name === 'OverconstrainedError') {
-                    errorMessage += 'The requested microphone settings are not supported by your device.';
-                } else if (mediaError.name === 'TypeError') {
-                    errorMessage += 'Invalid microphone configuration.';
-                } else {
-                    errorMessage += `Error: ${mediaError.message || 'Unknown error'}`;
-                }
-
-                setError(errorMessage);
-                toast({
-                    title: "Microphone Error",
-                    description: errorMessage,
-                });
-                return;
-            }
-
-            // Set up audio analysis
-            let sourceNode: MediaStreamAudioSourceNode | null = null;
-            try {
-                audioContextRef.current = new AudioContext();
-                sourceNode = audioContextRef.current.createMediaStreamSource(streamRef.current);
-                analyserRef.current = audioContextRef.current.createAnalyser();
-                analyserRef.current.fftSize = 256;
-                sourceNode.connect(analyserRef.current);
-                console.log('Audio context and analyzer set up');
-            } catch (audioError) {
-                console.error('Error setting up audio context:', audioError);
-                sourceNode?.disconnect();
-                analyserRef.current?.disconnect();
-                if (streamRef.current) {
-                    stopMediaStream();
-                }
-                await closeAudioContextSafely();
-                setAudioLevel(0);
-                setError('Failed to set up audio processing. Please try again.');
-                toast({
-                    title: "Audio Setup Error",
-                    description: "Failed to set up audio processing. Please try again.",
-                });
-                return;
-            }
-
-            // Initialize RecordRTC
-            try {
-                console.log('Importing RecordRTC...');
-                const RecordRTC = (await import('recordrtc')).default;
-                console.log('RecordRTC imported');
-
-                console.log('Initializing RecordRTC...');
-                recorderRef.current = new RecordRTC(streamRef.current, {
-                    type: 'audio',
-                    mimeType: 'audio/webm',
-                    sampleRate: 44100,
-                    desiredSampRate: 16000,
-                    recorderType: RecordRTC.StereoAudioRecorder,
-                    numberOfAudioChannels: 2,
-                    bufferSize: 4096,
-                    audioBitsPerSecond: 128000,
-                    timeSlice: 1000,
-                    checkForInactiveTracks: true,
-                    disableLogs: false,
-                });
-                console.log('RecordRTC initialized with config:', recorderRef.current);
-
-                recorderRef.current.startRecording();
-                console.log('Recording started');
-                setIsRecording(true);
-                setRecordingTime(0);
-
-                // Start timer
-                timerRef.current = setInterval(() => {
-                    setRecordingTime(prev => prev + 1);
-                }, 1000);
-
-                // Start audio level monitoring
-                const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
-                const updateAudioLevel = () => {
-                    if (!analyserRef.current) return;
-                    analyserRef.current.getByteFrequencyData(dataArray);
-                    const average = dataArray.reduce((a, b) => a + b) / dataArray.length;
-                    setAudioLevel(average / 128); // Normalize to 0-1
-                    if (analyserRef.current) {
-                        requestAnimationFrame(updateAudioLevel);
-                    }
-                };
-                updateAudioLevel();
-            } catch (recorderError) {
-                console.error('Error initializing recorder:', recorderError);
-                setError('Failed to initialize audio recorder. Please try again.');
-                toast({
-                    variant: "destructive",
-                    title: "Recorder Error",
-                    description: "Failed to initialize audio recorder. Please try again.",
-                });
-
-                // Clean up resources
-                stopMediaStream();
-                await closeAudioContextSafely();
-                return;
-            }
-
-        } catch (err) {
-            console.error('Unexpected error in startRecording:', err);
-            setError('An unexpected error occurred. Please try again.');
-            toast({
-                variant: "destructive",
-                title: "Error",
-                description: "An unexpected error occurred. Please try again.",
-            });
-        } finally {
-            isStartingRef.current = false;
-        }
-    };
-
-    const stopRecording = async () => {
-        if (!recorderRef.current || !isRecording) return;
-
-        try {
-            setIsRecording(false);
-            clearRecordingTimer();
-            const recorder = recorderRef.current;
-
-            await new Promise<void>((resolve) => {
-                recorder.stopRecording(() => {
-                    // Teardown after encoding callback so blob retrieval and processing are reliable.
-                    void (async () => {
-                        try {
-                            const blob = recorder.getBlob();
-                            await handleStop(URL.createObjectURL(blob), blob);
-                        } catch (handleStopError) {
-                            console.error('Error handling stopped recording:', handleStopError);
-                        } finally {
-                            stopMediaStream();
-                            await closeAudioContextSafely();
-                            recorderRef.current = null;
-                            setAudioLevel(0);
-                            resolve();
-                        }
-                    })();
-                });
-            });
-
-        } catch (err) {
-            console.error('Error stopping recording:', err);
-            toast({
-                variant: "destructive",
-                title: "Error",
-                description: "Failed to stop recording. Please try again.",
-            });
-        }
-    };
-
-    const analyzeSpeech = async (transcript: string): Promise<string> => {
-        if (!transcript) return '';
-        
-        setIsAnalyzing(true);
-        try {
-            const data = await apiClient.post<{ success: boolean; analysis: string }>('/api/analyze-speech', { transcript });
-            
-            if (!data.success) {
-                throw new Error('Analysis failed on the server');
-            }
-            
-            // Update the state with the analysis text
-            setAnalysisResult(data.analysis);
-            
-            toast({
-                title: "Analysis Complete",
-                description: "Speech analysis completed successfully!",
-                duration: 3000
-            });
-            
-            return data.analysis;
-        } catch (error) {
-            console.error('Error analyzing speech:', error);
-            toast({
-                variant: "destructive",
-                title: "Analysis Error",
-                description: error instanceof Error ? error.message : "Failed to analyze speech",
-            });
-            return '';
-        } finally {
-            setIsAnalyzing(false);
-        }
-    };
-
-    const handleStop = async (blobUrl: string, blob: Blob) => {
-        setIsProcessing(true);
-        try {
-            console.log('Processing audio file...');
-            
-            // Verify blob is a proper WebM audio file
-            console.log('Raw audio blob details:', {
-                type: blob.type,
-                size: blob.size
-            });
-
-            toast({
-                title: "Processing Audio",
-                description: "Transcribing your speech...",
-            });
-
-            // Create FormData and append the raw blob directly
-            const formData = new FormData();
-            formData.append('file', blob);
-
-            try {
-                // Use the server action directly
-                const result = await transcribeAudio(formData);
-                
-                if (result.error) {
-                    throw new Error(result.error);
-                }
-
-                if (result.text) {
-                    setTranscription(result.text);
-
-                    toast({
-                        title: "Transcription Complete",
-                        description: "Analyzing your speech and generating image...",
-                    });
-
-                    // Run image generation and speech analysis independently
-                    // so they can display as soon as they're ready
-                    const imagePromise = generateImageFromText(result.text)
-                        .then(imageUrl => {
-                            setGeneratedImage(imageUrl);
-                            console.log('Image generated successfully');
-                            toast({
-                                title: "Success",
-                                description: "Image generated successfully!",
-                                duration: 3000
-                            });
-                            return imageUrl;
-                        })
-                        .catch(error => {
-                            console.error('Image generation error:', error);
-                            toast({
-                                variant: "destructive",
-                                title: "Image Error",
-                                description: error instanceof Error ? error.message : "Failed to generate image",
-                            });
-                            return null; // Return null instead of throwing to allow saving even if image fails
-                        });
-                    
-                    // Run analysis in parallel but independently
-                    const analysisPromise = analyzeSpeech(result.text).catch(error => {
-                        console.error('Analysis error:', error);
-                        return ''; // Return empty string if analysis fails
-                    });
-
-                    // Wait for the full pipeline so isProcessing maps to end-to-end completion.
-                    let imageUrl: string | null = null;
-                    let analysis = '';
-                    try {
-                        [imageUrl, analysis] = await Promise.all([imagePromise, analysisPromise]);
-                    } catch (pipelineError) {
-                        console.error('Error in speech study session pipeline:', pipelineError);
-                    }
-
-                    try {
-                        await saveSpeechStudySession(apiClient, {
-                            sessionId: sessionId || `speech-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
-                            transcription: result.text,
-                            analysis: analysis || '',
-                            imageUrl: imageUrl || '',
-                            recordingDurationSeconds: recordingTime,
-                            modelUsed: 'gemini-2.5-flash-image'
-                        });
-                    } catch (saveError) {
-                        console.error('Failed to save speech study session:', saveError);
-                    }
-                } else {
-                    throw new Error('No transcription text returned');
-                }
-            } catch (transcriptionError) {
-                console.error('Transcription error:', transcriptionError);
-                throw new Error('Failed to transcribe audio');
-            }
-        } catch (error) {
-            console.error('Error processing audio:', error);
-            toast({
-                variant: "destructive",
-                title: "Error",
-                description: error instanceof Error ? error.message : "Failed to process your speech",
-            });
-        } finally {
-            setIsProcessing(false);
-        }
-    };
-
-    const formatTime = (seconds: number) => {
-        const mins = Math.floor(seconds / 60);
-        const secs = seconds % 60;
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    };
-
-    return {
-        transcription,
-        generatedImage,
-        analysisResult,
-        isProcessing,
-        isRecording,
-        isAnalyzing,
-        recordingTime,
-        audioLevel,
-        error,
-        startRecording,
-        stopRecording,
-        formatTime
-    };
+  return {
+    phase,
+    transcription,
+    analysisResult,
+    generatedImage,
+    includeImage,
+    setIncludeImage,
+    recordingTime,
+    levels,
+    audioUrl,
+    error,
+    startRecording,
+    stopRecording,
+  }
 }

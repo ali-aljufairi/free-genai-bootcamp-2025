@@ -1,15 +1,12 @@
-# Python virtual environment - DO NOT COPY
 .venv/
 venv/
 env/
 
-# Python cache files
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 
-# Distribution / packaging
 .Python
 build/
 develop-eggs/
@@ -27,44 +24,35 @@ wheels/
 .installed.cfg
 *.egg
 
-# Testing
 .pytest_cache/
 .coverage
 htmlcov/
 
-# IDEs
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
 
-# OS files
 .DS_Store
 Thumbs.db
 
-# Git
 .git/
 .gitignore
 
-# Docker
 .docker/
 Dockerfile
 docker-compose.yml
 .dockerignore
 
-# Environment files
 .env
 .env.local
 
-# Logs
 *.log
 app.log
 word_app.log
 gradio_app.log
 
-# Documentation
 README.md
 
-# Streamlit config (not needed in container)
 .streamlit/

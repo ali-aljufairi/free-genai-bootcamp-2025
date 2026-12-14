@@ -1,202 +1,135 @@
-"use client";
+"use client"
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { createApiService } from "@/services/api";
-import { useEffect, useMemo } from "react";
-import { toast } from "sonner";
-import { Group } from "@/types/api";
-import { useUserSettingsStore } from "@/stores/user-settings-store";
-import { useApiClient } from "@/hooks/useApiClient";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useAuth, useClerk } from "@clerk/nextjs"
+import { toast } from "sonner"
+import { useApiClient } from "@/hooks/useApiClient"
+import { createApiService } from "@/services/api"
+import type { LibraryGroup } from "@/types/api"
+export type { LibraryGroup } from "@/types/api"
+import { useAccountProfile } from "./useUserSettings"
 
 export interface UserProfile {
   user: {
-    id: number;
-    favorite_group_id?: number | null;
-    display_name?: string | null;
-    email?: string;
-  };
+    id: number
+    favorite_group_id?: number | null
+    display_name?: string | null
+    email?: string
+  }
   settings: {
-    user_id: number;
-    current_jlpt_level: number;
-    hide_english: boolean;
-    ui_language: string;
-    timezone: string;
-    daily_review_target: number;
-    jlpt_level_assessed_at?: string | null;
-    jlpt_level_assessment_method?: string | null;
-  };
-  // Additional fields from backend we don't strictly type here
-  [key: string]: any;
+    user_id: number
+    current_jlpt_level: number
+    hide_english: boolean
+    ui_language: string
+    timezone: string
+    daily_review_target: number
+    jlpt_level_assessed_at?: string | null
+    jlpt_level_assessment_method?: string | null
+  }
+  [key: string]: unknown
 }
 
-function useAuthedApi() {
-  const apiClient = useApiClient();
-  return useMemo(() => createApiService(apiClient), [apiClient]);
-}
-
-/**
- * Hook to fetch all groups
- */
 export function useGroups() {
-  const { isLoaded, isSignedIn } = useAuth();
-  const api = useAuthedApi();
-  const isAuthReady = isLoaded && isSignedIn;
+  const { isLoaded, isSignedIn, userId } = useAuth()
+  const client = useApiClient()
+  const query = useQuery({
+    queryKey: ["groups", userId],
+    queryFn: async ({ signal }) => {
+      const groups = await client.get<LibraryGroup[]>("/api/langportal/groups", { signal })
+      if (!Array.isArray(groups)) throw new Error("Invalid group list")
+      return groups
+    },
+    enabled: !!isSignedIn,
+    staleTime: 60_000,
+    retry: false,
+  })
+  return { ...query, isLoading: !isLoaded || query.isLoading }
+}
 
-  const query = useQuery<Group[]>({
-    queryKey: ['groups'],
-    queryFn: () => api.group.getGroups(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    enabled: isAuthReady,
-  });
-
+export function useUserProfile() {
+  const { isLoaded } = useAuth()
+  const query = useAccountProfile()
   return {
     ...query,
-    isLoading: !isLoaded || (isAuthReady && query.isLoading),
-  };
+    isLoading: !isLoaded || query.isLoading,
+    favoriteGroupId: query.data?.user?.favorite_group_id ?? null,
+  }
 }
 
-/**
- * Hook to create a new group
- * Returns both React Query mutation object and a convenience async function
- */
-export function useCreateGroup() {
-  const api = useAuthedApi();
-  const queryClient = useQueryClient();
+export function useGroupApi() {
+  const { userId } = useAuth()
+  const clerk = useClerk()
+  const api = createApiService(useApiClient())
+  const cache = useQueryClient()
+  const groupsKey = ["groups", userId] as const
+  const profileKey = ["user", "profile", userId] as const
 
-  const mutation = useMutation({
-    mutationFn: (payload: { name: string; description?: string }) => api.group.createGroup(payload),
-    onSuccess: (data, variables) => {
-      toast.success("Group created", { description: variables.name });
-      // Invalidate and refetch groups
-      queryClient.invalidateQueries({ queryKey: ['groups'] });
-    },
-    onError: (error: Error) => {
-      toast.error("Failed to create group", { description: error.message || "Unknown error" });
-    },
-  });
+  function assertSignedIn() {
+    if (!userId || clerk.user?.id !== userId) throw new Error("Please sign in again.")
+  }
 
-  // Provide backward-compatible async function
-  const createGroup = async (payload: { name: string; description?: string }) => {
-    return mutation.mutateAsync(payload);
-  };
+  async function setFavorite(groupId: number | null) {
+    assertSignedIn()
+    const result = await api.user.setFavoriteGroup(groupId)
+    if (!result.success) throw new Error("Could not save the favorite group.")
+    await cache.cancelQueries({ queryKey: profileKey })
+    cache.setQueryData<UserProfile>(
+      profileKey,
+      (profile) =>
+        profile && {
+          ...profile,
+          user: { ...profile.user, favorite_group_id: groupId },
+        },
+    )
+  }
 
-  return {
-    ...mutation,
-    createGroup,
-    isLoading: mutation.isPending,
-  };
+  return { userId, cache, groupsKey, profileKey, api: api.group, assertSignedIn, setFavorite }
 }
 
-/**
- * Hook to update an existing group
- * Returns both React Query mutation object and a convenience async function
- */
-export function useUpdateGroup() {
-  const api = useAuthedApi();
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: ({ groupId, ...data }: { groupId: number; name: string; description?: string }) => 
-      api.group.updateGroup(groupId, data),
-    onSuccess: () => {
-      toast.success("Group updated");
-      // Invalidate and refetch groups
-      queryClient.invalidateQueries({ queryKey: ['groups'] });
+export function useSaveGroup() {
+  const { cache, groupsKey, api, assertSignedIn } = useGroupApi()
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async ({
+      id,
+      name,
+      description,
+    }: {
+      id?: number
+      name: string
+      description: string
+    }): Promise<LibraryGroup> => {
+      assertSignedIn()
+      const group: LibraryGroup = id
+        ? await api.updateGroup(id, { name, description })
+        : await api.createGroup({ name, description: description || undefined })
+      if (!group?.id) throw new Error("Could not confirm the saved group.")
+      return group
     },
-    onError: (error: Error) => {
-      toast.error("Failed to update group", { description: error.message || "Unknown error" });
+    onSuccess: async (group, { id }) => {
+      await cache.cancelQueries({ queryKey: groupsKey })
+      cache.setQueryData<LibraryGroup[]>(groupsKey, (groups) => {
+        if (!groups) return groups
+        return groups.some((item) => item.id === group.id)
+          ? groups.map((item) => (item.id === group.id ? group : item))
+          : [...groups, group]
+      })
+      toast.success(id ? "Group updated" : "Group created", { description: group.name })
+      void cache.invalidateQueries({ queryKey: groupsKey })
     },
-  });
-
-  // Provide backward-compatible async function
-  const updateGroup = async ({ groupId, ...data }: { groupId: number; name: string; description?: string }) => {
-    return mutation.mutateAsync({ groupId, ...data });
-  };
-
-  return {
-    ...mutation,
-    updateGroup,
-    isLoading: mutation.isPending,
-  };
+  })
 }
 
-/**
- * Hook to get current user profile including favorite_group_id
- */
-export function useUserProfile() {
-  const { isLoaded, isSignedIn } = useAuth();
-  const api = useAuthedApi();
-  const isAuthReady = isLoaded && isSignedIn;
-  
-  const { data, isLoading, error, refetch } = useQuery<UserProfile>({
-    queryKey: ['user', 'profile'],
-    queryFn: () => api.user.getMe(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    enabled: isAuthReady,
-  });
-
-  const setFromProfile = useUserSettingsStore((s) => s.setFromProfile);
-
-  // Keep the global user settings store in sync with the profile response
-  useEffect(() => {
-    if (data?.settings?.current_jlpt_level != null) {
-      setFromProfile(data.settings.current_jlpt_level);
-    }
-  }, [data?.settings?.current_jlpt_level, setFromProfile]);
-
-  const favoriteGroupId = useMemo(() => {
-    return data?.user?.favorite_group_id ?? null;
-  }, [data?.user?.favorite_group_id]);
-
-  return { 
-    data, 
-    isLoading: !isLoaded || (isAuthReady && isLoading), 
-    error, 
-    refetch,
-    favoriteGroupId
-  };
-}
-
-/**
- * Hook to set favorite group
- */
 export function useSetFavoriteGroup() {
-  const api = useAuthedApi();
-  const queryClient = useQueryClient();
-
+  const { setFavorite, userId, cache, profileKey } = useGroupApi()
   return useMutation({
-    mutationFn: (groupId: number | null) => api.user.setFavoriteGroup(groupId),
-    onSuccess: () => {
-      toast.success("Favorite group updated");
-      // Invalidate and refetch user profile and groups
-      queryClient.invalidateQueries({ queryKey: ['user', 'profile'] });
-      queryClient.invalidateQueries({ queryKey: ['groups'] });
+    networkMode: "always",
+    mutationFn: setFavorite,
+    scope: { id: `favorite-${userId}` },
+    onSuccess: (_, id) => toast.success(id ? "Favorite group updated" : "Favorite group cleared"),
+    onError: () => {
+      toast.error("Couldn’t update your favorite group. Try again.")
+      void cache.invalidateQueries({ queryKey: profileKey })
     },
-    onError: (error: Error) => {
-      toast.error("Failed to set favorite group", { description: error.message || "Unknown error" });
-    },
-  });
-}
-
-/**
- * Hook to remove a word from a group
- */
-export function useRemoveWordFromGroup() {
-  const api = useAuthedApi();
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({ groupId, wordId }: { groupId: number; wordId: number }) => 
-      api.group.removeWord(groupId, wordId),
-    onSuccess: () => {
-      toast.success("Word removed from group");
-      // Invalidate groups and words queries
-      queryClient.invalidateQueries({ queryKey: ['groups'] });
-      queryClient.invalidateQueries({ queryKey: ['words'] });
-    },
-    onError: (error: Error) => {
-      toast.error("Failed to remove word", { description: error.message || "Unknown error" });
-    },
-  });
+  })
 }

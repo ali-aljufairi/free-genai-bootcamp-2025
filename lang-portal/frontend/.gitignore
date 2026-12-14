@@ -31,3 +31,6 @@ next-env.d.ts
 .env.local
 # Sentry Config File
 .sentryclirc
+
+/playwright-report/
+/test-results/

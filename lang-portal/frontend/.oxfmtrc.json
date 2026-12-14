@@ -1,0 +1,14 @@
+{
+  "semi": false,
+  "printWidth": 110,
+  "ignorePatterns": [
+    ".next/**",
+    ".vscode/**",
+    "node_modules/**",
+    "public/**",
+    "next-env.d.ts",
+    "pnpm-lock.yaml",
+    "test-results/**",
+    "playwright-report/**"
+  ]
+}

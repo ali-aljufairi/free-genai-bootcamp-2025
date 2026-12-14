@@ -1,102 +1,47 @@
-"use client";
+"use client"
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@clerk/nextjs";
-import { useMemo } from "react";
-import { createApiService } from "@/services/api";
-import { useApiClient } from "@/hooks/useApiClient";
-import { Word, WordsResponse } from "@/types/api";
+import { useQuery } from "@tanstack/react-query"
+import { useAuth } from "@clerk/nextjs"
+import { useApiClient } from "@/hooks/useApiClient"
+import type { Word } from "@/types/api"
 
-const ITEMS_PER_PAGE = 20;
-
-function useWordApi() {
-  const apiClient = useApiClient();
-  const api = useMemo(() => createApiService(apiClient), [apiClient]);
-  return api.word;
+interface WordSearchParams {
+  q?: string
+  jlpt?: number
+  part_of_speech?: string
+  level?: number
+  has_kanji?: boolean
+  correct_count?: number
+  group_id?: number | string
+  page?: number
 }
 
-/**
- * Hook to fetch all words with pagination and caching
- */
-export function useWords(params?: {
-  q?: string;
-  jlpt?: number;
-  part_of_speech?: string;
-  level?: number;
-  has_kanji?: boolean;
-  correct_count?: number;
-  group_id?: number | string; // Support single ID or comma-separated IDs
-  page?: number;
-  useSearch?: boolean;
-}) {
-  const { isLoaded, isSignedIn } = useAuth();
-  const wordApi = useWordApi();
-  const isAuthReady = isLoaded && isSignedIn;
-  const page = params?.page || 1;
-  const useSearch = params?.useSearch ?? !!(params && (params.q || params.jlpt != null || params.part_of_speech || params.level != null || params.has_kanji != null || params.correct_count != null || params.group_id != null));
+export const PAGE_SIZE = 20
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['words', params],
-    queryFn: async () => {
-      if (useSearch) {
-        const offset = (page - 1) * ITEMS_PER_PAGE;
-        const result = await wordApi.search({ ...params, limit: ITEMS_PER_PAGE, offset }) as any;
-        // Calculate totalPages from total
-        const totalPages = result.total ? Math.ceil(result.total / ITEMS_PER_PAGE) : 0;
-        return {
-          ...result,
-          page,
-          totalPages,
-          pageSize: ITEMS_PER_PAGE,
-        };
+export function useWords({ page = 1, ...filters }: WordSearchParams = {}, enabled = true) {
+  const { userId, isLoaded, isSignedIn } = useAuth()
+  const client = useApiClient()
+
+  const query = useQuery({
+    queryKey: ["words", userId, filters.group_id ? "group" : "catalog", filters, page],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) })
+      for (const [key, value] of Object.entries(filters)) {
+        if (value != null && value !== "") params.set(key, String(value))
       }
-      return wordApi.getWords(page, ITEMS_PER_PAGE) as any;
+      const data = await client.get<{ items: Word[]; total: number }>(
+        `/api/langportal/words/search?${params}`,
+        { signal },
+      )
+      if (!Array.isArray(data.items) || !Number.isSafeInteger(data.total) || data.total < 0) {
+        throw new Error("Invalid vocabulary page")
+      }
+      return { ...data, page, pageSize: PAGE_SIZE, totalPages: Math.ceil(data.total / PAGE_SIZE) }
     },
-    enabled: isAuthReady,
-  });
+    enabled: enabled && !!isSignedIn,
+    retry: false,
+    staleTime: 60_000,
+  })
 
-  return {
-    data: data || {
-      items: [],
-      total: 0,
-      page: 1,
-      pageSize: ITEMS_PER_PAGE,
-      totalPages: 0
-    },
-    isLoading: !isLoaded || (isAuthReady && isLoading),
-    error,
-  };
+  return { ...query, isLoading: enabled && (!isLoaded || query.isLoading) }
 }
-
-/**
- * Hook to fetch a specific word
- */
-export function useWord(id: string) {
-  return useQuery({
-    queryKey: ['word', id],
-    // queryFn: () => api.word.getWord(id),
-    enabled: !!id
-  });
-}
-
-/**
- * Hook to create a word
- */
-export function useCreateWord() {
-  const queryClient = useQueryClient();
-  
-  const { mutate, isPending: isLoading, error } = useMutation({
-    // mutationFn: (data: Partial<Word>) => api.word.createWord(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['words'] });
-    }
-  });
-
-  return { createWord: mutate, isLoading, error };
-}
-
-export default {
-  useWords,
-  useWord,
-  useCreateWord,
-};

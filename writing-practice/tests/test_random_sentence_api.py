@@ -24,14 +24,19 @@ class RandomSentenceApiTests(unittest.TestCase):
     def tearDown(self) -> None:
         writing_api.api.dependency_overrides = {}
 
-    def test_random_sentence_returns_fallback_when_word_service_unavailable(self) -> None:
+    def test_random_sentence_returns_fallback_when_word_service_unavailable(
+        self,
+    ) -> None:
         fallback = writing_api.FALLBACK_SENTENCE_POOL[0]
 
-        with patch.object(
-            writing_api.japanese_app,
-            "get_random_word",
-            side_effect=requests.exceptions.ConnectionError("connection refused"),
-        ), patch("api.random.choice", return_value=fallback):
+        with (
+            patch.object(
+                writing_api.japanese_app,
+                "get_random_word",
+                side_effect=requests.exceptions.ConnectionError("connection refused"),
+            ),
+            patch("api.random.choice", return_value=fallback),
+        ):
             response = self.client.get(
                 "/api/writing/random-sentence",
                 headers={"Authorization": "Bearer test-token"},
@@ -40,14 +45,19 @@ class RandomSentenceApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), fallback)
 
-    def test_random_word_sentence_returns_fallback_when_word_payload_invalid(self) -> None:
+    def test_random_word_sentence_returns_fallback_when_word_payload_invalid(
+        self,
+    ) -> None:
         fallback = writing_api.FALLBACK_SENTENCE_POOL[1]
 
-        with patch.object(
-            writing_api.japanese_app,
-            "get_random_word",
-            side_effect=ValueError("invalid word payload"),
-        ), patch("api.random.choice", return_value=fallback):
+        with (
+            patch.object(
+                writing_api.japanese_app,
+                "get_random_word",
+                side_effect=ValueError("invalid word payload"),
+            ),
+            patch("api.random.choice", return_value=fallback),
+        ):
             response = self.client.get(
                 "/api/writing/random-word-sentence",
                 headers={"Authorization": "Bearer test-token"},
