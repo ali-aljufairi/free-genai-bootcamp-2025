@@ -8,7 +8,7 @@ import (
 
 const clipColumns = `c.id, c.source, c.series_title AS series, c.item_title AS title,
     c.season_number AS season, c.episode_number AS episode, c.start_ms, c.end_ms,
-    c.japanese_text AS japanese, c.english_text AS english, c.media_url, c.poster_url AS poster`
+    c.japanese_text AS japanese, c.english_text AS english, CASE WHEN c.source = 'youtube' THEN c.media_url ELSE '' END AS media_url`
 
 // clipPoolSize bounds the wrong-answer pool read for each set.
 const clipPoolSize = 300

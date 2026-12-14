@@ -73,11 +73,11 @@ func Origin(raw string) (string, error) {
 
 // mediaLink accepts only https links on the origin the sync names, so every
 // stored link for a learner points at their own server.
-func mediaLink(field, value, origin string) (string, error) {
+func mediaLink(field, value, origin, filename string) (string, error) {
 	u, err := url.Parse(value)
-	if err != nil || len(value) > 2048 || u.Scheme != "https" || u.User != nil || u.Fragment != "" ||
-		"https://"+strings.ToLower(u.Host) != origin || !strings.HasPrefix(u.Path, "/") {
-		return "", fmt.Errorf("%s must be an https link on the clip server", field)
+	if err != nil || len(value) > 2048 || u.Scheme != "https" || u.User != nil || strings.ContainsAny(value, "?#") ||
+		"https://"+strings.ToLower(u.Host) != origin || !strings.HasSuffix(u.EscapedPath(), "/Sorami/Clips/"+filename) {
+		return "", fmt.Errorf("%s must point to the matching file on the Jellyfin server", field)
 	}
 	return u.String(), nil
 }
@@ -124,11 +124,11 @@ func (s Sync) Validate() (string, []Clip, error) {
 		if c.StartMS < 0 || c.EndMS <= c.StartMS || c.EndMS-c.StartMS > 30000 {
 			return "", nil, wrap(errors.New("a clip must run between 1 millisecond and 30 seconds"))
 		}
-		if c.MediaURL, err = mediaLink("media_url", c.MediaURL, origin); err != nil {
+		if c.MediaURL, err = mediaLink("media_url", c.MediaURL, origin, c.ExternalID+".mp4"); err != nil {
 			return "", nil, wrap(err)
 		}
 		if c.PosterURL != nil {
-			poster, err := mediaLink("poster_url", *c.PosterURL, origin)
+			poster, err := mediaLink("poster_url", *c.PosterURL, origin, c.ExternalID+".jpg")
 			if err != nil {
 				return "", nil, wrap(err)
 			}

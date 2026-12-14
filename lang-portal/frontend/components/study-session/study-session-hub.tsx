@@ -224,6 +224,11 @@ export function StudySessionHub() {
               <ListOrdered size={17} />
               {editing ? "Done" : <span className={styles.reorder}>Reorder</span>}
             </button>
+            {!editing && isSignedIn ? (
+              <Link href="/study/clips">
+                Clips <ArrowRight size={16} aria-hidden />
+              </Link>
+            ) : null}
             {!editing && (
               <Link href="/study/courses">
                 Courses <ArrowRight size={16} aria-hidden />

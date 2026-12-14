@@ -14,7 +14,18 @@ public sealed class ClipSettingsTests
         LinkToken = Token,
         PublicServerUrl = "https://Media.Example.net/jellyfin/",
         InstallSalt = "salt",
+        LibraryIds = ["9dfa955e-d87c-4b00-b298-d047f184443d"],
     };
+
+    [Fact]
+    public void NeverDefaultsToAllLibraries()
+    {
+        var config = Config();
+        config.LibraryIds = [];
+        Assert.Throws<InvalidOperationException>(() => ClipSettings.From(config));
+        config.LibraryIds = ["invalid"];
+        Assert.Throws<InvalidOperationException>(() => ClipSettings.From(config));
+    }
 
     [Fact]
     public void BuildsAddresses()
@@ -24,6 +35,15 @@ public sealed class ClipSettingsTests
         Assert.Equal("https://media.example.net/jellyfin/Sorami/Clips", settings.PublicBase);
         Assert.Equal("https://media.example.net", settings.MediaOrigin);
         Assert.Equal(6, settings.PerItem);
+    }
+
+    [Fact]
+    public void AcceptsPrivateHttpsPlayback()
+    {
+        var config = Config();
+        config.PublicServerUrl = "https://jellyfin.tailnet.example/";
+        var settings = ClipSettings.From(config);
+        Assert.Equal("https://jellyfin.tailnet.example/Sorami/Clips", settings.PublicBase);
     }
 
     [Fact]
@@ -47,6 +67,8 @@ public sealed class ClipSettingsTests
     [InlineData("https://sorami.example.org", "smc_short", "https://media.example.net")]
     [InlineData("https://sorami.example.org", Token, "http://media.example.net")]
     [InlineData("https://sorami.example.org", Token, "https://media.example.net/?x=1")]
+    [InlineData("https://sorami.example.org", Token, "https://media.example.net/web/")]
+    [InlineData("https://sorami.example.org", Token, "https://media.example.net/base/web/index.html")]
     [InlineData("https://sorami.example.org", Token, "")]
     public void RejectsUnsafeSettings(string sorami, string token, string server)
     {

@@ -12,7 +12,7 @@ import (
 
 func TestPostgresClipQuiz(t *testing.T) {
 	db := postgresFixture(t)
-	applyMigration(t, db, "00042_media_clips")
+	applyMigration(t, db, "00045_media_clips")
 	sql(t, db, `
         INSERT INTO media_links(user_id,name,token_hash) VALUES (1,'Home',sha256('one')),(2,'Theirs',sha256('two'));
         INSERT INTO media_clips(user_id,link_id,source,external_id,source_item_id,series_title,item_title,season_number,episode_number,start_ms,end_ms,japanese_text,english_text,media_url)
@@ -37,7 +37,7 @@ func TestPostgresClipQuiz(t *testing.T) {
 	}
 	submission := Submission{SessionID: issued.ID}
 	for _, q := range issued.Questions {
-		if q.ID == others[0] || q.Clip == nil || q.Clip.URL == "" || slices.Contains(q.Answers, "他の人のセリフです。") {
+		if q.ID == others[0] || q.Clip == nil || q.Clip.ID != q.ID || q.Clip.URL != "" || slices.Contains(q.Answers, "他の人のセリフです。") {
 			t.Fatalf("clip set leaked another learner's clip or lost its media: %+v", q)
 		}
 		submission.Answers = append(submission.Answers, choice(q.ID, q.CorrectIndex))

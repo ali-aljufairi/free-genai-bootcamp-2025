@@ -7,6 +7,7 @@ import { origin, button, link, tab, inspect, visit } from "./browser.mjs"
 import { trialChecks } from "./trial.mjs"
 import { onboardingCases } from "./onboarding.mjs"
 import { libraryCases } from "./library.mjs"
+import { clipCases } from "./clips.mjs"
 import { quizCases } from "./quiz.mjs"
 import { coachCases } from "./coach.mjs"
 import { sidebarCases } from "./sidebar.mjs"
@@ -399,6 +400,7 @@ test("offline signed-in components", async (t) => {
       },
     ],
     ...quizCases,
+    ...clipCases,
     ...coachCases,
     ...sidebarCases,
     ...answerSoundCases,

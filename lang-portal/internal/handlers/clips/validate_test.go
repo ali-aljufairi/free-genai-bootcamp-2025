@@ -12,12 +12,12 @@ func good() Clip {
 	return Clip{
 		ExternalID: "0123456789abcdef", SourceItemID: "item1", Series: "Detective Conan", Title: "Kid vs. Hakuba",
 		StartMS: 1000, EndMS: 3500, Japanese: " 真実はいつもひとつ！ ", English: &english,
-		MediaURL: origin + "/clips/0123456789abcdef.mp4",
+		MediaURL: origin + "/jellyfin/Sorami/Clips/0123456789abcdef.mp4",
 	}
 }
 
 func TestValidateCleansGoodClip(t *testing.T) {
-	poster := origin + "/clips/0123456789abcdef.jpg"
+	poster := origin + "/jellyfin/Sorami/Clips/0123456789abcdef.jpg"
 	c := good()
 	c.PosterURL = &poster
 	got, out, err := Sync{Source: "jellyfin", MediaOrigin: origin + "/", Clips: []Clip{c}}.Validate()
@@ -53,6 +53,10 @@ func TestValidateRejects(t *testing.T) {
 			p := "javascript:alert(1)"
 			c.PosterURL = &p
 		},
+		"query":       func(c *Clip) { c.MediaURL += "?token=never" },
+		"fragment":    func(c *Clip) { c.MediaURL += "#ignore" },
+		"wrong file":  func(c *Clip) { c.MediaURL = origin + "/Sorami/Clips/abcdef0123456789.mp4" },
+		"other route": func(c *Clip) { c.MediaURL = origin + "/videos/" + c.ExternalID + ".mp4" },
 		"negative episode": func(c *Clip) {
 			e := -1
 			c.Episode = &e
@@ -85,7 +89,7 @@ func TestValidateMediaOrigin(t *testing.T) {
 	}
 	// Clips must live on the origin the sync names.
 	c := good()
-	c.MediaURL = "https://other.example.test/clips/0123456789abcdef.mp4"
+	c.MediaURL = "https://other.example.test/jellyfin/Sorami/Clips/0123456789abcdef.mp4"
 	if _, _, err := (Sync{Source: "jellyfin", MediaOrigin: origin, Clips: []Clip{c}}).Validate(); err == nil {
 		t.Error("accepted a clip on another origin")
 	}

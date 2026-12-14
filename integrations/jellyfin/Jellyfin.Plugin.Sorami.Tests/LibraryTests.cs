@@ -39,6 +39,25 @@ public sealed class LibraryTests
     }
 
     [Fact]
+    public void ReplacingExternalSubtitlesChangesTheCacheKey()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var stream = Text(1, "ja");
+            stream.IsExternal = true;
+            stream.Path = path;
+            var before = JellyfinLibrary.SubtitleVersion(stream);
+            File.WriteAllText(path, "updated");
+            Assert.NotEqual(before, JellyfinLibrary.SubtitleVersion(stream));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void ReadsTrackTitles()
     {
         var stream = Text(2, "und");

@@ -57,18 +57,31 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
         return (japanese.Index, english?.Index, audio?.Index);
     }
 
+    internal static string SubtitleVersion(MediaStream stream)
+    {
+        if (!stream.IsExternal || string.IsNullOrEmpty(stream.Path) || !Path.IsPathFullyQualified(stream.Path))
+        {
+            return string.Empty;
+        }
+
+        var file = new FileInfo(stream.Path);
+        return file.Exists ? FormattableString.Invariant($"{file.LastWriteTimeUtc.Ticks}-{file.Length}") : string.Empty;
+    }
+
     public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies)
     {
+        if (libraries.Count == 0)
+        {
+            return [];
+        }
+
         var query = new InternalItemsQuery
         {
             IncludeItemTypes = movies ? [BaseItemKind.Episode, BaseItemKind.Movie] : [BaseItemKind.Episode],
             Recursive = true,
             IsVirtualItem = false,
+            AncestorIds = libraries.ToArray(),
         };
-        if (libraries.Count > 0)
-        {
-            query.AncestorIds = libraries.ToArray();
-        }
 
         var entries = new List<(DateTime Modified, MediaEntry Entry)>();
         foreach (var item in library.GetItemList(query))
@@ -88,7 +101,8 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
             var version = string.Join(
                 ':',
                 item.DateModified.Ticks.ToString(CultureInfo.InvariantCulture),
-                streams.Count.ToString(CultureInfo.InvariantCulture));
+                streams.Count.ToString(CultureInfo.InvariantCulture),
+                string.Join(',', streams.Where(s => s.Index == tracks.Japanese || s.Index == tracks.English).Select(SubtitleVersion)));
             entries.Add((item.DateModified, new MediaEntry(
                 item.Id.ToString("N", CultureInfo.InvariantCulture),
                 item.Path,
@@ -99,7 +113,8 @@ public sealed class JellyfinLibrary(ILibraryManager library, ISubtitleEncoder su
                 tracks.Japanese,
                 tracks.English,
                 tracks.Audio,
-                version)));
+                version,
+                item.RunTimeTicks / TimeSpan.TicksPerMillisecond)));
         }
 
         // Newest first, so a capped run spends its clips on what the learner is watching now.

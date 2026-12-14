@@ -16,6 +16,18 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
     private async Task<List<ClipLine>> ChooseAsync(MediaEntry item, int count, CancellationToken cancellationToken)
     {
         var japanese = Subtitles.ParseSrt(await library.SubtitlesAsync(item, item.Japanese, cancellationToken).ConfigureAwait(false));
+        if (item.RuntimeMs is > 0 and long runtime)
+        {
+            // An omnibus subtitle file can span several episodes of a single-episode release.
+            if (japanese.Any(cue => cue.EndMs > runtime + 30_000))
+            {
+                logger.LogWarning("Skipping a Japanese subtitle track that extends far beyond the video");
+                return [];
+            }
+
+            japanese = japanese.Where(cue => cue.EndMs <= runtime).ToList();
+        }
+
         IReadOnlyList<Cue> english = item.English is int index
             ? Subtitles.ParseSrt(await library.SubtitlesAsync(item, index, cancellationToken).ConfigureAwait(false))
             : [];
@@ -48,7 +60,7 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
                 break;
             }
 
-            var key = $"{item.Version}|{item.Japanese}|{item.English}|{settings.PerItem}";
+            var key = $"{item.Version}|{item.RuntimeMs}|{item.Japanese}|{item.English}|{settings.PerItem}";
             state.Items.TryGetValue(item.ItemId, out var cached);
             List<ClipLine> lines;
             if (cached is not null && cached.Key == key)
@@ -64,7 +76,7 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
                 catch (Exception error) when (!cancellationToken.IsCancellationRequested)
                 {
                     // One unreadable track must not stop the pass.
-                    logger.LogWarning("Skipping subtitles for {Title}: {Error}", item.Title, error.GetType().Name);
+                    logger.LogWarning("Skipping unreadable subtitles ({Error})", error.GetType().Name);
                     if (cached is null)
                     {
                         continue;
@@ -100,7 +112,7 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
                     catch (Exception error) when (!cancellationToken.IsCancellationRequested)
                     {
                         failed++;
-                        logger.LogWarning("Could not cut a clip from {Title}: {Error}", item.Title, error.Message);
+                        logger.LogWarning("Could not cut a clip ({Error})", error.GetType().Name);
                         continue;
                     }
                 }
@@ -123,14 +135,14 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
             }
         }
 
-        files.SaveState(next);
-        var removed = files.Prune(keep);
         progress?.Report(95);
         var result = await sorami.SendAsync(
             settings.SyncUrl,
             settings.Token,
             new SyncRequest("jellyfin", true, settings.MediaOrigin, clips),
             cancellationToken).ConfigureAwait(false);
+        files.SaveState(next);
+        var removed = files.Prune(keep);
         progress?.Report(100);
         logger.LogInformation(
             "Sorami sync sent {Clips} clips from {Items} items: cut {Cut}, failed {Failed}, removed {Removed} files",

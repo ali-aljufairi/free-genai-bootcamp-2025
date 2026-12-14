@@ -78,6 +78,13 @@ const api = {
   async get(path) {
     calls.push({ method: "get", path })
     const { pathname } = new URL(path, location.href)
+    if (pathname.startsWith("/api/langportal/clips/")) {
+      if (pathname.endsWith("/library"))
+        return { total: window.scenario.userId === "alternate" ? 0 : 2, series: [], due: 0 }
+      if (pathname.endsWith("/links")) return { links: [] }
+      if (pathname.endsWith("/moments")) return { moments: [] }
+      if (pathname.endsWith("/22/playback")) return { url: "/lessons/hiragana-0.mp3" }
+    }
     switch (pathname) {
       case "/api/langportal/subscription/plan":
         return currentPlan()
@@ -148,6 +155,28 @@ const api = {
       return currentPlan()
     }
     calls.push({ method: "post", path, body })
+    if (path === "/api/langportal/clips/start") {
+      return {
+        id: 45,
+        questions: [
+          {
+            id: 22,
+            question_text: "Which line do you hear?",
+            answers: ["あ", "い"],
+            correct_index: 0,
+            clip: { kind: "video", clip_id: 22, series: "Sounds", title: "First steps", duration_ms: 1000 },
+          },
+        ],
+      }
+    }
+    if (path === "/api/langportal/clips/submit") {
+      return {
+        session_id: 45,
+        total: 1,
+        correct_count: 1,
+        results: [{ question_id: 22, is_correct: true, user_answer: 0, correct_index: 0 }],
+      }
+    }
     if (path === "/api/quiz-gen/quiz/generate") {
       const next = window.scenario.quizzes?.shift()
       if (!next) return unexpected(path)

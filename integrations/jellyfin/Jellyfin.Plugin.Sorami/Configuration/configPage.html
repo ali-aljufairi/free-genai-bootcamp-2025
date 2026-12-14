@@ -22,8 +22,8 @@
                         <div class="fieldDescription">Starts with smc_. Sorami shows it once when you link a server.</div>
                     </div>
                     <div class="inputContainer">
-                        <input is="emby-input" type="url" id="PublicServerUrl" required label="Public server address" />
-                        <div class="fieldDescription">The https address you open Jellyfin at. Sorami plays clips from here, so it must work in the browser you study in.</div>
+                        <input is="emby-input" type="url" id="PublicServerUrl" required label="Jellyfin playback address" />
+                        <div class="fieldDescription">Enter the HTTPS base address without /web. A private Tailscale address works. Connect the device you study on to the same network. You can keep Jellyfin private.</div>
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="number" id="ClipsPerItem" min="1" max="20" label="Clips per episode or movie" />
@@ -43,8 +43,9 @@
                     </div>
                     <div class="verticalSection">
                         <h3 class="sectionTitle">Libraries</h3>
-                        <div class="fieldDescription">Leave all unticked to read every library.</div>
+                        <div class="fieldDescription">Choose at least one library. The linked Sorami account can study clips from any title in the selected libraries.</div>
                         <div id="SoramiLibraries"></div>
+                        <p id="SoramiLibraryError" role="alert" hidden>Choose at least one library.</p>
                     </div>
                     <div>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
@@ -101,6 +102,11 @@
 
                 page.querySelector('#SoramiConfigForm').addEventListener('submit', function (event) {
                     event.preventDefault();
+                    var selected = Array.from(page.querySelectorAll('.soramiLibrary:checked'), function (box) { return box.value; });
+                    field('SoramiLibraryError').hidden = selected.length > 0;
+                    if (!selected.length) {
+                        return false;
+                    }
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.SoramiUrl = field('SoramiUrl').value.trim();
@@ -110,9 +116,7 @@
                         config.MaxNewClipsPerRun = parseInt(field('MaxNewClipsPerRun').value, 10) || 150;
                         config.MaxClips = parseInt(field('MaxClips').value, 10) || 2000;
                         config.IncludeMovies = field('IncludeMovies').checked;
-                        config.LibraryIds = Array.prototype.map.call(
-                            page.querySelectorAll('.soramiLibrary:checked'),
-                            function (box) { return box.value; });
+                        config.LibraryIds = selected;
                         ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
                             Dashboard.processPluginConfigurationUpdateResult(result);
                         });

@@ -2,9 +2,9 @@
 
 Cuts short clips from episodes and movies that have a Japanese text subtitle track and
 sends the lines to a Sorami account, where they become listening quizzes. The clips stay
-on the Jellyfin server; Sorami keeps only the lines, timings and links.
+on the Jellyfin server. Sorami stores the lines, titles, timings and links.
 
-Works with Jellyfin 12.x.
+Works with Jellyfin 12.x once the matching Sorami website and plugin release are available.
 
 ## Install
 
@@ -17,20 +17,40 @@ Works with Jellyfin 12.x.
    https://github.com/ali-aljufairi/sorami/releases/download/jellyfin-plugin-repo/manifest.json
    ```
 
-3. Open the plugin's settings and fill in the Sorami address, the token and the https
-   address you open Jellyfin at. Sorami plays clips from that address, so it has to work
-   in the browser you study in.
+3. Enter the Sorami address and link token in the plugin settings. Under **Jellyfin
+   playback address**, use the HTTPS base URL that works on your study device.
+   Include a configured base path and leave off `/web`. Select at least one library.
+   Every eligible title in a selected library can be shared with the linked Sorami
+   account. This selection is independent of individual Jellyfin user permissions.
 4. Run **Sync Sorami clips** under **Scheduled Tasks**, or wait for its daily run.
+
+## Private servers
+
+Keep Jellyfin private. The plugin makes an outbound HTTPS request to Sorami.
+Your browser retrieves video and poster files directly from Jellyfin. If you use
+Tailscale, open the private HTTPS address on each study device with Tailscale
+connected. Use that same address in the plugin. No inbound access from Sorami,
+public tunnel, port forwarding or Jellyfin API key is needed.
+
+If the quiz appears but the clip does not play, check that the same browser can
+open Jellyfin, check its local network permission for Sorami and choose **Retry
+clip**. This requests fresh links and preserves your quiz. Check both servers'
+clocks if playback links expire immediately.
 
 ## What it does
 
 - Reads items with a full (not forced) Japanese text subtitle track, picks a few clear
   lines spread through each one, and matches English lines by time when there is an
-  English track.
+  English track. When Jellyfin knows the duration, the plugin omits lines that
+  end after the video and skips Japanese tracks that overrun it by more than
+  30 seconds. Check that the subtitles match the exact episode and cut. After
+  replacing a subtitle file, refresh the item in Jellyfin and sync again.
 - Cuts each line to a 480p MP4 with a poster, using Jellyfin's own ffmpeg, into
   `<data>/sorami/clips`. Unchanged items are not read or cut again.
-- Serves those files, and nothing else, at `/Sorami/Clips/<id>.mp4` without sign-in.
-  Clip ids are random per server, so nobody can work out an address from a show.
+- Checks a five-minute signature on every clip and poster request, including
+  range requests. The bare file path returns 404. Keep signed addresses private.
+  A person who has a valid address and network access can use it until expiry.
+  Unlinking stops new signatures. Changing the plugin token invalidates old ones.
 - Sends the full clip list to Sorami. Clips that left the library are removed there too.
   If the library suddenly lists nothing, it skips the run rather than emptying Sorami.
 

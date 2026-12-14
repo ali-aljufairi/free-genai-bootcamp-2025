@@ -351,18 +351,12 @@ export interface ClipQuizConfig {
   series?: string
 }
 
-export interface ClipMedia {
-  /** "youtube" moments play in YouTube's own embed between start_ms and end_ms. */
-  kind?: "video" | "youtube"
-  url: string
-  poster_url?: string | null
+export type ClipMedia = {
   series: string
   title: string
   episode?: string
   duration_ms: number
-  start_ms?: number
-  end_ms?: number
-}
+} & ({ kind: "video"; clip_id: number } | { kind: "youtube"; url: string; start_ms?: number; end_ms: number })
 
 export interface ClipQuestion extends GrammarQuestion {
   clip?: ClipMedia

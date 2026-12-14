@@ -98,6 +98,8 @@ export function createApiService(client: ApiClient) {
   }
 
   const clipsApi = {
+    playback: (id: number) =>
+      client.get<{ url: string; poster_url?: string }>(endpoint("/clips/" + id + "/playback")),
     library: () => client.get<ClipLibrary>(endpoint("/clips/library")),
     start: (config: ClipQuizConfig) => client.post<ClipQuizSession>(endpoint("/clips/start"), config),
     submit: (submission: GrammarSubmission) =>

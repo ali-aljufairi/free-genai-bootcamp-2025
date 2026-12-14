@@ -62,11 +62,18 @@ public sealed class ClipSyncTests : IDisposable
 
     private sealed class FakeSorami : ISoramiClient
     {
+        public bool Fail { get; set; }
+
         public List<SyncRequest> Sent { get; } = [];
 
         public Task<SyncResult> SendAsync(Uri syncUrl, string token, SyncRequest request, CancellationToken cancellationToken)
         {
             Assert.Equal(ClipSettingsTests.Token, token);
+            if (Fail)
+            {
+                throw new HttpRequestException();
+            }
+
             Sent.Add(request);
             return Task.FromResult(new SyncResult(request.Clips.Count, 0));
         }
@@ -141,6 +148,38 @@ public sealed class ClipSyncTests : IDisposable
         var summary = await sync.RunAsync(settings, null, CancellationToken.None);
         Assert.Single(sorami.Sent);
         Assert.Null(summary.Sorami);
+    }
+
+    [Fact]
+    public async Task SkipsMismatchedTracksAndNeverCutsBeyondTheVideo()
+    {
+        var (sync, library, cutter, sorami, _) = Build();
+        var settings = ClipSettings.From(ClipSettingsTests.Config());
+        library.Entries.Add(Entry("a") with { RuntimeMs = 10000 });
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Empty(sorami.Sent[0].Clips);
+        Assert.Equal(0, cutter.Cuts);
+
+        library.Entries[0] = Entry("a") with { RuntimeMs = 62000 };
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(3000, Assert.Single(sorami.Sent[1].Clips).EndMs);
+        Assert.Equal(1, cutter.Cuts);
+    }
+
+    [Fact]
+    public async Task FailedSyncLeavesPreviouslyPublishedFilesIntact()
+    {
+        var (sync, library, _, sorami, files) = Build();
+        var settings = ClipSettings.From(ClipSettingsTests.Config());
+        library.Entries.Add(Entry("a"));
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        var clip = sorami.Sent[0].Clips[0];
+        library.Entries[0] = Entry("b");
+        sorami.Fail = true;
+        await Assert.ThrowsAsync<HttpRequestException>(() => sync.RunAsync(settings, null, CancellationToken.None));
+        Assert.True(File.Exists(files.Video(clip.ExternalId)));
+        Assert.True(File.Exists(files.Poster(clip.ExternalId)));
+        Assert.True(files.LoadState().Items.ContainsKey("a"));
     }
 
     [Fact]

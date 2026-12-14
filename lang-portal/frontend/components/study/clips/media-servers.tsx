@@ -30,7 +30,9 @@ function CopyField({ label, value }: { label: string; value: string }) {
     <div className="min-w-0">
       <p className="text-sm font-medium text-muted-foreground">{label}</p>
       <div className="mt-1 flex min-w-0 items-center gap-2">
-        <code className={code}>{value}</code>
+        <code className={code + " ph-no-capture"} data-sentry-mask>
+          {value}
+        </code>
         <button
           type="button"
           className={square}
@@ -54,7 +56,7 @@ function Setup({ made, onDone }: { made: NewMediaLink; onDone: () => void }) {
         {made.link.name} is ready to connect
       </h3>
       <p className="text-muted-foreground">
-        Copy the token now. Sorami shows it only once; if you lose it, remove this server and link it again.
+        Copy the token now. Sorami shows it only once. If you lose it, remove this server and link it again.
       </p>
       <CopyField label="Link token" value={made.token} />
       <ol className="list-decimal space-y-3 pl-5 text-sm">
@@ -65,8 +67,9 @@ function Setup({ made, onDone }: { made: NewMediaLink; onDone: () => void }) {
         <li>Install Sorami from the plugin catalog and restart Jellyfin.</li>
         <li className="space-y-2">
           <p>
-            Open the Sorami plugin settings. Paste this Sorami address and the link token, and enter the https
-            address you use to open Jellyfin.
+            Open the Sorami plugin settings. Paste this Sorami address and the link token. Use your Jellyfin
+            HTTPS address without /web for playback. Select only the libraries you want to share with this
+            account.
           </p>
           {origin ? <CopyField label="Sorami address" value={origin} /> : null}
         </li>
@@ -91,6 +94,7 @@ export function MediaServers({ userId }: { userId: string }) {
   const create = useMutation({
     mutationFn: (value: string) => api.clips.link(value),
     retry: false,
+    gcTime: 0,
     onSuccess: (next) => {
       setMade(next)
       void cache.invalidateQueries({ queryKey: key })
@@ -116,7 +120,8 @@ export function MediaServers({ userId }: { userId: string }) {
         </h2>
         <p className="text-muted-foreground">
           Link a Jellyfin server and the Sorami plugin cuts short clips from shows with Japanese subtitles.
-          The clips stay on your server, and Sorami keeps the lines and timings.
+          Video stays on your server. Sorami saves subtitle text, show details, timings and links. Private
+          servers work when this device can reach Jellyfin over HTTPS, including through Tailscale.
         </p>
       </div>
       {links.isLoading ? (
@@ -156,7 +161,14 @@ export function MediaServers({ userId }: { userId: string }) {
       )}
       {remove.isError && <p role="alert">Couldn’t remove that server. Try again.</p>}
       {made ? (
-        <Setup made={made} onDone={() => setMade(null)} />
+        <Setup
+          made={made}
+          onDone={() => {
+            setMade(null)
+            create.reset()
+            void cache.invalidateQueries({ queryKey: ["clips", userId] })
+          }}
+        />
       ) : full ? (
         <p className="text-sm text-muted-foreground">You’ve linked as many servers as Sorami allows.</p>
       ) : (

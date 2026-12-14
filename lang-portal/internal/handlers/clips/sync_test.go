@@ -25,7 +25,7 @@ func database(t *testing.T) *gorm.DB {
 			t.Error(err)
 		}
 	})
-	migration, err := os.ReadFile("../../database/migrations/00042_media_clips.sql")
+	migration, err := os.ReadFile("../../database/migrations/00045_media_clips.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +54,7 @@ func app(db *gorm.DB) *fiber.App {
 		return c.Next()
 	}
 	a.Get("/library", signedIn, h.Library)
+	a.Get("/clips/:id/playback", signedIn, h.Playback)
 	a.Get("/links", signedIn, h.Links)
 	a.Post("/links", signedIn, h.CreateLink)
 	a.Delete("/links/:id", signedIn, h.DeleteLink)
@@ -116,6 +117,7 @@ func TestSyncAndLibrary(t *testing.T) {
 	}
 	first, second := good(), good()
 	second.ExternalID = "fedcba9876543210"
+	second.MediaURL = origin + "/Sorami/Clips/" + second.ExternalID + ".mp4"
 	second.Series = "Frieren"
 	second.Japanese = "魔法はイメージの世界だ。"
 	body := payload(t, true, first, second)

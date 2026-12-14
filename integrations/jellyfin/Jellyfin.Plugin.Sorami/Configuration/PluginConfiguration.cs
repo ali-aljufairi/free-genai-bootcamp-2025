@@ -23,7 +23,7 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets the most clips to keep and send.</summary>
     public int MaxClips { get; set; } = 2000;
 
-    /// <summary>Gets or sets the libraries to read. Empty means every library.</summary>
+    /// <summary>Gets or sets the libraries selected for this Sorami account.</summary>
     public string[] LibraryIds { get; set; } = [];
 
     /// <summary>Gets or sets a value indicating whether movies are included as well as episodes.</summary>

@@ -63,7 +63,8 @@ async function begin(api: ReturnType<typeof createApiService>, draft: Draft): Pr
     prompts.some(
       (p) =>
         !Number.isSafeInteger(p.id) ||
-        !p.clip?.url ||
+        !p.clip ||
+        (p.clip.kind === "video" ? p.clip.clip_id !== p.id : !p.clip.url) ||
         !p.prompt[0] ||
         p.options.length < 2 ||
         !p.options[p.correct] ||
@@ -135,7 +136,8 @@ function ClipSession({ userId }: { userId: string }) {
     onSuccess: () => {
       play("complete")
       heading.current?.focus()
-      for (const key of ["dashboard", "mochi", "clips"]) void cache.invalidateQueries({ queryKey: [key] })
+      void cache.invalidateQueries({ queryKey: ["dashboard"] })
+      void cache.invalidateQueries({ queryKey: ["clips", userId, "library"] })
     },
     onSettled: () => {
       inFlight.current = false

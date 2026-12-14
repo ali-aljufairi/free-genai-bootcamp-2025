@@ -155,6 +155,7 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 
 	clipQuizHandler := quiz.New(s.postgresDB, quiz.Clips)
 	s.App.Get("/api/langportal/clips/library", clipHandler.Library)
+	s.App.Get("/api/langportal/clips/:id/playback", clipHandler.Playback)
 	s.App.Get("/api/langportal/clips/links", clipHandler.Links)
 	s.App.Post("/api/langportal/clips/links", clipHandler.CreateLink)
 	s.App.Delete("/api/langportal/clips/links/:id", clipHandler.DeleteLink)

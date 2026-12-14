@@ -13,6 +13,7 @@ namespace Jellyfin.Plugin.Sorami.Clips;
 /// <param name="English">Index of an English subtitle stream, if any.</param>
 /// <param name="Audio">Index of a Japanese audio stream, if any.</param>
 /// <param name="Version">Changes when the file or its tracks change.</param>
+/// <param name="RuntimeMs">Media duration in milliseconds when known.</param>
 public sealed record MediaEntry(
     string ItemId,
     string Path,
@@ -23,7 +24,8 @@ public sealed record MediaEntry(
     int Japanese,
     int? English,
     int? Audio,
-    string Version);
+    string Version,
+    long? RuntimeMs = null);
 
 /// <summary>A chosen line, kept in the plugin state so files are not cut twice.</summary>
 public sealed record ClipLine(
