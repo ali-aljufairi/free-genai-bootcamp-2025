@@ -171,6 +171,49 @@ test("public HTML, canonical links, metadata, audio and private route boundaries
     assert.equal((await get(path)).status, 200)
 })
 
+test("each introductory word has a distinct, audible recording", () =>
+  withPage(390, async (page) => {
+    await page.goto(base + "/learn")
+    const paths = lessons.flatMap(({ slug, words }) =>
+      words.map((_, index) => "/lessons/" + slug + "-" + index + ".mp3"),
+    )
+    const recordings = await page.evaluate(async (paths) => {
+      const context = new OfflineAudioContext(1, 24000, 24000)
+      return Promise.all(
+        paths.map(async (path) => {
+          const response = await fetch(path)
+          const audio = await context.decodeAudioData(await response.arrayBuffer())
+          const samples = audio.getChannelData(0)
+          const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
+          const hash = await crypto.subtle.digest("SHA-256", samples)
+          return { path, duration: audio.duration, peak, hash: new Uint8Array(hash).join() }
+        }),
+      )
+    }, paths)
+    for (const { path, duration, peak } of recordings) {
+      assert.ok(duration > 0.3 && duration < 2, path)
+      assert.ok(peak > 0.1 && peak < 1, path)
+    }
+    assert.equal(new Set(recordings.map(({ hash }) => hash)).size, paths.length)
+  }))
+
+test("switching words interrupts the first pronunciation", () =>
+  withPage(390, async (page) => {
+    await page.goto(base + "/learn/jlpt-n4")
+    const clips = page.locator("audio")
+    const first = clips.first()
+    await first.evaluate((clip) => {
+      clip.playbackRate = 0.25
+    })
+    await byButton(page, "Hear 約束").press("Enter")
+    await expect(byButton(page, "Pause 約束")).toBeVisible()
+    await byButton(page, "Hear 準備").click()
+    await expect(byButton(page, "Hear 約束")).toBeVisible()
+    await expect(first).toHaveJSProperty("paused", true)
+    await expect(first).toHaveJSProperty("ended", false)
+    await expect(clips.nth(1)).toHaveJSProperty("ended", true)
+  }))
+
 for (const width of [1366, 390, 320]) {
   test("home, level selector, audio and navigation at " + width, () =>
     withPage(width, async (page) => {
@@ -179,7 +222,10 @@ for (const width of [1366, 390, 320]) {
       await checkLayout(page, "home")
       await byButton(page, "JLPT N2").click()
       await expect(byLink(page, "Try JLPT N2")).toHaveAttribute("href", "/learn/jlpt-n2")
-      await byButton(page, "Hear 傾向").click()
+      const speaker = byButton(page, "Hear 傾向")
+      await expect(speaker).toHaveText("AI voice")
+      await expect(speaker).toHaveAccessibleDescription("AI-generated pronunciation")
+      await speaker.click()
       await expect.poll(() => page.locator("audio").evaluate((el) => el.currentTime)).toBeGreaterThan(0)
       await byLink(page, "Try JLPT N2").click()
       await expect(page.locator("h1")).toHaveText("Reading the news")
