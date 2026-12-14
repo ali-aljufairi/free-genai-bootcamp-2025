@@ -1,4 +1,4 @@
-import { mediaClipSyncUrl } from "@/lib/server/service-url"
+import { mediaClipUrl } from "@/lib/server/service-url"
 import { readBody } from "@/lib/server/request-body"
 
 // Media servers running the Sorami plugin for Jellyfin post their clip lists
@@ -24,7 +24,7 @@ export async function POST(request: Request): Promise<Response> {
 
   let target: URL
   try {
-    target = mediaClipSyncUrl()
+    target = mediaClipUrl("sync")
   } catch {
     return fail("Server configuration error", 500)
   }

@@ -45,9 +45,8 @@ export function serviceUrl(service: Service, path: string): URL {
   return target
 }
 
-// The one lang-portal route outside /api/langportal: media servers post their
-// clip lists here with a learner's link token instead of a Clerk session.
-export function mediaClipSyncUrl(): URL {
+// Linked media servers authenticate with a dedicated token on these paths.
+export function mediaClipUrl(action: "sync" | "transcription"): URL {
   const { configured, prefix } = configuredBase("langportal")
-  return new URL(configured.origin + prefix + "/api/internal/media-clips/sync")
+  return new URL(configured.origin + prefix + "/api/internal/media-clips/" + action)
 }

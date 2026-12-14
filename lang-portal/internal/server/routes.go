@@ -66,6 +66,9 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	plans := services.NewSubscriptionService(s.postgresDB)
 	subscriptionHandler := subscription.NewSubscriptionHandler(s.postgresDB, plans)
 	paid := subscriptionHandler.RequirePaid
+	for _, method := range []string{fiber.MethodGet, fiber.MethodPost} {
+		s.App.Add(method, "/api/internal/media-clips/transcription", clipHandler.RequireToken, clipHandler.CloudOwner, paid, clipHandler.TranscriptionAccess)
+	}
 	vocabulary := s.vocabularyAccess(paid)
 	s.App.Get("/api/langportal/subscription/plan", subscriptionHandler.GetPlan)
 	s.App.Post("/api/langportal/subscription/trial/redeem", limiter.New(limiter.Config{
@@ -159,6 +162,8 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	s.App.Get("/api/langportal/clips/links", clipHandler.Links)
 	s.App.Post("/api/langportal/clips/links", clipHandler.CreateLink)
 	s.App.Delete("/api/langportal/clips/links/:id", clipHandler.DeleteLink)
+	s.App.Put("/api/langportal/clips/links/:id/transcription", paid, clipHandler.CloudConsent)
+	s.App.Delete("/api/langportal/clips/links/:id/transcription", clipHandler.CloudConsent)
 	s.App.Get("/api/langportal/clips/moments", clipHandler.Moments)
 	s.App.Post("/api/langportal/clips/moments", clipHandler.CreateMoment)
 	s.App.Delete("/api/langportal/clips/moments/:id", clipHandler.DeleteMoment)

@@ -106,6 +106,12 @@ export function createApiService(client: ApiClient) {
       client.post<GrammarResult>(endpoint("/clips/submit"), submission),
     links: () => client.get<MediaLinks>(endpoint("/clips/links")),
     link: (name: string) => client.post<NewMediaLink>(endpoint("/clips/links"), { name }),
+    transcription: (id: number, enabled: boolean) => {
+      const path = endpoint("/clips/links/" + id + "/transcription")
+      return enabled
+        ? client.put<{ cloud_transcription: boolean }>(path, {})
+        : client.delete<{ cloud_transcription: boolean }>(path)
+    },
     unlink: (id: number) => client.delete<{ removed: boolean }>(endpoint("/clips/links/" + id)),
     moments: () => client.get<YouTubeMoments>(endpoint("/clips/moments")),
     saveMoment: (input: NewYouTubeMoment) =>

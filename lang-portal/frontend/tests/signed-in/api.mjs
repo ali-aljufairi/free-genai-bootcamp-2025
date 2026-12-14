@@ -33,6 +33,7 @@ const alternate = {
 }
 const calls = (window.calls = [])
 const outfits = new Map()
+let cloudTranscription = false
 const items = [
   { id: "sakura", slot: "headwear", points: 0 },
   { id: "captain", slot: "headwear", points: 20 },
@@ -81,7 +82,13 @@ const api = {
     if (pathname.startsWith("/api/langportal/clips/")) {
       if (pathname.endsWith("/library"))
         return { total: window.scenario.userId === "alternate" ? 0 : 2, series: [], due: 0 }
-      if (pathname.endsWith("/links")) return { links: [] }
+      if (pathname.endsWith("/links"))
+        return {
+          links:
+            window.scenario.userId === "alternate"
+              ? []
+              : [{ id: 7, name: "Study room", clips: 2, cloud_transcription: cloudTranscription }],
+        }
       if (pathname.endsWith("/moments")) return { moments: [] }
       if (pathname.endsWith("/22/playback")) return { url: "/lessons/hiragana-0.mp3" }
     }
@@ -125,6 +132,10 @@ const api = {
   },
   async put(path, patch) {
     calls.push({ method: "put", path, patch })
+    if (path === "/api/langportal/clips/links/7/transcription") {
+      cloudTranscription = true
+      return { cloud_transcription: true }
+    }
     if (path === "/api/langportal/mochi") return mochi(patch)
     if (path === "/api/langportal/users/me/settings") {
       if (failGoal && calls.filter((call) => call.method === "put" && call.path === path).length === 1) {
@@ -138,6 +149,10 @@ const api = {
   },
   async delete(path) {
     calls.push({ method: "delete", path })
+    if (path === "/api/langportal/clips/links/7/transcription") {
+      cloudTranscription = false
+      return { cloud_transcription: false }
+    }
     return shelf("delete", path) ?? unexpected(path)
   },
   async post(path, body) {
@@ -164,7 +179,14 @@ const api = {
             question_text: "Which line do you hear?",
             answers: ["あ", "い"],
             correct_index: 0,
-            clip: { kind: "video", clip_id: 22, series: "Sounds", title: "First steps", duration_ms: 1000 },
+            clip: {
+              kind: "video",
+              transcribed: true,
+              clip_id: 22,
+              series: "Sounds",
+              title: "First steps",
+              duration_ms: 1000,
+            },
           },
         ],
       }

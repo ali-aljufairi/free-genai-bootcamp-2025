@@ -2,48 +2,89 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.Sorami.Clips;
 
-/// <summary>Lists items with Japanese subtitles and reads their subtitle tracks.</summary>
+/// <summary>Lists eligible items and reads their text tracks.</summary>
 public interface IMediaLibrary
 {
-    IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies);
+    IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech);
 
     Task<string> SubtitlesAsync(MediaEntry item, int stream, CancellationToken cancellationToken);
 }
 
 /// <summary>One sync pass: read the library, cut missing clips, prune old ones and tell Sorami.</summary>
-public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiClient sorami, ClipFiles files, ILogger<ClipSync> logger)
+public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiClient sorami, ClipFiles files, ILogger<ClipSync> logger, ITranscriber transcriber)
 {
-    private async Task<List<ClipLine>> ChooseAsync(MediaEntry item, int count, CancellationToken cancellationToken)
-    {
-        var japanese = Subtitles.ParseSrt(await library.SubtitlesAsync(item, item.Japanese, cancellationToken).ConfigureAwait(false));
-        if (item.RuntimeMs is > 0 and long runtime)
-        {
-            // An omnibus subtitle file can span several episodes of a single-episode release.
-            if (japanese.Any(cue => cue.EndMs > runtime + 30_000))
-            {
-                logger.LogWarning("Skipping a Japanese subtitle track that extends far beyond the video");
-                return [];
-            }
+    // Bound work on large libraries. Cached items do not spend this budget.
+    internal const int SpeechItemsPerRun = 3;
 
-            japanese = japanese.Where(cue => cue.EndMs <= runtime).ToList();
+    private async Task<IReadOnlyList<Cue>> TrackAsync(MediaEntry item, int? stream, CancellationToken cancellationToken)
+    {
+        if (stream is not int index)
+        {
+            return [];
         }
 
-        IReadOnlyList<Cue> english = item.English is int index
-            ? Subtitles.ParseSrt(await library.SubtitlesAsync(item, index, cancellationToken).ConfigureAwait(false))
-            : [];
-        return Subtitles.Pick(japanese, count)
-            .Select(cue => new ClipLine(cue.StartMs, cue.EndMs, cue.Text, Subtitles.Translation(cue, english)))
-            .ToList();
+        var cues = Subtitles.ParseSrt(await library.SubtitlesAsync(item, index, cancellationToken).ConfigureAwait(false));
+        if (item.RuntimeMs is not > 0)
+        {
+            return cues;
+        }
+
+        // An omnibus subtitle file may cover several episodes of a shorter release.
+        if (cues.Any(cue => cue.EndMs > item.RuntimeMs + 30_000))
+        {
+            logger.LogWarning("Skipping a subtitle track that extends far beyond the video");
+            return [];
+        }
+
+        return cues.Where(cue => cue.EndMs <= item.RuntimeMs).ToList();
+    }
+
+    private async Task<IReadOnlyList<Cue>> JapaneseAsync(MediaEntry item, ClipSettings settings, CancellationToken cancellationToken)
+    {
+        var speechAvailable = item.Audio.HasValue && settings.Speech is not null;
+        if (speechAvailable && settings.Speech!.PreferSpeech)
+        {
+            return [];
+        }
+
+        try
+        {
+            var cues = await TrackAsync(item, item.Japanese, cancellationToken).ConfigureAwait(false);
+            return Subtitles.Pick(cues, settings.PerItem);
+        }
+        catch (Exception error) when (speechAvailable && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Falling back to speech for an unreadable track ({Error})", error.GetType().Name);
+            return [];
+        }
+    }
+
+    private async Task<List<ClipLine>> LinesAsync(MediaEntry item, IReadOnlyList<Cue> chosen, bool transcribed, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Cue> english = [];
+        if (chosen.Count > 0 && item.English.HasValue)
+        {
+            try
+            {
+                english = await TrackAsync(item, item.English, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning("Ignoring unavailable English subtitles ({Error})", error.GetType().Name);
+            }
+        }
+
+        return chosen.Select(cue => new ClipLine(cue.StartMs, cue.EndMs, cue.Text, Subtitles.Translation(cue, english), transcribed)).ToList();
     }
 
     public async Task<SyncSummary> RunAsync(ClipSettings settings, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var state = files.LoadState();
-        var items = library.Items(settings.Libraries, settings.Movies);
+        var items = library.Items(settings.Libraries, settings.Movies, settings.Speech is not null);
         if (items.Count == 0 && state.Items.Count > 0)
         {
             // Never empty Sorami because the library answered with nothing; wait for a later pass.
-            logger.LogWarning("Sorami found no items with Japanese text subtitles; leaving clips as they are");
+            logger.LogWarning("Sorami found no eligible items; leaving clips as they are");
             return new SyncSummary(0, 0, 0, 0, 0, null);
         }
 
@@ -51,6 +92,7 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
         var clips = new List<SyncClip>();
         var keep = new HashSet<string>(StringComparer.Ordinal);
         int made = 0, failed = 0, done = 0;
+        int speechBudget = SpeechItemsPerRun;
         foreach (var item in items)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -60,7 +102,7 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
                 break;
             }
 
-            var key = $"{item.Version}|{item.RuntimeMs}|{item.Japanese}|{item.English}|{settings.PerItem}";
+            var key = $"{item.Version}|{item.RuntimeMs}|{item.Japanese}|{item.English}|{item.Audio}|{settings.PerItem}|{settings.Speech?.PreferSpeech}";
             state.Items.TryGetValue(item.ItemId, out var cached);
             List<ClipLine> lines;
             if (cached is not null && cached.Key == key)
@@ -71,12 +113,44 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
             {
                 try
                 {
-                    lines = await ChooseAsync(item, settings.PerItem, cancellationToken).ConfigureAwait(false);
+                    var chosen = await JapaneseAsync(item, settings, cancellationToken).ConfigureAwait(false);
+                    bool fromSpeech = chosen.Count == 0 && item.Audio.HasValue && settings.Speech is not null;
+                    if (fromSpeech)
+                    {
+                        if (speechBudget == 0 || made >= settings.MaxNew)
+                        {
+                            // Leave new items uncached so the next pass can pick them up.
+                            if (cached is null)
+                            {
+                                continue;
+                            }
+
+                            lines = cached.Lines;
+                            key = cached.Key;
+                        }
+                        else
+                        {
+                            speechBudget--;
+                            var speech = await transcriber.TranscribeAsync(item, settings.Speech!, settings.PerItem, cancellationToken).ConfigureAwait(false);
+                            chosen = Subtitles.Pick(speech, settings.PerItem);
+                            lines = await LinesAsync(item, chosen, true, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        lines = await LinesAsync(item, chosen, false, cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception error) when (!cancellationToken.IsCancellationRequested)
                 {
-                    // One unreadable track must not stop the pass.
-                    logger.LogWarning("Skipping unreadable subtitles ({Error})", error.GetType().Name);
+                    // A service outage must not remove published clips or redirect private audio.
+                    failed++;
+                    if (error is HttpRequestException or TaskCanceledException)
+                    {
+                        speechBudget = 0;
+                    }
+
+                    logger.LogWarning("Could not prepare clip lines ({Error}). Check subtitles, speech service and permissions.", error.GetType().Name);
                     if (cached is null)
                     {
                         continue;
@@ -131,7 +205,8 @@ public sealed class ClipSync(IMediaLibrary library, IClipCutter cutter, ISoramiC
                     line.Japanese,
                     line.English,
                     $"{settings.PublicBase}/{id}.mp4",
-                    $"{settings.PublicBase}/{id}.jpg"));
+                    $"{settings.PublicBase}/{id}.jpg",
+                    line.Transcribed));
             }
         }
 

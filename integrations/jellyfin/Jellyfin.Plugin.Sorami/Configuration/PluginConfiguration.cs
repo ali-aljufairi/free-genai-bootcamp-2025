@@ -14,6 +14,15 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets the https address the learner uses to open this Jellyfin server.</summary>
     public string PublicServerUrl { get; set; } = string.Empty;
 
+    /// <summary>Off, Private or Cloud. A single destination is used for the entire run.</summary>
+    public string TranscriptionMode { get; set; } = "Off";
+
+    /// <summary>Shared only with the local speech service.</summary>
+    public string PrivateTranscriptionToken { get; set; } = string.Empty;
+
+    /// <summary>Use speech even if a mismatched Japanese text track looks valid.</summary>
+    public bool PreferSpeech { get; set; }
+
     /// <summary>Gets or sets how many clips to cut from each episode or movie.</summary>
     public int ClipsPerItem { get; set; } = 6;
 

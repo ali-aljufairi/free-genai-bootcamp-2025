@@ -26,34 +26,36 @@ const (
 // ClipMedia is what the player needs. Files stay on the learner's server; a
 // YouTube moment plays from the embed address between StartMS and EndMS.
 type ClipMedia struct {
-	Kind       string `json:"kind"`
-	ID         int64  `json:"clip_id,omitempty"`
-	URL        string `json:"url,omitempty"`
-	Series     string `json:"series"`
-	Title      string `json:"title"`
-	Episode    string `json:"episode,omitempty"`
-	DurationMS int    `json:"duration_ms"`
-	StartMS    int    `json:"start_ms,omitempty"`
-	EndMS      int    `json:"end_ms,omitempty"`
+	Transcribed bool   `json:"transcribed,omitempty"`
+	Kind        string `json:"kind"`
+	ID          int64  `json:"clip_id,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Series      string `json:"series"`
+	Title       string `json:"title"`
+	Episode     string `json:"episode,omitempty"`
+	DurationMS  int    `json:"duration_ms"`
+	StartMS     int    `json:"start_ms,omitempty"`
+	EndMS       int    `json:"end_ms,omitempty"`
 }
 
 // clipRow is one stored clip.
 type clipRow struct {
-	ID       int64   `gorm:"column:id"`
-	Source   string  `gorm:"column:source"`
-	Series   string  `gorm:"column:series"`
-	Title    string  `gorm:"column:title"`
-	Season   *int    `gorm:"column:season"`
-	Episode  *int    `gorm:"column:episode"`
-	StartMS  int     `gorm:"column:start_ms"`
-	EndMS    int     `gorm:"column:end_ms"`
-	Japanese string  `gorm:"column:japanese"`
-	English  *string `gorm:"column:english"`
-	MediaURL string  `gorm:"column:media_url"`
+	Transcribed bool    `gorm:"column:transcribed"`
+	ID          int64   `gorm:"column:id"`
+	Source      string  `gorm:"column:source"`
+	Series      string  `gorm:"column:series"`
+	Title       string  `gorm:"column:title"`
+	Season      *int    `gorm:"column:season"`
+	Episode     *int    `gorm:"column:episode"`
+	StartMS     int     `gorm:"column:start_ms"`
+	EndMS       int     `gorm:"column:end_ms"`
+	Japanese    string  `gorm:"column:japanese"`
+	English     *string `gorm:"column:english"`
+	MediaURL    string  `gorm:"column:media_url"`
 }
 
 func (c clipRow) media() *ClipMedia {
-	m := &ClipMedia{Kind: ClipVideo, ID: c.ID, Series: c.Series, Title: c.Title, DurationMS: c.EndMS - c.StartMS}
+	m := &ClipMedia{Kind: ClipVideo, Transcribed: c.Transcribed, ID: c.ID, Series: c.Series, Title: c.Title, DurationMS: c.EndMS - c.StartMS}
 	if c.Source == "youtube" {
 		m.Kind, m.ID, m.URL, m.StartMS, m.EndMS = ClipYouTube, 0, c.MediaURL, c.StartMS, c.EndMS
 	}

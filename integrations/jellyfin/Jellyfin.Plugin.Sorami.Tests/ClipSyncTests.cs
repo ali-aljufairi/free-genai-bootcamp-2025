@@ -37,7 +37,7 @@ public sealed class ClipSyncTests : IDisposable
 
         public bool Fail { get; set; }
 
-        public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies) => Entries;
+        public IReadOnlyList<MediaEntry> Items(IReadOnlyList<Guid> libraries, bool movies, bool speech) => Entries;
 
         public Task<string> SubtitlesAsync(MediaEntry item, int stream, CancellationToken cancellationToken)
         {
@@ -57,6 +57,26 @@ public sealed class ClipSyncTests : IDisposable
             File.WriteAllText(video, "v");
             File.WriteAllText(poster, "p");
             return Task.CompletedTask;
+        }
+    }
+
+    private readonly FakeSpeech _speech = new();
+
+    private sealed class FakeSpeech : ITranscriber
+    {
+        public int Calls { get; private set; }
+
+        public bool Fail { get; set; }
+
+        public Task<IReadOnlyList<Cue>> TranscribeAsync(MediaEntry item, SpeechSettings settings, int count, CancellationToken cancellationToken)
+        {
+            Calls++;
+            if (Fail)
+            {
+                throw new HttpRequestException();
+            }
+
+            return Task.FromResult<IReadOnlyList<Cue>>([new Cue(1000, 3000, "朝ご飯を食べました")]);
         }
     }
 
@@ -85,7 +105,75 @@ public sealed class ClipSyncTests : IDisposable
         var cutter = new FakeCutter();
         var sorami = new FakeSorami();
         var files = new ClipFiles(_root);
-        return (new ClipSync(library, cutter, sorami, files, NullLogger<ClipSync>.Instance), library, cutter, sorami, files);
+        return (new ClipSync(library, cutter, sorami, files, NullLogger<ClipSync>.Instance, _speech), library, cutter, sorami, files);
+    }
+
+    private static ClipSettings SpeechSettings(bool prefer = false)
+    {
+        var config = ClipSettingsTests.Config();
+        config.TranscriptionMode = "Private";
+        config.PrivateTranscriptionToken = new string('b', 64);
+        config.PreferSpeech = prefer;
+        return ClipSettings.From(config);
+    }
+
+    [Fact]
+    public async Task PrefersSubtitlesAndCachesOnlySelectedSpeechLines()
+    {
+        var (sync, library, cutter, sorami, _) = Build();
+        library.Entries.Add(Entry("subtitled"));
+        library.Entries.Add(Entry("audio") with { Japanese = null });
+        library.Entries.Add(Entry("overlong") with { RuntimeMs = 10000 });
+        var settings = SpeechSettings();
+        var result = await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(4, result.Clips);
+        Assert.Equal(2, _speech.Calls);
+        Assert.Equal(2, sorami.Sent[0].Clips.Count(c => c.Transcribed && c.English is null));
+        Assert.All(sorami.Sent[0].Clips.Where(c => c.SourceItemId == "subtitled"), c => Assert.False(c.Transcribed));
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(2, _speech.Calls);
+        Assert.Equal(4, cutter.Cuts);
+        library.Entries[1] = Entry("audio", "2");
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.DoesNotContain(sorami.Sent[2].Clips, c => c.SourceItemId == "audio" && c.Transcribed);
+    }
+
+    [Fact]
+    public async Task UsesSpeechForUnreadableTracksAndOnlyOverridesUsableTextWhenRequested()
+    {
+        var (sync, library, _, sorami, _) = Build();
+        library.Entries.Add(Entry("a"));
+        library.Fail = true;
+        await sync.RunAsync(SpeechSettings(), null, CancellationToken.None);
+        Assert.True(Assert.Single(sorami.Sent[0].Clips).Transcribed);
+        library.Fail = false;
+        await sync.RunAsync(SpeechSettings(true), null, CancellationToken.None);
+        Assert.True(Assert.Single(sorami.Sent[1].Clips).Transcribed);
+        Assert.Equal(1, library.Reads);
+    }
+
+    [Fact]
+    public async Task DefersExcessWorkAndKeepsClipsWhenTheServiceIsUnavailable()
+    {
+        var (sync, library, _, sorami, _) = Build();
+        for (int i = 0; i <= ClipSync.SpeechItemsPerRun; i++)
+        {
+            library.Entries.Add(Entry($"a{i}") with { Japanese = null });
+        }
+
+        var settings = SpeechSettings();
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(ClipSync.SpeechItemsPerRun, _speech.Calls);
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(library.Entries.Count, _speech.Calls);
+        _speech.Fail = true;
+        library.Entries[0] = library.Entries[0] with { Version = "changed" };
+        var summary = await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(1, summary.Failed);
+        Assert.Equal(sorami.Sent[1].Clips, sorami.Sent[2].Clips);
+        _speech.Fail = false;
+        await sync.RunAsync(settings, null, CancellationToken.None);
+        Assert.Equal(library.Entries.Count + 2, _speech.Calls);
     }
 
     [Fact]

@@ -12,7 +12,7 @@ public sealed class SyncClipsTask(ClipSync sync) : IScheduledTask
     public string Key => "SoramiClipSync";
 
     public string Description =>
-        "Cuts short clips from items with Japanese subtitles and sends their lines to your Sorami account.";
+        "Uses Japanese subtitles or optional speech transcription to make listening clips for Sorami.";
 
     public string Category => "Sorami";
 
@@ -26,7 +26,12 @@ public sealed class SyncClipsTask(ClipSync sync) : IScheduledTask
             plugin.SaveConfiguration();
         }
 
-        await sync.RunAsync(ClipSettings.From(config), progress, cancellationToken).ConfigureAwait(false);
+        var result = await sync.RunAsync(ClipSettings.From(config), progress, cancellationToken).ConfigureAwait(false);
+        if (result.Failed > 0 && result.Clips == 0)
+        {
+            throw new InvalidOperationException(
+                "No clips were created. Check Japanese tracks, ffmpeg and the selected transcription service. For cloud, check access in Study → Clips.");
+        }
     }
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>

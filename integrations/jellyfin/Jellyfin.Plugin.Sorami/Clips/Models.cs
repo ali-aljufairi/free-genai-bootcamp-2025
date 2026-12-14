@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Jellyfin.Plugin.Sorami.Clips;
 
-/// <summary>An episode or movie with a Japanese text subtitle track.</summary>
+/// <summary>An episode or movie with Japanese text or audio.</summary>
 /// <param name="ItemId">Jellyfin item id.</param>
 /// <param name="Path">Media file path on this server.</param>
 /// <param name="Series">Show name, or the movie title.</param>
@@ -21,7 +21,7 @@ public sealed record MediaEntry(
     string Title,
     int? Season,
     int? Episode,
-    int Japanese,
+    int? Japanese,
     int? English,
     int? Audio,
     string Version,
@@ -32,7 +32,8 @@ public sealed record ClipLine(
     [property: JsonPropertyName("start_ms")] int StartMs,
     [property: JsonPropertyName("end_ms")] int EndMs,
     [property: JsonPropertyName("japanese")] string Japanese,
-    [property: JsonPropertyName("english")] string? English);
+    [property: JsonPropertyName("english")] string? English,
+    [property: JsonPropertyName("transcribed")] bool Transcribed = false);
 
 /// <summary>One clip as Sorami's sync API expects it.</summary>
 public sealed record SyncClip(
@@ -47,7 +48,8 @@ public sealed record SyncClip(
     [property: JsonPropertyName("japanese")] string Japanese,
     [property: JsonPropertyName("english")] string? English,
     [property: JsonPropertyName("media_url")] string MediaUrl,
-    [property: JsonPropertyName("poster_url")] string PosterUrl);
+    [property: JsonPropertyName("poster_url")] string PosterUrl,
+    [property: JsonPropertyName("transcribed")] bool Transcribed = false);
 
 /// <summary>The body of one sync request.</summary>
 public sealed record SyncRequest(

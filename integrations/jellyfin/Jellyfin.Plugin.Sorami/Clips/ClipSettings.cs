@@ -14,7 +14,8 @@ public sealed partial record ClipSettings(
     int MaxTotal,
     IReadOnlyList<Guid> Libraries,
     bool Movies,
-    string Salt)
+    string Salt,
+    SpeechSettings? Speech)
 {
     /// <summary>The most clips Sorami keeps for one media server.</summary>
     public const int SoramiLimit = 3000;
@@ -75,6 +76,7 @@ public sealed partial record ClipSettings(
             Math.Clamp(config.MaxClips, 1, SoramiLimit),
             libraries,
             config.IncludeMovies,
-            config.InstallSalt);
+            config.InstallSalt,
+            SpeechSettings.From(config, syncUrl, token));
     }
 }

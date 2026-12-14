@@ -195,7 +195,7 @@ function ClipSession({ userId }: { userId: string }) {
           <section className="max-w-2xl space-y-2 border-t border-border py-6">
             <h2 className="text-xl font-semibold">No clips synced yet</h2>
             <p className="text-muted-foreground">
-              Clips appear here once a linked Jellyfin server sends lines from shows with Japanese subtitles,
+              Clips appear here once a linked Jellyfin server sends lines from Japanese subtitles or speech,
               or once you save a YouTube moment below.
             </p>
           </section>

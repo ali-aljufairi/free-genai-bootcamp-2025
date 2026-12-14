@@ -352,6 +352,7 @@ export interface ClipQuizConfig {
 }
 
 export type ClipMedia = {
+  transcribed?: boolean
   series: string
   title: string
   episode?: string
@@ -380,6 +381,7 @@ export interface ClipLibrary {
 }
 
 export interface MediaLink {
+  cloud_transcription: boolean
   id: number
   name: string
   source: "jellyfin"

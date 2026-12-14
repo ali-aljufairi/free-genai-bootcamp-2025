@@ -81,13 +81,14 @@ func (h *Handler) RequireToken(c *fiber.Ctx) error {
 
 // Link is one linked media server as the learner sees it.
 type Link struct {
-	ID          int        `json:"id"`
-	Name        string     `json:"name"`
-	Source      string     `json:"source"`
-	MediaOrigin *string    `json:"media_origin"`
-	CreatedAt   time.Time  `json:"created_at"`
-	LastSyncAt  *time.Time `json:"last_sync_at"`
-	Clips       int        `json:"clips"`
+	CloudTranscription bool       `json:"cloud_transcription"`
+	ID                 int        `json:"id"`
+	Name               string     `json:"name"`
+	Source             string     `json:"source"`
+	MediaOrigin        *string    `json:"media_origin"`
+	CreatedAt          time.Time  `json:"created_at"`
+	LastSyncAt         *time.Time `json:"last_sync_at"`
+	Clips              int        `json:"clips"`
 }
 
 func learner(c *fiber.Ctx) int64 {
@@ -103,7 +104,7 @@ func (h *Handler) Links(c *fiber.Ctx) error {
 	}
 	links := []Link{}
 	err := h.db.WithContext(c.UserContext()).Raw(`
-        SELECT l.id, l.name, l.source, l.media_origin, l.created_at, l.last_sync_at, COUNT(c.id) AS clips
+        SELECT l.id, l.name, l.source, l.media_origin, l.created_at, l.last_sync_at, l.cloud_transcription, COUNT(c.id) AS clips
         FROM media_links l
         LEFT JOIN media_clips c ON c.link_id = l.id
         WHERE l.user_id = ?

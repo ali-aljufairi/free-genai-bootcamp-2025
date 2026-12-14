@@ -22,6 +22,21 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
             new ClipFiles(Path.Combine(services.GetRequiredService<IApplicationPaths>().DataPath, "sorami")));
         serviceCollection.AddSingleton<IClipCutter>(services =>
             new FfmpegClipCutter(() => services.GetRequiredService<IMediaEncoder>().EncoderPath));
+        serviceCollection
+            .AddHttpClient(SpeechTranscriber.ClientName, client =>
+            {
+                client.Timeout = TimeSpan.FromMinutes(2);
+                client.MaxResponseContentBufferSize = 64 * 1024;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                UseProxy = false,
+            });
+        serviceCollection.AddSingleton<ITranscriber>(services =>
+            new SpeechTranscriber(services.GetRequiredService<IHttpClientFactory>(),
+                () => services.GetRequiredService<IMediaEncoder>().EncoderPath));
         serviceCollection.AddSingleton<ISoramiClient, SoramiClient>();
         serviceCollection.AddSingleton<IMediaLibrary, JellyfinLibrary>();
         serviceCollection.AddSingleton<ClipSync>();

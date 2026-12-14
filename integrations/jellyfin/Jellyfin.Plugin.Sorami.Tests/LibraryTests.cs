@@ -29,7 +29,7 @@ public sealed class LibraryTests
             Text(5, "ja"),
             Text(6, "eng"),
         };
-        Assert.Equal(((int, int?, int?)?)(5, 6, 2), JellyfinLibrary.Tracks(streams));
+        Assert.Equal(((int?, int?, int?)?)(5, 6, 2), JellyfinLibrary.Tracks(streams));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class LibraryTests
     {
         var stream = Text(2, "und");
         stream.Title = "日本語 (Full)";
-        Assert.Equal(((int, int?, int?)?)(2, null, null), JellyfinLibrary.Tracks([stream]));
+        Assert.Equal(((int?, int?, int?)?)(2, null, null), JellyfinLibrary.Tracks([stream]));
     }
 
     [Fact]

@@ -104,6 +104,13 @@ const sections = [
           recent scores and recently studied grammar to answer you. Mochi cannot change your progress. The
           page finder runs locally.
         </p>
+        <p>
+          When you link Jellyfin, Sorami stores selected lines, titles, timings, clip links and quiz progress.
+          Your device plays clips directly from Jellyfin. Private transcription processes audio on the
+          Jellyfin host. If you and the server administrator enable cloud transcription, Sorami sends short
+          audio samples to Groq to recognize Japanese speech. You can turn off cloud transcription for each
+          server in Study → Clips.
+        </p>
         <p>These third parties have their own privacy policies governing the use of your information.</p>
       </>
     ),
