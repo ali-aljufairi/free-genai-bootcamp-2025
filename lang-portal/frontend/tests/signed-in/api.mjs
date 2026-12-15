@@ -134,6 +134,10 @@ const api = {
         if (failStats && calls.filter((call) => call.path === path).length === 1)
           throw Error("Offline fixture")
         return {
+          calendar:
+            !window.scenario.olderApi && path.endsWith("?include_calendar=1")
+              ? { dates: firstVisit ? [] : [date] }
+              : undefined,
           reviews_completed_today: window.scenario.reviewsToday,
           items_in_review: firstVisit ? 0 : due,
           study_streak_days: firstVisit ? 0 : 1,

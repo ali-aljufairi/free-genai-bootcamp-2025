@@ -3,7 +3,7 @@
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApiClient } from "@/hooks/useApiClient"
-import { planKey } from "@/lib/dashboard-start"
+import { planKey } from "@/lib/learner-start"
 
 export type Plan = {
   plan: "free" | "basic" | "pro"

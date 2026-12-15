@@ -1,6 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useState, useRef, Suspense, type ReactNode } from "react"
+import {
+  use,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+  Suspense,
+  type ReactNode,
+} from "react"
 import { useAuth } from "@clerk/nextjs"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { usePathname } from "next/navigation"
@@ -10,7 +20,6 @@ import TourGuide from "@/components/common/tour-guide"
 import Navbar from "@/components/layout/navbar"
 import { MobileDock, StudyNavigation, useStudyNavigation } from "@/components/layout/study-navigation"
 import Footer from "@/components/layout/footer"
-import { CoachPanel } from "@/components/coach/coach-panel"
 import { CoachLessonProvider } from "@/components/coach/lesson-context"
 import { ThemeProvider } from "@/components/providers/theme-provider"
 import { PageTiming } from "@/components/providers/page-timing"
@@ -21,8 +30,14 @@ import { HideEnglish } from "@/components/study/translation"
 import { FuriganaProvider } from "@/components/study/furigana"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { useUserSettings } from "@/hooks/api/useUserSettings"
-import { seedDashboard, type DashboardStart } from "@/lib/dashboard-start"
+import { seedLearner, type LearnerStart } from "@/lib/learner-start"
 import styles from "@/components/layout/shell.module.css"
+
+const loadCoach = () => import("@/components/coach/coach-panel")
+function prepareCoach() {
+  void loadCoach().catch(() => {})
+}
+const CoachPanel = lazy(() => loadCoach().then(({ CoachPanel }) => ({ default: CoachPanel })))
 
 const marketing = ["/", "/pricing", "/business-info", "/terms", "/privacy"]
 const authRoutes = ["/sign-up", "/sign-in", "/sso-callback"]
@@ -35,7 +50,8 @@ function Content({ children }: { children: ReactNode }) {
   useRecordStudyVisit()
   const scroll = useRef<HTMLElement>(null)
   const coachToggle = useRef<HTMLButtonElement>(null)
-  const [coachOpen, setCoachOpen] = useState(false)
+  // Keep the panel mounted after its first use to preserve drafts.
+  const [coachOpen, setCoachOpen] = useState<boolean>()
   const [wardrobe, setWardrobe] = useState(false)
   const customize = useCallback(() => {
     setCommands(false)
@@ -75,7 +91,8 @@ function Content({ children }: { children: ReactNode }) {
 
   const showDestination = useCallback(() => {
     setCommands(false)
-    if (window.matchMedia("(max-width: 1099px)").matches) setCoachOpen(false)
+    if (window.matchMedia("(max-width: 1099px)").matches)
+      setCoachOpen((open) => (open === undefined ? undefined : false))
   }, [])
 
   useEffect(() => {
@@ -145,7 +162,7 @@ function Content({ children }: { children: ReactNode }) {
               />
             )}
             <Navbar
-              coachOpen={coachOpen}
+              coachOpen={!!coachOpen}
               onNavigate={showDestination}
               expanded={navigation.expanded}
               mobile={navigation.mobile}
@@ -172,15 +189,17 @@ function Content({ children }: { children: ReactNode }) {
             </div>
             {isPublic && <Footer />}
           </main>
-          {member && (
-            <CoachPanel
-              wardrobe={wardrobe}
-              backToChat={() => setWardrobe(false)}
-              open={coachOpen}
-              onClose={closeCoach}
-              onNavigate={showDestination}
-              navigation={navigation.mobile ? "dock" : navigation.expanded ? "sidebar" : "rail"}
-            />
+          {member && coachOpen !== undefined && (
+            <Suspense fallback={null}>
+              <CoachPanel
+                wardrobe={wardrobe}
+                backToChat={() => setWardrobe(false)}
+                open={coachOpen}
+                onClose={closeCoach}
+                onNavigate={showDestination}
+                navigation={navigation.mobile ? "dock" : navigation.expanded ? "sidebar" : "rail"}
+              />
+            </Suspense>
           )}
         </div>
         {!isAccount && (navigation.mobile || member) && (
@@ -195,8 +214,10 @@ function Content({ children }: { children: ReactNode }) {
                 aria-hidden={showCoach || undefined}
                 tabIndex={showCoach ? -1 : 0}
                 aria-label="Ask Mochi"
-                aria-controls="coach"
-                aria-expanded={showCoach}
+                aria-controls={coachOpen === undefined ? undefined : "coach"}
+                onPointerEnter={prepareCoach}
+                onFocus={prepareCoach}
+                aria-expanded={!!showCoach}
                 aria-keyshortcuts="Meta+Shift+M Control+Shift+M"
                 onClick={toggleCoach}
               >
@@ -219,11 +240,16 @@ function Content({ children }: { children: ReactNode }) {
   )
 }
 
-type LayoutProps = { children: ReactNode; nonce?: string; dashboard?: DashboardStart }
+type LayoutProps = { children: ReactNode; nonce?: string }
 
-export default function ClientLayout({ children, nonce, dashboard }: LayoutProps) {
+export default function ClientLayout({
+  children,
+  nonce,
+  startup,
+}: LayoutProps & { startup?: Promise<LearnerStart | undefined> }) {
+  const prepared = startup ? use(startup) : undefined
   const { userId, isLoaded } = useAuth()
-  const [initial, setInitial] = useState(dashboard)
+  const [initial, setInitial] = useState(prepared)
   useEffect(() => {
     if (isLoaded && initial) setInitial(undefined)
   }, [isLoaded, initial])
@@ -233,7 +259,7 @@ export default function ClientLayout({ children, nonce, dashboard }: LayoutProps
       <AccountLayout
         key={userId ?? "visitor"}
         nonce={nonce}
-        dashboard={initial?.owner === userId ? initial : undefined}
+        prepared={initial?.owner === userId ? initial : undefined}
       >
         {children}
       </AccountLayout>
@@ -241,7 +267,7 @@ export default function ClientLayout({ children, nonce, dashboard }: LayoutProps
   )
 }
 
-function AccountLayout({ children, nonce, dashboard }: LayoutProps) {
+function AccountLayout({ children, nonce, prepared }: LayoutProps & { prepared?: LearnerStart }) {
   const { userId } = useAuth()
   const [client] = useState(() => {
     const queries = new QueryClient({
@@ -254,7 +280,7 @@ function AccountLayout({ children, nonce, dashboard }: LayoutProps) {
         mutations: { retry: false },
       },
     })
-    if (dashboard && userId) seedDashboard(queries, userId, dashboard)
+    if (prepared && userId) seedLearner(queries, userId, prepared)
     return queries
   })
   useEffect(() => {
@@ -262,7 +288,7 @@ function AccountLayout({ children, nonce, dashboard }: LayoutProps) {
   }, [nonce])
   return (
     <QueryClientProvider client={client}>
-      <PageTiming dashboard={dashboard} />
+      <PageTiming prepared={prepared} />
       <ThemeProvider
         attribute="class"
         defaultTheme="light"

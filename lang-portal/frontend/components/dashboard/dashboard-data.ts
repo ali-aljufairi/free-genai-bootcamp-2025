@@ -124,6 +124,18 @@ export function normalizeDates(data: ActivityDatesResponse) {
   return { today: activityDate(data.today ?? new Date().toISOString()), dates: data.dates.map(activityDate) }
 }
 
+export function normalizeOverview({ calendar, ...stats }: QuickStats & { calendar?: ActivityDatesResponse }) {
+  let dates
+  if (calendar) {
+    try {
+      dates = normalizeDates(calendar)
+    } catch {
+      // An older API or invalid calendar still leaves usable stats.
+    }
+  }
+  return { stats: normalizeStats(stats), calendar: dates }
+}
+
 export function calendarDays(dates: string[], today: string) {
   const active = new Set(dates)
   const end = Date.parse(`${today}T00:00:00Z`)

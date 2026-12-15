@@ -1,11 +1,11 @@
 "use client"
 
 import { Chat as TutorChat, useChat } from "@ai-sdk/react"
-import { useSession } from "@clerk/nextjs"
+import { useAuth, useClerk } from "@clerk/nextjs"
 import { useQueryClient } from "@tanstack/react-query"
 import { DefaultChatTransport, type UIMessage } from "ai"
 import { Check, LoaderCircle, RotateCcw } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { availablePrompts, defaultModel, defaultPrompt, type TutorModel } from "@/ai/config"
 import type { SystemPromptID } from "@/ai/prompts"
 import { ChatInput } from "@/components/chat/chat-input"
@@ -14,6 +14,7 @@ import { ChatMessages, tutorModes } from "@/components/chat/chat-messages"
 import { createTranscriptSaver, messageText, readPending } from "@/components/chat/transcript"
 import { tutorFetch } from "@/hooks/api/use-tutor-post"
 import { useShareLearning } from "@/hooks/use-learning-summary"
+import { useStartupTiming } from "@/components/providers/page-timing"
 import { ApiError } from "@/lib/api-client"
 
 interface ChatProps {
@@ -21,20 +22,51 @@ interface ChatProps {
   onComplete: () => void
 }
 
-type ClerkSession = NonNullable<ReturnType<typeof useSession>["session"]>
-
 export function Chat(props: ChatProps) {
-  const { session, isLoaded } = useSession()
+  const { userId, sessionId, isLoaded } = useAuth()
   if (!isLoaded) return <p role="status">Loading the tutor…</p>
-  if (!session) return <p role="alert">Sign in to chat with the tutor.</p>
-  return <Conversation key={`${session.id}:${props.sessionId}`} {...props} session={session} />
+  if (!userId || !sessionId) return <p role="alert">Sign in to chat with the tutor.</p>
+  return (
+    <TutorSession key={`${sessionId}:${props.sessionId}`} {...props} owner={userId} loginId={sessionId} />
+  )
 }
 
-function Conversation({ session, sessionId, onComplete }: ChatProps & { session: ClerkSession }) {
+type SessionProps = ChatProps & { owner: string; loginId: string }
+
+function TutorSession(props: SessionProps) {
+  const storageKey = `sorami:unsaved-chat:${props.owner}:${props.sessionId}`
+  // The server renders the empty composer. Recover a local draft before the first interactive paint.
+  const [pending, setPending] = useState<ReturnType<typeof readPending>>()
+  useLayoutEffect(() => {
+    const draft = readPending(storageKey, props.sessionId)
+    if (draft) setPending(draft)
+  }, [storageKey, props.sessionId])
+  return (
+    <Conversation
+      key={pending ? "recovered" : "empty"}
+      {...props}
+      storageKey={storageKey}
+      pending={pending}
+    />
+  )
+}
+
+function Conversation({
+  owner,
+  loginId,
+  sessionId,
+  onComplete,
+  storageKey,
+  pending,
+}: SessionProps & {
+  storageKey: string
+  pending: ReturnType<typeof readPending>
+}) {
   const cache = useQueryClient()
   const [shareLearning] = useShareLearning()
-  const key = `sorami:unsaved-chat:${session.user.id}:${sessionId}`
-  const [pending] = useState(() => readPending(key, sessionId))
+  const { getToken } = useAuth()
+  const clerk = useClerk()
+  useStartupTiming("chat_input_ready", true)
   const [model, setModel] = useState<TutorModel>(pending?.model_used ?? defaultModel)
   const [prompt, setPrompt] = useState<SystemPromptID>(pending?.prompt_used ?? defaultPrompt)
   const [input, setInput] = useState("")
@@ -51,10 +83,16 @@ function Conversation({ session, sessionId, onComplete }: ChatProps & { session:
   const field = useRef<HTMLTextAreaElement>(null)
   const used = useRef({ model_used: model, prompt_used: prompt })
   const edited = useRef(false)
-  const [request] = useState(() => tutorFetch(() => session.getToken()))
+  const [request] = useState(() =>
+    tutorFetch(async () => {
+      // getToken waits for Clerk JS. Never send this chat through a replacement session.
+      const token = await getToken()
+      return clerk.session?.id === loginId && clerk.user?.id === owner ? token : null
+    }),
+  )
   const [saveTranscript] = useState(() =>
-    createTranscriptSaver(key, request, () => {
-      void cache.invalidateQueries({ queryKey: ["dashboard", session.user.id] })
+    createTranscriptSaver(storageKey, request, () => {
+      void cache.invalidateQueries({ queryKey: ["dashboard", owner] })
     }),
   )
   const [chat] = useState(

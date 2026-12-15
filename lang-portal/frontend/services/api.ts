@@ -48,7 +48,10 @@ function endpoint(path: string): string {
 export function createApiService(client: ApiClient) {
   const dashboardApi = {
     getStudyProgress: () => client.get<StudyProgress>(endpoint("/dashboard/study_progress")),
-    getQuickStats: () => client.get<QuickStats>(endpoint("/dashboard/quick-stats")),
+    getQuickStats: () =>
+      client.get<QuickStats & { calendar?: ActivityDatesResponse }>(
+        endpoint("/dashboard/quick-stats?include_calendar=1"),
+      ),
     getActivityDates: () => client.get<ActivityDatesResponse>(endpoint("/dashboard/activity_dates")),
     getRecentActivities: (limit?: number) =>
       client.get<RecentActivitiesResponse>(

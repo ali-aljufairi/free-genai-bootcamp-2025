@@ -2,11 +2,11 @@ import "server-only"
 import * as z from "zod"
 import {
   normalizeActivities,
-  normalizeDates,
+  normalizeOverview,
   normalizeProgress,
-  normalizeStats,
 } from "@/components/dashboard/dashboard-data"
-import { activityLimit, dashboardProfilePath, type DashboardStart } from "@/lib/dashboard-start"
+import { activityLimit, dashboardProfilePath, type LearnerStart } from "@/lib/learner-start"
+import type { StartupScope } from "@/lib/startup-scope"
 import { wardrobe } from "@/lib/wardrobe"
 import { serviceUrl } from "./service-url"
 import { getSession } from "./session"
@@ -31,16 +31,24 @@ const plan = z.object({
   trial_used: z.boolean().optional(),
 })
 
-export async function loadDashboardStart(): Promise<DashboardStart | undefined> {
+const count = z.int().nonnegative()
+const library = z.object({
+  series: z.array(z.object({ title: z.string(), clips: count, due: count })),
+  total: count,
+  due: count,
+})
+
+export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStart | undefined> {
   const started = performance.now()
-  const session = await getSession()
-  if (!session) return
-  // All reads share one deadline. Missing sections use their ordinary browser queries.
-  const signal = AbortSignal.timeout(300)
-  const token = await Promise.race([
-    session.getToken().catch(() => null),
-    new Promise<null>((resolve) => signal.addEventListener("abort", () => resolve(null), { once: true })),
-  ])
+  // One deadline covers authentication and all reads. The document can stream
+  // while they run. Missing sections use their ordinary browser queries.
+  const signal = AbortSignal.timeout(scope === "dashboard" ? 500 : 300)
+  const expired = new Promise<null>((resolve) =>
+    signal.addEventListener("abort", () => resolve(null), { once: true }),
+  )
+  const session = await Promise.race([getSession(), expired])
+  if (!session || signal.aborted) return
+  const token = await Promise.race([session.getToken().catch(() => null), expired])
   if (!token || signal.aborted) return
 
   async function read<Input, Output>(path: string, parse: (value: Input) => Output) {
@@ -54,17 +62,22 @@ export async function loadDashboardStart(): Promise<DashboardStart | undefined> 
       if (response.ok) return parse(await response.json())
       await response.body?.cancel()
     } catch {
-      // A slow or invalid response must not take down the rest of the dashboard.
+      // A slow or invalid response must not take down the rest of the page.
     }
   }
-  const [account, subscription, rewards, stats, progress, calendar, recent] = await Promise.all([
+  const dashboard = scope === "dashboard"
+  const [account, subscription, rewards, summary, progress, recent, clips] = await Promise.all([
     read(dashboardProfilePath, profile.parse),
     read("/api/langportal/subscription/plan", plan.parse),
     read("/api/langportal/mochi", wardrobe.parse),
-    read("/api/langportal/dashboard/quick-stats", normalizeStats),
-    read("/api/langportal/dashboard/study_progress", normalizeProgress),
-    read("/api/langportal/dashboard/activity_dates", normalizeDates),
-    read(`/api/langportal/dashboard/recent_activities?limit=${activityLimit}`, normalizeActivities),
+    dashboard || scope === "queues"
+      ? read("/api/langportal/dashboard/quick-stats?include_calendar=1", normalizeOverview)
+      : undefined,
+    dashboard ? read("/api/langportal/dashboard/study_progress", normalizeProgress) : undefined,
+    dashboard
+      ? read(`/api/langportal/dashboard/recent_activities?limit=${activityLimit}`, normalizeActivities)
+      : undefined,
+    scope === "clips" ? read("/api/langportal/clips/library", library.parse) : undefined,
   ])
   return {
     owner: session.userId,
@@ -73,9 +86,9 @@ export async function loadDashboardStart(): Promise<DashboardStart | undefined> 
     profile: account,
     plan: subscription,
     rewards,
-    stats,
+    ...summary,
     progress,
-    calendar,
     recent,
+    clips,
   }
 }

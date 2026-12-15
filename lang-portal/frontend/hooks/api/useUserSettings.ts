@@ -3,12 +3,7 @@
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApiClient } from "@/hooks/useApiClient"
-import {
-  dashboardNameKey,
-  dashboardProfilePath,
-  settingsKey,
-  type DashboardStart,
-} from "@/lib/dashboard-start"
+import { dashboardNameKey, dashboardProfilePath, settingsKey, type LearnerStart } from "@/lib/learner-start"
 import type { UserProfile } from "./useGroup"
 
 export type UserSettings = UserProfile["settings"]
@@ -29,7 +24,7 @@ export function useDashboardName() {
   return useQuery({
     queryKey: dashboardNameKey(userId),
     queryFn: async ({ signal }) => {
-      const profile = await client.get<NonNullable<DashboardStart["profile"]>>(dashboardProfilePath, {
+      const profile = await client.get<NonNullable<LearnerStart["profile"]>>(dashboardProfilePath, {
         signal,
       })
       return profile.user.display_name ?? null

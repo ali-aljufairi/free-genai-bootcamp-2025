@@ -327,10 +327,11 @@ func TestDashboardPostgres(t *testing.T) {
 	`)
 	app := dashboardApp(tx, 7)
 	var stats QuickStats
-	var dates struct {
+	type calendarResponse struct {
 		Today string
 		Dates []string
 	}
+	var dates calendarResponse
 	var recent struct {
 		Items []RecentActivity
 		Total int
@@ -448,6 +449,23 @@ func TestDashboardPostgres(t *testing.T) {
 	if stats.StudyStreakDays != 2 {
 		t.Fatalf("local midnight streak = %d", stats.StudyStreakDays)
 	}
+	var defaultStats map[string]json.RawMessage
+	get(t, tokyoApp, "/stats", 200, &defaultStats)
+	if _, exists := defaultStats["calendar"]; exists {
+		t.Fatalf("default stats response unexpectedly includes calendar: %v", defaultStats)
+	}
+	type statsWithCalendar struct {
+		QuickStats
+		Calendar calendarResponse `json:"calendar"`
+	}
+	var tokyoCombined statsWithCalendar
+	get(t, tokyoApp, "/stats?include_calendar=1", 200, &tokyoCombined)
+	if tokyoCombined.QuickStats != stats {
+		t.Fatalf("combined Tokyo stats = %+v, want ordinary stats %+v", tokyoCombined.QuickStats, stats)
+	}
+	if !reflect.DeepEqual(tokyoCombined.Calendar, dates) || tokyoCombined.Calendar.Today != tokyo.Format(time.DateOnly) || tokyoCombined.StudyStreakDays != 2 {
+		t.Fatalf("combined Tokyo calendar/streak = %+v/%d, want %+v/2", tokyoCombined.Calendar, tokyoCombined.StudyStreakDays, dates)
+	}
 	exec(`
 	UPDATE enhanced_study_sessions SET
 		session_type = 'vocabulary_review', started_at = ended_at - INTERVAL '10 minutes',
@@ -481,6 +499,17 @@ func TestDashboardPostgres(t *testing.T) {
 	get(t, dashboardApp(tx, 11), "/dates", 200, &dates)
 	if !reflect.DeepEqual(dates.Dates, []string{"2024-11-03"}) {
 		t.Fatalf("repeated daylight-saving hour: %+v", dates)
+	}
+	losAngelesApp := dashboardApp(tx, 11)
+	var losAngelesStats QuickStats
+	get(t, losAngelesApp, "/stats", 200, &losAngelesStats)
+	var losAngelesCombined statsWithCalendar
+	get(t, losAngelesApp, "/stats?include_calendar=1", 200, &losAngelesCombined)
+	if losAngelesCombined.QuickStats != losAngelesStats {
+		t.Fatalf("combined Los Angeles stats = %+v, want ordinary stats %+v", losAngelesCombined.QuickStats, losAngelesStats)
+	}
+	if !reflect.DeepEqual(losAngelesCombined.Calendar, dates) || !reflect.DeepEqual(losAngelesCombined.Calendar.Dates, []string{"2024-11-03"}) {
+		t.Fatalf("combined Los Angeles calendar = %+v, want %+v", losAngelesCombined.Calendar, dates)
 	}
 	exec(`
         INSERT INTO media_clips VALUES(17,21),(18,22);

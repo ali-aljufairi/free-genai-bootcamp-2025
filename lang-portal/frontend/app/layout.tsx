@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 import { headers } from "next/headers"
 import localFont from "next/font/local"
@@ -5,7 +6,7 @@ import Script from "next/script"
 import { ClerkProvider } from "@clerk/nextjs"
 import { clerkAppearance } from "@/lib/clerk-appearance"
 import { siteOrigin } from "@/lib/site"
-import { loadDashboardStart } from "@/lib/server/dashboard-start"
+import { loadLearnerStart } from "@/lib/server/learner-start"
 import "@/styles/globals.css"
 import ClientLayout from "./ClientLayout"
 
@@ -30,7 +31,11 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const request = await headers()
   const nonce = request.get("x-nonce") || undefined
-  const dashboard = request.get("x-sorami-initial-dashboard") === "1" ? await loadDashboardStart() : undefined
+  const scope = request.get("x-sorami-start")
+  const startup =
+    scope === "dashboard" || scope === "shell" || scope === "queues" || scope === "clips"
+      ? loadLearnerStart(scope)
+      : undefined
   return (
     <ClerkProvider
       dynamic
@@ -44,9 +49,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <html lang="en" className={outfit.variable} suppressHydrationWarning>
         <body data-csp-nonce={nonce}>
-          <ClientLayout nonce={nonce} dashboard={dashboard}>
-            {children}
-          </ClientLayout>
+          {startup ? (
+            <Suspense fallback={null}>
+              <ClientLayout nonce={nonce} startup={startup}>
+                {children}
+              </ClientLayout>
+            </Suspense>
+          ) : (
+            <ClientLayout nonce={nonce}>{children}</ClientLayout>
+          )}
           {process.env.NODE_ENV === "production" && (
             <Script
               nonce={nonce}

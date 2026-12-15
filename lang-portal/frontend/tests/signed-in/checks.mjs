@@ -59,11 +59,17 @@ async function dashboard(page) {
   await button(page, "Recent activity").click()
   await button(page, "Show fewer").click()
   await expect(page.locator("#activity-list li")).toHaveCount(4)
+  assert.equal(
+    await page.evaluate(() => window.calls.some((c) => c.path.endsWith("/dashboard/activity_dates"))),
+    false,
+  )
   await link(page, "Review now").click()
   await expect(page).toHaveURL(origin + "/srs-review")
   await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible()
   assert.equal(
-    await page.evaluate(() => window.calls.filter((c) => c.path.endsWith("/dashboard/quick-stats")).length),
+    await page.evaluate(
+      () => window.calls.filter((c) => c.path.endsWith("/dashboard/quick-stats?include_calendar=1")).length,
+    ),
     1,
   )
 }
@@ -448,11 +454,70 @@ test("offline signed-in components", async (t) => {
       },
     ],
     ...quizCases,
+    [
+      "verified Chat opens with no browser reads while the full Clerk session is loading",
+      { dashboardStart: initialDashboard(), recordTimings: true, delaySession: true },
+      async (page, scenario) => {
+        scenario.dashboardStart.fetchedAt = Date.now()
+        await visit(page, "/study/chat/chat-fixture")
+        const input = page.getByRole("textbox", { name: "Message the tutor" })
+        await input.fill("Draft for this account")
+        await expect(button(page, "Send message")).toBeEnabled()
+        await expect
+          .poll(() => page.evaluate(() => window.timings?.some((t) => t.name === "sorami.chat_input_ready")))
+          .toBe(true)
+        const { calls, timings } = await page.evaluate(() => ({
+          calls: window.calls,
+          timings: window.timings,
+        }))
+        assert.deepEqual(calls, [])
+        assert.equal(
+          timings.some((t) => t.name === "sorami.session_ready"),
+          false,
+        )
+        assert.equal(
+          timings.find((t) => t.name === "sorami.chat_input_ready").attributes.page,
+          "/study/chat/[id]",
+        )
+        assert.doesNotMatch(JSON.stringify(timings), /chat-fixture|mock-learner|Draft/)
+        await page.evaluate(() => window.selectFixtureAccount("alternate"))
+        await expect(input).toHaveValue("")
+        await expect
+          .poll(() => page.evaluate(() => window.calls.some((c) => c.path.endsWith("/subscription/plan"))))
+          .toBe(true)
+      },
+    ],
+    [
+      "a prepared free plan blocks the Chat composer without a client round trip",
+      { dashboardStart: { ...initialDashboard(), plan: { plan: "free" } } },
+      async (page, scenario) => {
+        scenario.dashboardStart.fetchedAt = Date.now()
+        await visit(page, "/study/chat/chat-fixture")
+        await expect(link(page, "Compare plans")).toBeVisible()
+        await expect(page.getByRole("textbox", { name: "Message the tutor" })).toHaveCount(0)
+        assert.deepEqual(await page.evaluate(() => window.calls), [])
+      },
+    ],
     ...chatCases,
     ...clipCases,
     ...coachCases,
     ...sidebarCases,
     ...answerSoundCases,
+    [
+      "a previous API version can still load the calendar on its own",
+      { olderApi: true },
+      async (page) => {
+        await visit(page, "/dashboard")
+        await button(page, "Calendar").click()
+        await expect(page.getByRole("cell")).toHaveCount(28)
+        assert.equal(
+          await page.evaluate(
+            () => window.calls.filter((c) => c.path.endsWith("/dashboard/activity_dates")).length,
+          ),
+          1,
+        )
+      },
+    ],
     ["dashboard, keyboard skip and calendar", { reviewsToday: 7 }, dashboard],
     [
       "a prepared dashboard needs no browser reads and is discarded on account change",
@@ -466,15 +531,21 @@ test("offline signed-in components", async (t) => {
         await button(page, "Calendar").click()
         await expect(page.getByRole("cell")).toHaveCount(28)
         assert.deepEqual(await page.evaluate(() => window.calls), [])
-        await expect.poll(() => page.evaluate(() => window.timings?.length)).toBe(3)
+        await expect.poll(() => page.evaluate(() => window.timings?.length)).toBe(5)
         const timings = await page.evaluate(() => window.timings)
         assert.deepEqual(
           timings.map((t) => t.name),
-          ["sorami.page_data_ready", "sorami.document_ttfb", "sorami.dashboard_prepare"],
+          [
+            "sorami.shell_mounted",
+            "sorami.session_ready",
+            "sorami.page_data_ready",
+            "sorami.document_ttfb",
+            "sorami.dashboard_prepare",
+          ],
         )
-        assert.deepEqual(timings[1].attributes, { page: "/dashboard" })
-        assert.deepEqual(timings[2].attributes, { dashboard_reads: "7" })
-        assert.equal(timings[2].value, 24)
+        assert.deepEqual(timings[3].attributes, { page: "/dashboard" })
+        assert.deepEqual(timings[4].attributes, { dashboard_reads: "7" })
+        assert.equal(timings[4].value, 24)
         assert.doesNotMatch(JSON.stringify(timings), /mock-learner|Haru/)
         await page.evaluate(() => window.selectFixtureAccount("alternate"))
         await expect(title).toHaveText("Hello, Ren!")
@@ -493,7 +564,7 @@ test("offline signed-in components", async (t) => {
         await expect(page.getByText("24 reviews a day")).toBeVisible()
         await expect(link(page, "Review now")).toBeVisible()
         assert.deepEqual(await page.evaluate(() => window.calls.map((c) => c.path)), [
-          "/api/langportal/dashboard/quick-stats",
+          "/api/langportal/dashboard/quick-stats?include_calendar=1",
         ])
       },
     ],
@@ -506,7 +577,9 @@ test("offline signed-in components", async (t) => {
         await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Aki!")
         await expect(page.getByText("15 reviews a day")).toBeVisible()
         assert.equal(
-          await page.evaluate(() => window.calls.some((c) => c.path.endsWith("/dashboard/quick-stats"))),
+          await page.evaluate(() =>
+            window.calls.some((c) => c.path.endsWith("/dashboard/quick-stats?include_calendar=1")),
+          ),
           true,
         )
       },

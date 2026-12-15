@@ -4,7 +4,7 @@ import { createContext, useContext, type ComponentProps, type ReactNode } from "
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { wardrobe, type Outfit } from "@/lib/wardrobe"
-import { mochiKey } from "@/lib/dashboard-start"
+import { mochiKey } from "@/lib/learner-start"
 import { useApiClient } from "@/hooks/useApiClient"
 import { MochiAvatar } from "./mochi-avatar"
 

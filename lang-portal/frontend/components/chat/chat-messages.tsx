@@ -1,11 +1,14 @@
 import type { UIMessage } from "ai"
 import { ArrowUpLeft, LoaderCircle } from "lucide-react"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
-import { useLayoutEffect, useRef } from "react"
+import { lazy, Suspense, useLayoutEffect, useRef } from "react"
 import type { SystemPromptID } from "@/ai/prompts"
-import { Markdown } from "@/components/ui/markdown"
 import styles from "./chat.module.css"
 import { messageText } from "./transcript"
+
+const Markdown = lazy(() =>
+  import("@/components/ui/markdown").then(({ Markdown }) => ({ default: Markdown })),
+)
 
 export const tutorModes: Record<SystemPromptID, { description: string; examples: string[] }> = {
   "Grammar-Explainer": {
@@ -119,7 +122,9 @@ export function ChatMessages({ messages, busy, prompt, onExample }: ChatMessages
             <div key={message.id} className="max-w-[46rem]">
               <p className="mb-2 text-sm font-semibold text-primary">Mochi · AI tutor</p>
               <div className="[&_code]:rounded-none [&_p]:my-2 [&_th]:border-border [&_td]:border-border [&_a]:text-primary">
-                <Markdown>{text}</Markdown>
+                <Suspense fallback={<p className="whitespace-pre-wrap">{text}</p>}>
+                  <Markdown>{text}</Markdown>
+                </Suspense>
               </div>
             </div>
           )
