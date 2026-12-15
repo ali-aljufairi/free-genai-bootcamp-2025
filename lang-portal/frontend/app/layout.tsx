@@ -1,4 +1,3 @@
-import { Suspense } from "react"
 import type { Metadata } from "next"
 import { headers } from "next/headers"
 import localFont from "next/font/local"
@@ -32,9 +31,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const request = await headers()
   const nonce = request.get("x-nonce") || undefined
   const scope = request.get("x-sorami-start")
+  // Settle the account reads before rendering the shell. A cold render can
+  // otherwise consume their deadline and force a second trip from the browser.
   const startup =
     scope === "dashboard" || scope === "shell" || scope === "queues" || scope === "clips"
-      ? loadLearnerStart(scope)
+      ? await loadLearnerStart(scope)
       : undefined
   return (
     <ClerkProvider
@@ -49,15 +50,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <html lang="en" className={outfit.variable} suppressHydrationWarning>
         <body data-csp-nonce={nonce}>
-          {startup ? (
-            <Suspense fallback={null}>
-              <ClientLayout nonce={nonce} startup={startup}>
-                {children}
-              </ClientLayout>
-            </Suspense>
-          ) : (
-            <ClientLayout nonce={nonce}>{children}</ClientLayout>
-          )}
+          <ClientLayout nonce={nonce} startup={startup}>
+            {children}
+          </ClientLayout>
           {process.env.NODE_ENV === "production" && (
             <Script
               nonce={nonce}
