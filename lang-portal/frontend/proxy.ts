@@ -174,7 +174,18 @@ export default clerkMiddleware(
       }
     }
 
-    const response = NextResponse.next()
+    const incoming = new Headers(req.headers)
+    incoming.delete("x-sorami-initial-dashboard")
+    if (
+      req.method === "GET" &&
+      req.nextUrl.pathname === "/dashboard" &&
+      !req.headers.has("rsc") &&
+      !req.headers.has("next-router-prefetch") &&
+      req.headers.get("purpose") !== "prefetch"
+    ) {
+      incoming.set("x-sorami-initial-dashboard", "1")
+    }
+    const response = NextResponse.next({ request: { headers: incoming } })
     if (!isPublicRoute(req) || isAccount(req)) {
       response.headers.set("X-Robots-Tag", "noindex, nofollow")
       response.headers.set("Cache-Control", "private, no-store")

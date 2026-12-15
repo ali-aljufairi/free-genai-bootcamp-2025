@@ -3,30 +3,13 @@
 import { createContext, useContext, type ComponentProps, type ReactNode } from "react"
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import * as z from "zod"
+import { wardrobe, type Outfit } from "@/lib/wardrobe"
+import { mochiKey } from "@/lib/dashboard-start"
 import { useApiClient } from "@/hooks/useApiClient"
 import { MochiAvatar } from "./mochi-avatar"
 
-const head = z.enum(["none", "sakura", "captain", "crown"])
-const neck = z.enum(["none", "bow", "scarf", "headphones"])
-const item = z.discriminatedUnion("slot", [
-  z.object({ slot: z.literal("headwear"), id: head.exclude(["none"]), points: z.int().nonnegative() }),
-  z.object({ slot: z.literal("neckwear"), id: neck.exclude(["none"]), points: z.int().nonnegative() }),
-])
-const wardrobe = z
-  .object({
-    points: z.int().nonnegative(),
-    headwear: head,
-    neckwear: neck,
-    items: z.array(item).length(6),
-  })
-  .refine(
-    (data) =>
-      new Set(data.items.map((i) => i.id)).size === data.items.length &&
-      data.items.every((i) => data[i.slot] !== i.id || i.points <= data.points),
-  )
-type Rewards = z.infer<typeof wardrobe>
-export type Outfit = Pick<Rewards, "headwear" | "neckwear">
+export type { Outfit } from "@/lib/wardrobe"
+
 export const names: Record<Outfit[keyof Outfit], string> = {
   none: "None",
   sakura: "Sakura",
@@ -43,7 +26,7 @@ function useRewards() {
   const clerk = useClerk()
   const api = useApiClient()
   const cache = useQueryClient()
-  const queryKey = ["mochi", userId]
+  const queryKey = mochiKey(userId)
   const query = useQuery({
     queryKey,
     enabled: !!userId && !!isSignedIn,

@@ -3,14 +3,14 @@
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApiClient } from "@/hooks/useApiClient"
+import { planKey } from "@/lib/dashboard-start"
 
-type Plan = {
+export type Plan = {
   plan: "free" | "basic" | "pro"
   trial_ends_at?: string
   trial_used?: boolean
 }
 
-const planKey = (userId: string | null | undefined) => ["user", "plan", userId] as const
 const subscription = "/api/langportal/subscription"
 
 export function usePlan() {

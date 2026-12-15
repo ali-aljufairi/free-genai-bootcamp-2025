@@ -6,18 +6,42 @@ import (
 	"strconv"
 	"time"
 
+	"lang-portal/internal/config"
 	"lang-portal/internal/handlers/flashcard"
 	"lang-portal/internal/handlers/quiz"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gofiber/fiber/v2"
 	"github.com/lib/pq"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
+const dictionaryWordCountCacheKey = "dashboard:dictionary-word-count:v1"
+const dictionaryWordCountCacheTTL = time.Minute
+const dictionaryWordCountCacheTimeout = 75 * time.Millisecond
+
+var dictionaryCountCacheSlots = make(chan struct{}, 8)
+
+type dictionaryCountCache interface {
+	Get(context.Context, string) (string, error)
+	Set(context.Context, string, string, time.Duration) error
+}
+
+type redisDictionaryCountCache struct{ client *redis.Client }
+
+func (c redisDictionaryCountCache) Get(ctx context.Context, key string) (string, error) {
+	return c.client.Get(ctx, key).Result()
+}
+
+func (c redisDictionaryCountCache) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	return c.client.Set(ctx, key, value, ttl).Err()
+}
+
 type DashboardHandler struct {
-	DB    *gorm.DB
-	zones map[string]bool
+	DB             *gorm.DB
+	zones          map[string]bool
+	wordCountCache dictionaryCountCache
 }
 
 type StudyProgress struct {
@@ -46,6 +70,10 @@ type QuickStats struct {
 
 func NewDashboardHandler(db *gorm.DB) *DashboardHandler {
 	h := &DashboardHandler{DB: db}
+	if cache := config.GetCacheClient(); cache != nil {
+		// Set socket deadlines even when the shared client ignores context deadlines.
+		h.wordCountCache = redisDictionaryCountCache{client: cache.WithTimeout(dictionaryWordCountCacheTimeout)}
+	}
 	if db == nil || db.Dialector.Name() != "postgres" {
 		return h
 	}
@@ -95,19 +123,73 @@ func (h *DashboardHandler) GetStudyProgress(c *fiber.Ctx) error {
 
 	var progress StudyProgress
 	err := h.DB.Raw(`
-		SELECT COUNT(seen.item_id) AS total_words_studied, COUNT(*) AS total_available_words
+		SELECT COUNT(seen.item_id)
 		FROM words w
-		LEFT JOIN (
+		JOIN (
 			SELECT item_id FROM progress
 			WHERE user_id = @uid AND item_type = 'word' AND seen_cnt > 0
 			UNION
 			SELECT r.item_id FROM review_items r JOIN study_sessions s ON s.id = r.session_id
 			WHERE s.user_id = @uid AND r.item_type = 'word' AND r.correct IS NOT NULL
-		) seen ON seen.item_id = w.id`, sql.Named("uid", userID)).Scan(&progress).Error
+		) seen ON seen.item_id = w.id`, sql.Named("uid", userID)).Scan(&progress.TotalWordsStudied).Error
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
+	progress.TotalAvailableWords, err = h.dictionaryWordCount(c.UserContext(), progress.TotalWordsStudied)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
 	return c.JSON(progress)
+}
+
+func (h *DashboardHandler) dictionaryWordCount(parent context.Context, studiedCount int64) (int64, error) {
+	ctx, cancel := context.WithTimeout(parent, dictionaryWordCountCacheTimeout)
+	defer cancel()
+	if h.wordCountCache != nil {
+		if value, err := runDictionaryCacheIO(ctx, func() (string, error) {
+			return h.wordCountCache.Get(ctx, dictionaryWordCountCacheKey)
+		}); err == nil {
+			if count, parseErr := strconv.ParseInt(value, 10, 64); parseErr == nil && count >= studiedCount {
+				return count, nil
+			}
+		}
+	}
+	var count int64
+	if err := h.DB.WithContext(parent).Table("words").Count(&count).Error; err != nil {
+		return 0, err
+	}
+	if h.wordCountCache != nil && ctx.Err() == nil {
+		_, _ = runDictionaryCacheIO(ctx, func() (struct{}, error) {
+			return struct{}{}, h.wordCountCache.Set(ctx, dictionaryWordCountCacheKey, strconv.FormatInt(count, 10), dictionaryWordCountCacheTTL)
+		})
+	}
+	return count, nil
+}
+
+func runDictionaryCacheIO[T any](ctx context.Context, operation func() (T, error)) (T, error) {
+	var zero T
+	// Bound abandoned calls too: go-redis may retry or dial after this request has moved on.
+	select {
+	case dictionaryCountCacheSlots <- struct{}{}:
+	default:
+		return zero, context.DeadlineExceeded
+	}
+	type outcome struct {
+		value T
+		err   error
+	}
+	result := make(chan outcome, 1)
+	go func() {
+		defer func() { <-dictionaryCountCacheSlots }()
+		value, err := operation()
+		result <- outcome{value: value, err: err}
+	}()
+	select {
+	case completed := <-result:
+		return completed.value, completed.err
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	}
 }
 
 func (h *DashboardHandler) learnerZone(userID int64) (string, error) {

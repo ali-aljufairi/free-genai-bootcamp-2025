@@ -1,7 +1,9 @@
 package dashboard
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +19,122 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
+
+type testDictionaryCountCache struct {
+	value    string
+	getErr   error
+	setErr   error
+	key      string
+	setValue string
+	ttl      time.Duration
+	gets     int
+}
+
+func (c *testDictionaryCountCache) Get(_ context.Context, key string) (string, error) {
+	c.gets++
+	c.key = key
+	if c.getErr != nil {
+		return "", c.getErr
+	}
+	if c.value == "" {
+		return "", errors.New("cache miss")
+	}
+	return c.value, nil
+}
+
+func (c *testDictionaryCountCache) Set(_ context.Context, key, value string, ttl time.Duration) error {
+	c.key, c.setValue, c.ttl = key, value, ttl
+	if c.setErr != nil {
+		return c.setErr
+	}
+	c.value = value
+	return nil
+}
+
+func TestStudyProgressCacheOnlySharesDictionaryCount(t *testing.T) {
+	db := testdb.Open(t, `
+		CREATE TEMP TABLE words (id BIGINT PRIMARY KEY);
+		CREATE TEMP TABLE progress (user_id BIGINT, item_type TEXT, item_id BIGINT, seen_cnt INT);
+		CREATE TEMP TABLE study_sessions (id BIGINT, user_id BIGINT);
+		CREATE TEMP TABLE review_items (session_id BIGINT, item_type TEXT, item_id BIGINT, correct BOOLEAN);
+		INSERT INTO words VALUES (1), (2), (3);
+		INSERT INTO progress VALUES (10, 'word', 1, 1), (10, 'word', 999, 1), (20, 'word', 2, 1);
+	`)
+	cache := &testDictionaryCountCache{}
+	h := NewDashboardHandler(db)
+	h.wordCountCache = cache
+	request := func(userID int64) StudyProgress {
+		t.Helper()
+		app := fiber.New()
+		app.Use(func(c *fiber.Ctx) error { c.Locals("user_id", userID); return c.Next() })
+		app.Get("/progress", h.GetStudyProgress)
+		var got StudyProgress
+		get(t, app, "/progress", http.StatusOK, &got)
+		return got
+	}
+	if got := request(10); got != (StudyProgress{TotalWordsStudied: 1, TotalAvailableWords: 3}) {
+		t.Fatalf("learner 10 progress = %+v", got)
+	}
+	if cache.key != dictionaryWordCountCacheKey || cache.setValue != "3" || cache.ttl != time.Minute {
+		t.Fatalf("dictionary cache write key/value/TTL = %q/%q/%s", cache.key, cache.setValue, cache.ttl)
+	}
+	if got := request(20); got != (StudyProgress{TotalWordsStudied: 1, TotalAvailableWords: 3}) {
+		t.Fatalf("learner 20 progress = %+v", got)
+	}
+	if cache.gets != 2 {
+		t.Fatalf("cache reads = %d, want 2", cache.gets)
+	}
+	if err := db.Exec("INSERT INTO progress VALUES (10, 'word', 3, 1)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if got := request(10); got.TotalWordsStudied != 2 || got.TotalAvailableWords != 3 {
+		t.Fatalf("studied count was cached: %+v", got)
+	}
+	if got := request(20); got.TotalWordsStudied != 1 || got.TotalAvailableWords != 3 {
+		t.Fatalf("learner 20 progress changed with learner 10: %+v", got)
+	}
+	for _, value := range []string{"1", "-1", "invalid"} {
+		cache.value, cache.setValue = value, ""
+		if got := request(10); got.TotalWordsStudied != 2 || got.TotalAvailableWords != 3 || cache.setValue != "3" {
+			t.Fatalf("invalid dictionary cache entry %q was not refreshed: progress=%+v cache=%q", value, got, cache.setValue)
+		}
+	}
+}
+
+func TestStudyProgressCacheFailureFallsBackToDatabase(t *testing.T) {
+	db := testdb.Open(t, `
+		CREATE TEMP TABLE words (id BIGINT PRIMARY KEY);
+		CREATE TEMP TABLE progress (user_id BIGINT, item_type TEXT, item_id BIGINT, seen_cnt INT);
+		CREATE TEMP TABLE study_sessions (id BIGINT, user_id BIGINT);
+		CREATE TEMP TABLE review_items (session_id BIGINT, item_type TEXT, item_id BIGINT, correct BOOLEAN);
+		INSERT INTO words VALUES (1), (2);
+	`)
+	cache := &testDictionaryCountCache{getErr: errors.New("Valkey unavailable"), setErr: errors.New("Valkey unavailable")}
+	h := NewDashboardHandler(db)
+	h.wordCountCache = cache
+	count, err := h.dictionaryWordCount(context.Background(), 0)
+	if err != nil || count != 2 {
+		t.Fatalf("dictionary count after cache failure = %d, %v", count, err)
+	}
+}
+
+func TestDictionaryCacheIOHonorsDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	release := make(chan struct{})
+	_, err := runDictionaryCacheIO(ctx, func() (string, error) {
+		<-release
+		return "", nil
+	})
+	close(release)
+	if err != context.DeadlineExceeded {
+		t.Fatalf("cache operation error = %v, want deadline exceeded", err)
+	}
+	if elapsed := time.Since(started); elapsed > 100*time.Millisecond {
+		t.Fatalf("cache deadline took %s", elapsed)
+	}
+}
 
 func TestStreak(t *testing.T) {
 	for _, tc := range []struct {

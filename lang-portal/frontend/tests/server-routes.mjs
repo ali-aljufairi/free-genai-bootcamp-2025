@@ -88,6 +88,7 @@ const transcription = await import("../app/api/media-clips/transcribe/route.ts")
 const clipSync = await import("../app/api/media-clips/sync/route.ts")
 const { availableModels, availablePrompts } = await import("../ai/config.ts")
 const { readPending } = await import("../components/chat/transcript.ts")
+const { loadDashboardStart } = await import("../lib/server/dashboard-start.ts")
 
 const context = (...path) => ({ params: Promise.resolve({ path }) })
 const request = (body) =>
@@ -127,6 +128,124 @@ beforeEach(() => {
     payerId: "payer_a",
     subscriptionItems: [{ id: "item_a", payerId: "payer_a" }],
   }))
+})
+
+test("dashboard startup requires a verified account and token", async () => {
+  for (const auth of [
+    { userId: null },
+    { userId: "pending", sessionClaims: { sts: "pending" } },
+    { userId: "a", getToken: async () => null },
+    {
+      userId: "a",
+      getToken: async () => {
+        throw new Error("token unavailable")
+      },
+    },
+  ]) {
+    session = auth
+    assert.equal(await loadDashboardStart(), undefined)
+  }
+  assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
+})
+
+test("a stalled token cannot block the dashboard indefinitely", async () => {
+  session = { userId: "a", getToken: () => new Promise(() => {}) }
+  const keepAlive = setTimeout(() => {}, 1500)
+  try {
+    assert.equal(await loadDashboardStart(), undefined)
+    assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
+  } finally {
+    clearTimeout(keepAlive)
+  }
+})
+
+test("initial dashboard reads are parallel, private and isolated across learners", async () => {
+  const calls = []
+  const requests = []
+  const responses = {
+    "/dashboard/quick-stats": { items_in_review: 2, study_streak_days: 3, total_study_sessions: 8 },
+    "/dashboard/study_progress": { total_words_studied: 12, total_available_words: 88 },
+    "/dashboard/recent_activities?limit=20": { total: 0, items: null },
+    "/dashboard/activity_dates": { today: "2026-01-02", dates: ["2026-01-01"] },
+  }
+  const respond = (url, opts) => {
+    const name = new Headers(opts.headers).get("authorization") === "Bearer first-token" ? "Kai" : "Mio"
+    const path = url.pathname.slice("/api/langportal".length) + url.search
+    calls.push({ url, opts, name, path })
+    return new Promise((resolve) => {
+      requests.push(() =>
+        resolve(
+          Response.json(
+            path === "/users/me?view=dashboard"
+              ? {
+                  user: { display_name: name, email: "omit@example.invalid", stripe_customer_id: "private" },
+                  settings: { ...preferences, timezone: "UTC", user_id: name === "Kai" ? 11 : 22 },
+                  roles: ["private"],
+                }
+              : path === "/subscription/plan"
+                ? { plan: "basic" }
+                : (responses[path] ?? {}),
+          ),
+        ),
+      )
+    })
+  }
+  network.mock.mockImplementation(respond)
+  entitlement.mock.mockImplementation(respond)
+  session = { userId: "one", getToken: async () => "first-token" }
+  const first = loadDashboardStart()
+  session = { userId: "two", getToken: async () => "second-token" }
+  const second = loadDashboardStart()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(requests.length, 14)
+  for (const { url, opts } of calls) {
+    assert.equal(url.origin, "https://go.example.test")
+    assert.equal(opts.cache, "no-store")
+    assert.equal(opts.redirect, "error")
+    assert.equal(new Headers(opts.headers).has("cookie"), false)
+  }
+  for (const release of requests.reverse()) release()
+  const [a, b] = await Promise.all([first, second])
+  assert.deepEqual([a.owner, a.profile.user.display_name, a.profile.settings.user_id], ["one", "Kai", 11])
+  assert.deepEqual([b.owner, b.profile.user.display_name, b.profile.settings.user_id], ["two", "Mio", 22])
+  assert.deepEqual(a.recent.items, [])
+  assert.equal(a.stats.items_in_review, 2)
+  assert.equal(a.rewards, undefined)
+  assert.equal(a.plan.plan, "basic")
+  assert.equal(a.progress.total_words_studied, 12)
+  assert.equal(a.calendar.today, "2026-01-02")
+  assert.doesNotMatch(JSON.stringify([a, b]), /token|private|email|stripe|roles/i)
+})
+
+test("a slow or malformed dashboard section falls back without discarding ready data", async () => {
+  const keepAlive = setTimeout(() => {}, 1500)
+  try {
+    let aborted = false
+    network.mock.mockImplementation((url, { signal }) => {
+      if (url.pathname.endsWith("/activity_dates"))
+        return new Promise((_, reject) =>
+          signal.addEventListener(
+            "abort",
+            () => {
+              aborted = true
+              reject(signal.reason)
+            },
+            { once: true },
+          ),
+        )
+      if (url.pathname.endsWith("/study_progress"))
+        return Response.json({ total_words_studied: 100, total_available_words: 3 })
+      return new Response(null, { status: 503 })
+    })
+    const data = await loadDashboardStart()
+    assert.equal(aborted, true)
+    assert.equal(data.plan.plan, "basic")
+    assert.equal(data.stats, undefined)
+    assert.equal(data.progress, undefined)
+    assert.equal(data.calendar, undefined)
+  } finally {
+    clearTimeout(keepAlive)
+  }
 })
 
 test("all provider calls, cancellation and proxies require Clerk before parsing input", async () => {

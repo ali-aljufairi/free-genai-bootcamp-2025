@@ -4,11 +4,22 @@ import type {
   RecentActivity,
   QuickStats,
   ReviewCounts,
+  StudyProgress,
 } from "@/types/api"
 import type { IntroLesson } from "@/lib/intro-lessons"
 
 export function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+}
+
+export function normalizeProgress(progress: StudyProgress) {
+  if (
+    !isCount(progress.total_words_studied) ||
+    !isCount(progress.total_available_words) ||
+    progress.total_words_studied > progress.total_available_words
+  )
+    throw new Error("Invalid vocabulary progress")
+  return progress
 }
 
 const queues = [

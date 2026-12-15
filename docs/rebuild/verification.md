@@ -73,6 +73,8 @@ On a fresh Go rollout, measure time to readiness separately from the first gramm
 
 Use the Sentry distribution `sorami.page_data_ready` to investigate the 600 ms budget. Group by `page` and `kind`, then inspect the median, p95 and share with `over_budget=true`. For a first visit the clock starts at the document time origin. For a client transition it starts at the Next router callback. The sample finishes after Clerk resolves, pending active queries settle and the browser has a paint opportunity. Background refreshes and inactive prefetches do not count. Switching to another tab cancels the pending sample. The page labels omit search strings, fragments and session IDs.
 
+On a signed-in visit to `/dashboard`, check the initial HTML for the learner's review goal and activity. The response must be private and uncached. The Sentry attribute `dashboard_reads` counts how many of the seven server reads reached the browser with that document. At seven, the browser should make no initial dashboard API requests. Block one read beyond the shared 300 ms deadline and check that the other sections still appear and only missing data is requested. Switch accounts and verify the previous dashboard never reappears. Valkey stores the shared dictionary size for one minute. Each learner's studied count must change immediately after new practice, including when Valkey is unavailable.
+
 This measure can include an error screen. Pair it with error rates and verify the destination action in a browser. It does not measure media startup, same-path filter changes or the completion of a tutor response. Keep PostHog disabled in the production workflow.
 
 Check these requests in the browser network panel with a disposable learner.

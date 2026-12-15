@@ -5,6 +5,7 @@ import Script from "next/script"
 import { ClerkProvider } from "@clerk/nextjs"
 import { clerkAppearance } from "@/lib/clerk-appearance"
 import { siteOrigin } from "@/lib/site"
+import { loadDashboardStart } from "@/lib/server/dashboard-start"
 import "@/styles/globals.css"
 import ClientLayout from "./ClientLayout"
 
@@ -27,7 +28,9 @@ export const metadata: Metadata = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const nonce = (await headers()).get("x-nonce") || undefined
+  const request = await headers()
+  const nonce = request.get("x-nonce") || undefined
+  const dashboard = request.get("x-sorami-initial-dashboard") === "1" ? await loadDashboardStart() : undefined
   return (
     <ClerkProvider
       dynamic
@@ -41,7 +44,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <html lang="en" className={outfit.variable} suppressHydrationWarning>
         <body data-csp-nonce={nonce}>
-          <ClientLayout nonce={nonce}>{children}</ClientLayout>
+          <ClientLayout nonce={nonce} dashboard={dashboard}>
+            {children}
+          </ClientLayout>
           {process.env.NODE_ENV === "production" && (
             <Script
               nonce={nonce}

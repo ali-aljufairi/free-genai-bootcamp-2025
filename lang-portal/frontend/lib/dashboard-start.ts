@@ -1,0 +1,44 @@
+import type { QueryClient } from "@tanstack/react-query"
+import type { UserSettings } from "@/hooks/api/useUserSettings"
+import type { ActivityDatesResponse, QuickStats, RecentActivitiesResponse, StudyProgress } from "@/types/api"
+import type { Rewards } from "./wardrobe"
+import type { Plan } from "@/hooks/api/usePlan"
+
+export const activityLimit = 20
+export const dashboardProfilePath = "/api/langportal/users/me?view=dashboard"
+export const dashboardNameKey = (userId: string | null | undefined) =>
+  ["user", "dashboard-name", userId] as const
+export const settingsKey = (userId: string | null | undefined) => ["user", "settings", userId] as const
+export const planKey = (userId: string | null | undefined) => ["user", "plan", userId] as const
+export const mochiKey = (userId: string | null | undefined) => ["mochi", userId] as const
+export const dashboardKey = (userId: string | null | undefined, key: string) =>
+  ["dashboard", userId, key] as const
+
+export type DashboardStart = {
+  owner: string
+  fetchedAt: number
+  profile?: { user: { display_name: string | null }; settings: UserSettings }
+  plan?: Plan
+  rewards?: Rewards
+  stats?: QuickStats
+  progress?: StudyProgress
+  calendar?: ActivityDatesResponse
+  recent?: RecentActivitiesResponse
+}
+
+// Seed a new account's query client before any observers in the shell subscribe.
+export function seedDashboard(client: QueryClient, userId: string, data: DashboardStart) {
+  if (data.owner !== userId) return
+  const at = { updatedAt: Math.min(Date.now(), data.fetchedAt) }
+  if (data.profile) {
+    client.setQueryData(dashboardNameKey(userId), data.profile.user.display_name, at)
+    client.setQueryData(settingsKey(userId), data.profile.settings, at)
+  }
+  if (data.plan) client.setQueryData(planKey(userId), data.plan, at)
+  if (data.rewards) client.setQueryData(mochiKey(userId), data.rewards, at)
+  if (data.stats) client.setQueryData(dashboardKey(userId, "quick-stats"), data.stats, at)
+  if (data.progress) client.setQueryData(dashboardKey(userId, "study-progress"), data.progress, at)
+  if (data.calendar) client.setQueryData(dashboardKey(userId, "activity-dates"), data.calendar, at)
+  if (data.recent)
+    client.setQueryData(dashboardKey(userId, `recent-activities-${activityLimit}`), data.recent, at)
+}

@@ -40,6 +40,14 @@ func (h *UserHandler) GetMe(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to get user settings"})
 	}
 
+	if c.Query("view") == "dashboard" {
+		c.Set(fiber.HeaderCacheControl, "private, no-store")
+		return c.JSON(fiber.Map{
+			"user":     fiber.Map{"display_name": profile.User.DisplayName},
+			"settings": profile.Settings,
+		})
+	}
+
 	if err := h.DB.Table("user_roles").
 		Select("user_roles.user_id, user_roles.role_id, roles.role_name").
 		Joins("JOIN roles ON user_roles.role_id = roles.id").
