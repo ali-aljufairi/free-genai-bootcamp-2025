@@ -544,6 +544,7 @@ test("offline signed-in components", async (t) => {
           ],
         )
         assert.equal(timings[2].attributes.startup, "prepared")
+        assert.equal(timings[2].attributes.document_load, "navigate")
         assert.deepEqual(timings[3].attributes, { page: "/dashboard" })
         assert.deepEqual(timings[4].attributes, { dashboard_reads: "7" })
         assert.equal(timings[4].value, 24)

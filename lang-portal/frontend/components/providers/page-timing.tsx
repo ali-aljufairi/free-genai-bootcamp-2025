@@ -5,7 +5,7 @@ import { useAuth, useSession } from "@clerk/nextjs"
 import { useIsFetching } from "@tanstack/react-query"
 import { usePathname } from "next/navigation"
 import { metrics } from "@sentry/nextjs"
-import { currentPage, type StartupStage } from "@/lib/page-performance"
+import { currentPage, documentLoad, type StartupStage } from "@/lib/page-performance"
 import type { LearnerStart, StartupStatus } from "@/lib/learner-start"
 
 // These first-document milestones are independent. An already-prepared page can
@@ -57,16 +57,16 @@ export function PageTiming({
         const sample = currentPage.finish(pathname, performance.now())
         if (!sample) return
         const direct = sample.attributes.kind === "pageload"
+        const timing = direct
+          ? (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)
+          : undefined
         const attributes = {
           ...sample.attributes,
-          ...(direct && { startup }),
+          ...(direct && { startup, document_load: documentLoad(timing) }),
           ...(direct && pathname === "/dashboard" && { dashboard_reads: String(initial?.reads ?? 0) }),
         }
         metrics.distribution("sorami.page_data_ready", sample.ms, { unit: "millisecond", attributes })
         if (!direct) return
-        const timing = performance.getEntriesByType("navigation")[0] as
-          | PerformanceNavigationTiming
-          | undefined
         if (timing && timing.responseStart > 0) {
           metrics.distribution("sorami.document_ttfb", Math.round(timing.responseStart), {
             unit: "millisecond",

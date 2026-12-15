@@ -154,6 +154,34 @@ test("startup only runs for document opens and chooses the right data by route",
   assert.equal(startupScope("/api/langportal/users/me", "GET", new Headers()), undefined)
 })
 
+test("a prefetched document can become the page without another request", () => {
+  const navigation = {
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-dest": "document",
+    "sec-purpose": "prefetch",
+  }
+  const headers = new Headers(navigation)
+  assert.equal(startupScope("/dashboard", "GET", headers), "dashboard")
+  headers.set("sec-purpose", "prefetch;prerender")
+  assert.equal(startupScope("/study/chat/session-1", "GET", headers), "shell")
+  headers.delete("sec-purpose")
+  headers.set("purpose", "prefetch")
+  assert.equal(startupScope("/study/clips", "GET", headers), "clips")
+
+  for (const extra of [
+    { "sec-fetch-dest": "empty", "sec-fetch-mode": "no-cors", accept: "text/html" },
+    { "sec-fetch-dest": "iframe" },
+    { "sec-fetch-mode": "cors" },
+    { rsc: "1" },
+    { "next-router-prefetch": "1" },
+    { "next-router-state-tree": "[]" },
+  ]) {
+    assert.equal(startupScope("/dashboard", "GET", new Headers({ ...navigation, ...extra })), undefined)
+  }
+  assert.equal(startupScope("/dashboard", "POST", headers), undefined)
+  assert.equal(startupScope("/api/langportal/users/me", "GET", headers), undefined)
+})
+
 test("the learner shell starts three private reads together without loading dashboard history", async () => {
   const releases = []
   const block = (url, options) =>
