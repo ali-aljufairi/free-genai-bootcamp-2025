@@ -75,7 +75,7 @@ dev-frontend:
 
 build:
 	@echo "Building Go application..."
-	@CGO_ENABLED=1 go build -o main cmd/api/main.go
+	@CGO_ENABLED=1 go build -o main ./cmd/api
 
 test:
 	@echo "Running Go tests..."

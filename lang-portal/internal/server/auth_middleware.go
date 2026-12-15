@@ -18,6 +18,7 @@ import (
 	"github.com/MicahParks/keyfunc/v2"
 	"github.com/gofiber/fiber/v2"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -83,6 +84,7 @@ type clerkAuth struct {
 	cacheMu           sync.RWMutex
 	cache             map[string]cachedUser
 	cacheTTL          time.Duration
+	userLookup        singleflight.Group
 }
 
 type cachedUser struct {
@@ -208,44 +210,66 @@ func (a *clerkAuth) Middleware() fiber.Handler {
 	}
 }
 
-func (a *clerkAuth) resolveUser(sub string, claims jwt.MapClaims) (int64, error) {
+func (a *clerkAuth) cachedUserID(sub string) (int64, bool) {
 	a.cacheMu.RLock()
 	entry, ok := a.cache[sub]
 	a.cacheMu.RUnlock()
-	if ok && time.Now().Before(entry.ExpiresAt) {
-		return entry.UserID, nil
-	}
+	return entry.UserID, ok && time.Now().Before(entry.ExpiresAt)
+}
 
-	var user models.User
-	err := a.db.Where("clerk_id = ?", sub).First(&user).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		user = clerkProfile(sub, claims)
-		err = a.db.Transaction(func(tx *gorm.DB) error {
-			insert := tx.Clauses(clause.OnConflict{
-				Columns: []clause.Column{{Name: "clerk_id"}}, DoNothing: true,
-			}).Create(&user)
-			if insert.Error != nil {
-				return insert.Error
-			}
-			if insert.RowsAffected == 0 {
-				return tx.Where("clerk_id = ?", sub).First(&user).Error
-			}
-			if err := tx.Create(&models.UserSettings{UserID: user.ID}).Error; err != nil {
-				return err
-			}
-			var role models.Role
-			if err := tx.Where("role_name = ?", "student").First(&role).Error; err != nil {
-				return err
-			}
-			return tx.Create(&models.UserRole{UserID: user.ID, RoleID: role.ID}).Error
-		})
+func (a *clerkAuth) resolveUser(sub string, claims jwt.MapClaims) (int64, error) {
+	if id, ok := a.cachedUserID(sub); ok {
+		return id, nil
 	}
+	// Every caller has already verified its own token. Only share the internal ID.
+	value, err, _ := a.userLookup.Do(sub, func() (any, error) {
+		if id, ok := a.cachedUserID(sub); ok {
+			return id, nil
+		}
+
+		var user struct{ ID int64 }
+		err := a.db.Model(&models.User{}).Select("id").Where("clerk_id = ?", sub).Take(&user).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			user.ID, err = a.createUser(sub, claims)
+		}
+		if err != nil {
+			return nil, err
+		}
+		a.cacheMu.Lock()
+		a.cache[sub] = cachedUser{UserID: user.ID, ExpiresAt: time.Now().Add(a.cacheTTL)}
+		a.cacheMu.Unlock()
+		return user.ID, nil
+	})
 	if err != nil {
 		return 0, err
 	}
-	a.cacheMu.Lock()
-	a.cache[sub] = cachedUser{UserID: user.ID, ExpiresAt: time.Now().Add(a.cacheTTL)}
-	a.cacheMu.Unlock()
+	return value.(int64), nil
+}
+
+func (a *clerkAuth) createUser(sub string, claims jwt.MapClaims) (int64, error) {
+	user := clerkProfile(sub, claims)
+	err := a.db.Transaction(func(tx *gorm.DB) error {
+		insert := tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "clerk_id"}}, DoNothing: true,
+		}).Create(&user)
+		if insert.Error != nil {
+			return insert.Error
+		}
+		if insert.RowsAffected == 0 {
+			return tx.Model(&models.User{}).Select("id").Where("clerk_id = ?", sub).Take(&user).Error
+		}
+		if err := tx.Create(&models.UserSettings{UserID: user.ID}).Error; err != nil {
+			return err
+		}
+		var role models.Role
+		if err := tx.Where("role_name = ?", "student").First(&role).Error; err != nil {
+			return err
+		}
+		return tx.Create(&models.UserRole{UserID: user.ID, RoleID: role.ID}).Error
+	})
+	if err != nil {
+		return 0, err
+	}
 	return user.ID, nil
 }
 
