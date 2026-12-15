@@ -67,9 +67,11 @@ func newTestHandler(t *testing.T) *FlashcardHandler {
 		CREATE TABLE words (
 			id INTEGER PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT,
 			part_of_speech TEXT, jlpt INTEGER, level INTEGER, audio_path TEXT);
+		CREATE TABLE word_practice_senses (
+			headword TEXT, preference INTEGER, kana TEXT, romaji TEXT, english TEXT, part_of_speech TEXT);
 		CREATE TABLE kanji (
 			id INTEGER PRIMARY KEY, character TEXT, onyomi TEXT, kunyomi TEXT,
-			meanings TEXT, jlpt INTEGER, audio_path TEXT);
+			meanings TEXT, jlpt INTEGER, audio_path TEXT, heisig_en TEXT, detail TEXT);
 		CREATE TABLE progress (
 			user_id INTEGER, item_type TEXT, item_id INTEGER, next_due TEXT,
 			seen_cnt INTEGER DEFAULT 0, correct_cnt INTEGER DEFAULT 0,

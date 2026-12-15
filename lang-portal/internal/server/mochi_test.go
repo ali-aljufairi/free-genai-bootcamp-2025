@@ -48,7 +48,8 @@ func TestMochiRewards(t *testing.T) {
 		INSERT INTO units VALUES(1,3);
 		CREATE TABLE unit_items (unit_id INT, item_type TEXT, item_id INT);
 		INSERT INTO unit_items SELECT 1,'word',id FROM generate_series(1,4) AS id;
-		CREATE TABLE words (id INT PRIMARY KEY, kana TEXT, english TEXT, part_of_speech TEXT, jlpt INT, audio_path TEXT);
+		CREATE TABLE word_practice_senses (headword TEXT, preference INT, kana TEXT, romaji TEXT, english TEXT, part_of_speech TEXT);
+		CREATE TABLE words (id INT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT, part_of_speech TEXT, jlpt INT, audio_path TEXT);
 		INSERT INTO words(id,kana,english) VALUES(1,'ねこ','cat'),(2,'いぬ','dog'),(3,'とり','bird'),(4,'そら','sky');
 		INSERT INTO enhanced_study_sessions (user_id,session_type,ended_at,total_correct,total_incorrect,notes)
 		SELECT 22,'vocabulary_review',now(),1,0,
