@@ -27,7 +27,6 @@ async function bundle(output) {
     "@sentry/nextjs$": shell,
     "next/headers$": shell,
     "@/components/providers/posthog-user-identity$": shell,
-    "@/components/study/chat-study$": shell,
     "@/hooks/useApiClient$": api,
     "@/lib/api-client$": api,
     "@": root,
@@ -66,7 +65,14 @@ async function bundle(output) {
         optimization: { minimize: false },
         output: { path: output, filename: "app.js", cssFilename: "app.css", publicPath: "/" },
         performance: { hints: false },
-        ignoreWarnings: [/CSS module export .*grid identifier/],
+        ignoreWarnings: [
+          /CSS module export .*grid identifier/,
+          // The AI SDK's optional Node transport dynamically imports a built-in module.
+          {
+            module: /@ai-sdk[\\/]provider-utils[\\/]dist[\\/]index\.mjs$/,
+            message: /Critical dependency: the request of a dependency is an expression/,
+          },
+        ],
       },
       (error, stats) => {
         if (error) return reject(error)

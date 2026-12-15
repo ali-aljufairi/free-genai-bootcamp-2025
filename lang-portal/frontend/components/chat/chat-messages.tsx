@@ -4,6 +4,7 @@ import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { useLayoutEffect, useRef } from "react"
 import type { SystemPromptID } from "@/ai/prompts"
 import { Markdown } from "@/components/ui/markdown"
+import styles from "./chat.module.css"
 import { messageText } from "./transcript"
 
 export const tutorModes: Record<SystemPromptID, { description: string; examples: string[] }> = {
@@ -55,22 +56,32 @@ export function ChatMessages({ messages, busy, prompt, onExample }: ChatMessages
 
   if (!messages.length) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5">
-        <div className="mx-auto my-auto w-full max-w-md text-center">
-          <LearnerMochi pose="hello" alt="" width={124} height={110} className="mx-auto w-20 sm:w-28" />
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl" lang="ja">
-            こんにちは！
-          </h2>
-          <p className="mt-2 mb-4 text-sm text-muted-foreground sm:text-base">
+      <div
+        className={`${styles.column} ${styles.welcome} flex min-h-0 flex-1 flex-col overflow-y-auto py-3 sm:py-6`}
+      >
+        <div className="mx-auto my-auto w-full max-w-5xl text-center">
+          <div className={styles.greeting}>
+            <LearnerMochi
+              pose="hello"
+              alt=""
+              width={124}
+              height={110}
+              className="mx-auto w-16 sm:w-28 lg:w-32 2xl:w-40"
+            />
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl 2xl:text-4xl" lang="ja">
+              こんにちは！
+            </h2>
+          </div>
+          <p className="mt-2 mb-3 text-sm text-muted-foreground sm:mb-5 sm:text-base 2xl:text-lg">
             Choose a question to edit or write your own.
           </p>
-          <div className="divide-y border-y">
+          <div className="grid gap-2 text-left sm:grid-cols-2">
             {tutorModes[prompt].examples.map((example) => (
               <button
                 type="button"
                 key={example}
                 onClick={() => onExample(example)}
-                className="flex min-h-12 w-full items-center justify-between gap-3 px-2 py-3 text-left font-medium text-primary hover:bg-secondary"
+                className="flex min-h-12 w-full items-center justify-between gap-3 border bg-background px-3 py-2 text-left text-sm leading-snug font-medium text-primary hover:bg-secondary focus-visible:-outline-offset-3 min-[380px]:text-base sm:min-h-14 sm:px-4 2xl:min-h-16 2xl:text-lg"
               >
                 {example}
                 <ArrowUpLeft className="size-5 shrink-0" aria-hidden />
@@ -93,31 +104,33 @@ export function ChatMessages({ messages, busy, prompt, onExample }: ChatMessages
         const node = event.currentTarget
         follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 64
       }}
-      className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 leading-relaxed [overflow-wrap:anywhere] sm:p-6"
+      className="min-h-0 flex-1 overflow-y-auto focus-visible:-outline-offset-3"
     >
-      {messages.map((message) => {
-        const text = messageText(message)
-        if (!text) return null
-        return message.role === "user" ? (
-          <div key={message.id} className="ml-auto w-fit max-w-[92%] bg-secondary px-4 py-3 sm:max-w-[80%]">
-            <p className="mb-1 text-sm font-semibold text-secondary-foreground">You</p>
-            <p className="whitespace-pre-wrap">{text}</p>
-          </div>
-        ) : (
-          <div key={message.id} className="max-w-prose">
-            <p className="mb-2 text-sm font-semibold text-primary">Mochi · AI tutor</p>
-            <div className="[&_code]:rounded-none [&_p]:my-2 [&_th]:border-border [&_td]:border-border [&_a]:text-primary">
-              <Markdown>{text}</Markdown>
+      <div className={`${styles.column} space-y-6 py-5 text-base leading-7 [overflow-wrap:anywhere] sm:py-6`}>
+        {messages.map((message) => {
+          const text = messageText(message)
+          if (!text) return null
+          return message.role === "user" ? (
+            <div key={message.id} className="ml-auto w-fit max-w-[min(92%,46rem)] bg-secondary px-4 py-3">
+              <p className="mb-1 text-sm font-semibold text-secondary-foreground">You</p>
+              <p className="whitespace-pre-wrap">{text}</p>
             </div>
-          </div>
-        )
-      })}
-      {busy && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle className="size-4 animate-spin" aria-hidden />
-          {last?.role === "assistant" && messageText(last) ? "Writing…" : "Thinking…"}
-        </p>
-      )}
+          ) : (
+            <div key={message.id} className="max-w-[46rem]">
+              <p className="mb-2 text-sm font-semibold text-primary">Mochi · AI tutor</p>
+              <div className="[&_code]:rounded-none [&_p]:my-2 [&_th]:border-border [&_td]:border-border [&_a]:text-primary">
+                <Markdown>{text}</Markdown>
+              </div>
+            </div>
+          )
+        })}
+        {busy && (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+            {last?.role === "assistant" && messageText(last) ? "Writing…" : "Thinking…"}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

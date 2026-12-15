@@ -5,10 +5,11 @@ import { useSession } from "@clerk/nextjs"
 import { useQueryClient } from "@tanstack/react-query"
 import { DefaultChatTransport, type UIMessage } from "ai"
 import { Check, LoaderCircle, RotateCcw } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { availablePrompts, defaultModel, defaultPrompt, type TutorModel } from "@/ai/config"
 import type { SystemPromptID } from "@/ai/prompts"
 import { ChatInput } from "@/components/chat/chat-input"
+import styles from "@/components/chat/chat.module.css"
 import { ChatMessages, tutorModes } from "@/components/chat/chat-messages"
 import { createTranscriptSaver, messageText, readPending } from "@/components/chat/transcript"
 import { tutorFetch } from "@/hooks/api/use-tutor-post"
@@ -179,49 +180,52 @@ function Conversation({ session, sessionId, onComplete }: ChatProps & { session:
         : notice
 
   return (
-    <section className="mx-auto flex h-[clamp(26rem,calc(100dvh-var(--header-height)-var(--dock-height,0px)-9rem),56rem)] lg:h-[clamp(32rem,calc(100dvh-var(--header-height)-9rem),56rem)] max-w-4xl flex-col border bg-card">
-      <header className="border-b bg-secondary px-3 py-3 sm:px-6 sm:py-4">
-        <div className="flex items-center justify-between gap-2">
-          <select
-            aria-label="Tutor mode"
-            aria-describedby="tutor-mode-description"
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value as SystemPromptID)}
-            disabled={busy || saving}
-            className="min-h-11 min-w-0 max-w-full truncate bg-secondary text-sm font-semibold text-secondary-foreground min-[380px]:text-base sm:text-xl"
-          >
-            {availablePrompts.map((mode) => (
-              <option key={mode.id} value={mode.id}>
-                {mode.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={!messages.length || busy || saving}
-            onClick={finish}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 bg-primary px-2 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 sm:px-5"
-            aria-label={saving ? "Saving…" : saveError ? "Retry save" : "Save and finish"}
-          >
-            {saving ? (
-              <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            ) : (
-              <Check className="size-4" aria-hidden />
-            )}
-            {saving ? (
-              "Saving…"
-            ) : saveError ? (
-              "Retry save"
-            ) : (
-              <span>
-                <span className="hidden sm:inline">Save &amp; </span>Finish
-              </span>
-            )}
-          </button>
-        </div>
-        <p id="tutor-mode-description" className="mt-1 text-sm text-muted-foreground">
+    <section aria-label="Chat tutor" className="flex min-h-0 flex-1 flex-col border bg-card">
+      <header
+        className={`${styles.column} grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b bg-secondary py-1.5 md:grid-cols-[auto_minmax(0,1fr)_auto]`}
+      >
+        <select
+          aria-label="Tutor mode"
+          aria-describedby="tutor-mode-description"
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value as SystemPromptID)}
+          disabled={busy || saving}
+          className="min-h-11 min-w-0 max-w-full truncate bg-secondary text-sm font-semibold text-secondary-foreground min-[380px]:text-base sm:text-lg"
+        >
+          {availablePrompts.map((mode) => (
+            <option key={mode.id} value={mode.id}>
+              {mode.label}
+            </option>
+          ))}
+        </select>
+        <p
+          id="tutor-mode-description"
+          className="col-span-full row-start-2 min-w-0 pb-1 text-sm text-muted-foreground md:col-span-1 md:row-auto md:pb-0"
+        >
           {tutorModes[prompt].description}
         </p>
+        <button
+          type="button"
+          disabled={!messages.length || busy || saving}
+          onClick={finish}
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 sm:px-5"
+          aria-label={saving ? "Saving…" : saveError ? "Retry save" : "Save and finish"}
+        >
+          {saving ? (
+            <LoaderCircle aria-hidden className="size-4 animate-spin" />
+          ) : (
+            <Check className="size-4" aria-hidden />
+          )}
+          {saving ? (
+            "Saving…"
+          ) : saveError ? (
+            "Retry save"
+          ) : (
+            <span>
+              <span className="hidden sm:inline">Save &amp; </span>Finish
+            </span>
+          )}
+        </button>
       </header>
       <ChatMessages
         messages={messages}
@@ -233,31 +237,28 @@ function Conversation({ session, sessionId, onComplete }: ChatProps & { session:
         }}
       />
       {saveError && (
-        <p role="alert" className="border-t px-4 py-2 text-sm text-destructive">
+        <Notice role="alert" className="text-destructive">
           {saveError}
-        </p>
+        </Notice>
       )}
       {problem && !busy && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-x-3 border-t px-4 py-1 text-sm"
-        >
-          <p className="min-w-0 flex-1 basis-40">{problem}</p>
-          <button
-            type="button"
-            onClick={() => void send(true)}
-            disabled={saving || !messages.length}
-            className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary hover:underline"
-          >
-            <RotateCcw className="size-4" aria-hidden />
-            Retry reply
-          </button>
-        </div>
+        <Notice role="status">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <p className="min-w-0 flex-1 basis-40">{problem}</p>
+            <button
+              type="button"
+              onClick={() => void send(true)}
+              disabled={saving || !messages.length}
+              className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary hover:underline"
+            >
+              <RotateCcw className="size-4" aria-hidden />
+              Retry reply
+            </button>
+          </div>
+        </Notice>
       )}
       {full && (
-        <p role="status" className="px-4 py-2 text-sm">
-          This conversation is full. Finish to save it and start a new one.
-        </p>
+        <Notice role="status">This conversation is full. Finish to save it and start a new one.</Notice>
       )}
       <ChatInput
         field={field}
@@ -271,5 +272,21 @@ function Conversation({ session, sessionId, onComplete }: ChatProps & { session:
         disabled={saving || full}
       />
     </section>
+  )
+}
+
+function Notice({
+  role,
+  className = "",
+  children,
+}: {
+  role: "alert" | "status"
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div role={role} className={`${styles.rail} shrink-0 border-t py-2 text-sm ${className}`}>
+      <div className={styles.column}>{children}</div>
+    </div>
   )
 }

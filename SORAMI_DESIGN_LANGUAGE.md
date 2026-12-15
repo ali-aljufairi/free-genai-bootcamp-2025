@@ -18,6 +18,8 @@ Keep Today, Study and Review in the collapsible desktop sidebar. Practice, Tutor
 
 Keep the learner’s chosen accessories consistent across study screens. Show the next unlock and let learners preview locked items. Unlocks are permanent, and changing outfits costs no points.
 
+Give Chat tutor the full workspace beside the sidebar. Align the tutor controls and the composer with the same page gutters, including on wide monitors. Keep paragraphs readable inside that space. Scroll the conversation independently so the mode selector and message field stay within reach. Keep Send clear of Mochi and the phone dock.
+
 Use distinct cues for correct answers, wrong answers, retries and completion. A missed answer gets a short descending sound. A repeated mistake in the same introduction gets a gentler retry cue. Keep spoken Japanese audible and show the result in text even with the sound off.
 
 ## Workflows to protect

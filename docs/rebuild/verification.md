@@ -77,6 +77,8 @@ On a signed-in visit to `/dashboard`, check the initial HTML for the learner's r
 
 This measure can include an error screen. Pair it with error rates and verify the destination action in a browser. It does not measure media startup, same-path filter changes or the completion of a tutor response. Keep PostHog disabled in the production workflow.
 
+For direct visits, compare `sorami.document_ttfb` (navigation start to the first response byte) with `sorami.page_data_ready`. The dashboard also reports `sorami.dashboard_prepare` for the server work that loads its data, including the session lookup. This work happens inside the document request. Do not add the three measurements together. Compare cold and repeated visits separately. Check the first visit after an API rollout for duplicate account lookups, and verify that the API can serve concurrent reads within its PostgreSQL connection limit.
+
 Check these requests in the browser network panel with a disposable learner.
 
 - Open Library and check that free learners avoid paid catalog reads. For a paid learner, confirm that opening Vocabulary or Grammar reuses the list response. No individual grammar explanations should load until the learner targets a row.

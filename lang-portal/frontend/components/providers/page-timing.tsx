@@ -10,10 +10,11 @@ import type { DashboardStart } from "@/lib/dashboard-start"
 
 // Ignore speculative prefetches and background refreshes of data already on screen.
 export function PageTiming({ dashboard }: { dashboard?: DashboardStart }) {
-  const [initialReads] = useState(() => {
-    if (!dashboard) return 0
+  const [initial] = useState(() => {
+    if (!dashboard) return
     const { profile, plan, rewards, stats, progress, calendar, recent } = dashboard
-    return [profile, plan, rewards, stats, progress, calendar, recent].filter(Boolean).length
+    const reads = [profile, plan, rewards, stats, progress, calendar, recent].filter(Boolean).length
+    return { reads, prepareMs: dashboard.prepareMs }
   })
   const pathname = usePathname()
   const { isLoaded } = useAuth()
@@ -25,17 +26,32 @@ export function PageTiming({ dashboard }: { dashboard?: DashboardStart }) {
       frame = requestAnimationFrame(() => {
         if (document.hidden || location.pathname !== pathname) return
         const sample = currentPage.finish(pathname, performance.now())
-        if (sample)
-          metrics.distribution("sorami.page_data_ready", sample.ms, {
+        if (!sample) return
+        const direct = sample.attributes.kind === "pageload"
+        const attributes =
+          direct && pathname === "/dashboard"
+            ? { ...sample.attributes, dashboard_reads: String(initial?.reads ?? 0) }
+            : sample.attributes
+        metrics.distribution("sorami.page_data_ready", sample.ms, { unit: "millisecond", attributes })
+        if (!direct) return
+        const timing = performance.getEntriesByType("navigation")[0] as
+          | PerformanceNavigationTiming
+          | undefined
+        if (timing && timing.responseStart > 0) {
+          metrics.distribution("sorami.document_ttfb", Math.round(timing.responseStart), {
             unit: "millisecond",
-            attributes:
-              sample.attributes.kind === "pageload" && pathname === "/dashboard"
-                ? { ...sample.attributes, dashboard_reads: String(initialReads) }
-                : sample.attributes,
+            attributes: { page: attributes.page },
           })
+        }
+        if (initial && pathname === "/dashboard") {
+          metrics.distribution("sorami.dashboard_prepare", initial.prepareMs, {
+            unit: "millisecond",
+            attributes: { dashboard_reads: String(initial.reads) },
+          })
+        }
       })
     })
     return () => cancelAnimationFrame(frame)
-  }, [isLoaded, loading, pathname, initialReads])
+  }, [isLoaded, loading, pathname, initial])
   return null
 }
