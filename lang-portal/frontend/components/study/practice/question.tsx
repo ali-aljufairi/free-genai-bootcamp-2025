@@ -6,6 +6,7 @@ import { ArrowRight, Check, Clock3, SlidersHorizontal, X } from "lucide-react"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
 import { ClipQuestionView } from "@/components/study/clips/clip-question"
 import { ReadingText } from "@/components/study/furigana"
+import { Feedback } from "./feedback"
 import type { Prompt } from "./session"
 
 type Props = {
@@ -261,12 +262,8 @@ export function Question({
                 <strong className={success ? "text-[var(--success)]" : "text-destructive"}>
                   {success ? "Correct!" : `The answer is ${prompt.options[prompt.correct]}.`}
                 </strong>
-                {prompt.explanation && (
-                  <p className="mt-2 leading-relaxed whitespace-pre-line">
-                    <ReadingText text={prompt.explanation} />
-                  </p>
-                )}
               </div>
+              <Feedback prompt={prompt} />
               <button type="button" ref={next} className="action w-full sm:w-auto" onClick={onNext}>
                 {index === total - 1 ? finishLabel : cards ? "Next card" : "Next question"}{" "}
                 <ArrowRight className="size-5" />

@@ -77,15 +77,17 @@ func (c Config) validate(kind Kind) error {
 }
 
 type Question struct {
-	ID           int64    `json:"id"`
-	QuestionID   int64    `json:"question_id"`
-	QuestionType string   `json:"question_type"`
-	QuestionText string   `json:"question_text"`
-	Passage      *string  `json:"passage,omitempty"`
-	Answers      []string `json:"answers" gorm:"serializer:json"`
-	CorrectIndex int      `json:"correct_index"`
-	Explanation  *string  `json:"explanation"`
-	Level        int      `json:"level"`
+	ID           int64     `json:"id"`
+	QuestionID   int64     `json:"question_id"`
+	QuestionType string    `json:"question_type"`
+	QuestionText string    `json:"question_text"`
+	Passage      *string   `json:"passage,omitempty"`
+	Answers      []string  `json:"answers" gorm:"serializer:json"`
+	CorrectIndex int       `json:"correct_index"`
+	Explanation  *string   `json:"explanation"`
+	Level        int       `json:"level"`
+	Feedback     *Feedback `json:"feedback,omitempty" gorm:"-"`
+	GrammarKey   string    `json:"-" gorm:"column:grammar_key"`
 	// Clip is set only for clip questions.
 	Clip   *ClipMedia `json:"clip,omitempty" gorm:"-"`
 	WordID int64      `json:"word_id,omitempty" gorm:"-"`
