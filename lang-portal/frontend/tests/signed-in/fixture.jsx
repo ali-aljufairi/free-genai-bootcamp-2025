@@ -52,6 +52,12 @@ const pages = {
   "/settings": SettingsPage,
 }
 const startup = window.scenario.dashboardStart
+if (window.scenario.streamPlan) {
+  const { promise, resolve, reject } = Promise.withResolvers()
+  startup.pendingPlan = promise
+  window.finishPlan = resolve
+  window.interruptPlan = () => reject(Error("Interrupted plan stream"))
+}
 function Fixture() {
   const path = usePathname()
   const params = useMemo(() => {

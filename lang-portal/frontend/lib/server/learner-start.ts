@@ -8,6 +8,7 @@ import {
 import {
   activityLimit,
   dashboardProfilePath,
+  planStreamTimeoutMs,
   type LearnerStart,
   type StartupFailure,
 } from "@/lib/learner-start"
@@ -45,7 +46,7 @@ const library = z.object({
 
 export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStart | StartupFailure> {
   const started = performance.now()
-  // One deadline covers authentication and all reads. The browser loads missing sections.
+  // Bound the initial render, including authentication. Only the plan can finish in the stream.
   const signal = AbortSignal.timeout(scope === "dashboard" ? 500 : 300)
   const expired = new Promise<null>((resolve) =>
     signal.addEventListener("abort", () => resolve(null), { once: true }),
@@ -57,13 +58,13 @@ export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStar
   if (signal.aborted) return "token_timeout"
   if (!token) return "no_token"
 
-  async function read<Input, Output>(path: string, parse: (value: Input) => Output) {
+  async function read<Input, Output>(path: string, parse: (value: Input) => Output, deadline = signal) {
     try {
       const response = await fetch(serviceUrl("langportal", path), {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
         redirect: "error",
-        signal,
+        signal: deadline,
       })
       if (response.ok) return parse(await response.json())
       await response.body?.cancel()
@@ -72,9 +73,19 @@ export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStar
     }
   }
   const dashboard = scope === "dashboard"
-  const [account, subscription, rewards, summary, progress, recent, clips] = await Promise.all([
+  // Keep fast plans in the HTML. A cache miss should not stall unrelated sections.
+  let subscription: Pick<LearnerStart, "plan"> | undefined
+  const planRead = read(
+    "/api/langportal/subscription/plan",
+    plan.parse,
+    AbortSignal.timeout(planStreamTimeoutMs),
+  ).then((value) => {
+    subscription = { plan: value }
+    return value
+  })
+  const planBudget = new Promise<void>((resolve) => setTimeout(resolve, 100))
+  const [account, rewards, summary, progress, recent, clips] = await Promise.all([
     read(dashboardProfilePath, profile.parse),
-    read("/api/langportal/subscription/plan", plan.parse),
     read("/api/langportal/mochi", wardrobe.parse),
     dashboard || scope === "queues"
       ? read("/api/langportal/dashboard/quick-stats?include_calendar=1", normalizeOverview)
@@ -84,6 +95,7 @@ export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStar
       ? read(`/api/langportal/dashboard/recent_activities?limit=${activityLimit}`, normalizeActivities)
       : undefined,
     scope === "clips" ? read("/api/langportal/clips/library", library.parse) : undefined,
+    Promise.race([planRead, planBudget, expired]),
   ])
   return {
     timedOut: signal.aborted,
@@ -91,7 +103,7 @@ export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStar
     fetchedAt: Date.now(),
     prepareMs: Math.round(performance.now() - started),
     profile: account,
-    plan: subscription,
+    ...(subscription ?? { pendingPlan: planRead }),
     rewards,
     ...summary,
     progress,

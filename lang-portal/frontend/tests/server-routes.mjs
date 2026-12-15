@@ -208,6 +208,47 @@ test("the learner shell starts three private reads together without loading dash
   assert.doesNotMatch(JSON.stringify(ready), /never-serialize/)
 })
 
+test("a slow plan can finish in the same private response after the other startup reads", async () => {
+  const later = Promise.withResolvers()
+  let planSignal
+  entitlement.mock.mockImplementation((url, options) => {
+    planSignal = options.signal
+    assert.equal(options.cache, "no-store")
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer verified")
+    return later.promise
+  })
+  const data = await loadLearnerStart("shell")
+  assert.equal(data.owner, "user_a")
+  assert.equal(data.timedOut, false)
+  assert.equal(data.plan, undefined)
+  assert.ok(data.pendingPlan)
+  assert.equal(planSignal.aborted, false)
+  later.resolve(Response.json({ plan: "pro", token: "never-serialize", billing: "private" }))
+  assert.deepEqual(await data.pendingPlan, { plan: "pro" })
+  assert.equal(entitlement.mock.callCount(), 1)
+})
+
+test("a malformed, failed or stalled plan stream leaves the verified client fallback available", async () => {
+  for (const status of ["invalid", "error", "timeout"]) {
+    const later = Promise.withResolvers()
+    entitlement.mock.mockImplementation((url, { signal }) => {
+      signal.addEventListener("abort", () => later.reject(signal.reason), { once: true })
+      return later.promise
+    })
+    const data = await loadLearnerStart("dashboard")
+    assert.ok(data.pendingPlan)
+    if (status === "invalid") later.resolve(Response.json({ plan: "unknown" }))
+    if (status === "error") later.resolve(new Response(null, { status: 503 }))
+    const keepAlive = setTimeout(() => later.reject(Error("Missing plan deadline")), 2500)
+    try {
+      assert.equal(await data.pendingPlan, undefined)
+      if (status === "timeout") assert.equal(entitlement.mock.calls.at(-1).arguments[1].signal.aborted, true)
+    } finally {
+      clearTimeout(keepAlive)
+    }
+  }
+})
+
 test("queue startup tolerates older API responses and malformed calendar dates", async () => {
   for (const calendar of [undefined, { dates: ["invalid-day"] }]) {
     network.mock.mockImplementation(async (url) =>
