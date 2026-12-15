@@ -1,0 +1,38 @@
+# Temporary, read-only: shows what the CI Tailscale node can reach. Runs only on this branch.
+name: k3s connection check
+on:
+  push:
+    branches: [claude/fix-k3s-deploy-connection]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Peers this node can see
+        run: |
+          tailscale status --json | jq -r '.Peer[] | [.HostName, (.TailscaleIPs|join(",")), ((.Tags // [])|join(",")), (.Online|tostring), (.LastSeen // "")] | @tsv'
+      - name: Read the server address from the kubeconfig secret
+        env:
+          KCFG: ${{ secrets.KUBECONFIG }}
+        run: |
+          mkdir -p ~/.kube
+          printf '%s' "$KCFG" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+          grep -E '^\s*server:' ~/.kube/config | sed 's/^ */kubeconfig /'
+      - name: Probe addresses
+        run: |
+          server=$(grep -oE 'https://[^ ]+' ~/.kube/config | head -1 | sed -E 's#https://##; s#:.*##')
+          for host in "$server" $(tailscale status --json | jq -r '.Peer[] | .TailscaleIPs[0]'); do
+            echo "=== $host"
+            timeout 15 tailscale ping -c 2 "$host" || echo "tailscale ping failed"
+            timeout 8 bash -c "</dev/tcp/$host/6443" && echo "port 6443 open" || echo "port 6443 closed or filtered"
+            timeout 8 openssl s_client -connect "$host:6443" </dev/null 2>/dev/null | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null || true
+            timeout 15 curl -sk -o /dev/null -w 'https status %{http_code}\n' "https://$host:6443/version" || true
+          done
