@@ -546,6 +546,30 @@ test("offline signed-in components", async (t) => {
       },
     ],
     [
+      "a plan received before hydration makes Chat interactive by the first ready sample",
+      { ...waitingPlan(), streamPlan: "resolved", plan: "free", delaySession: true },
+      async (page, scenario) => {
+        scenario.dashboardStart.fetchedAt = Date.now()
+        await visit(page, "/study/chat/chat-fixture")
+        await expect
+          .poll(() => page.evaluate(() => window.timings?.some((t) => t.name === "sorami.page_data_ready")))
+          .toBe(true)
+        const { timings, calls } = await page.evaluate(() => ({
+          timings: window.timings,
+          calls: window.calls,
+        }))
+        const ready = timings.find((t) => t.name === "sorami.page_data_ready")
+        const input = timings.find((t) => t.name === "sorami.chat_input_ready")
+        assert.equal(ready.attributes.startup, "pending_plan")
+        assert.ok(input && input.value <= ready.value)
+        assert.deepEqual(calls, [])
+        await page.getByRole("textbox", { name: "Message the tutor" }).fill("日本語")
+        await expect(button(page, "Send message")).toBeEnabled()
+        await link(page, "Study activities").click()
+        await expect(page).toHaveURL(origin + "/study")
+      },
+    ],
+    [
       "a streamed free plan keeps the paid composer closed",
       waitingPlan(),
       async (page, scenario) => {

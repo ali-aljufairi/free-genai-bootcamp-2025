@@ -176,9 +176,16 @@ checkValues(
   optionId,
 )
 
+const sharedSession = "/study/[type]/[id]"
+const chatPage = "/study/chat/[id]"
+const hasChatPage = entries.page.has(shape(chatPage))
+const chatSession = hasChatPage ? chatPage : sharedSession
+if (hasChatPage) checkExports("page", chatPage, ["default"])
+
+const sessionTypes = ["flashcards", "words", "kanji", "quiz", "chat", "drawing", "agent", "speech"]
 checkValues(
-  "/study/[type]/[id]",
-  ["flashcards", "words", "kanji", "quiz", "chat", "drawing", "agent", "speech"],
+  sharedSession,
+  sessionTypes.filter((type) => type !== "chat" || !hasChatPage),
   (node) => {
     if (ts.isCaseClause(node)) return node.expression.text
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken) {
@@ -189,7 +196,7 @@ checkValues(
 )
 
 checkValues(
-  "/study/[type]/[id]",
+  chatSession,
   [
     "Grammar-Explainer",
     "sentence-construction",
@@ -201,17 +208,10 @@ checkValues(
   ],
   optionId,
 )
+checkValues(chatSession, ["selectedModel", "selectedPrompt"], field)
 checkValues(
-  "/study/[type]/[id]",
-  [
-    "selectedModel",
-    "selectedPrompt",
-    "learning_goal",
-    "target_word",
-    "target_sentence",
-    "kanji_id",
-    "transcription",
-  ],
+  sharedSession,
+  ["learning_goal", "target_word", "target_sentence", "kanji_id", "transcription"],
   field,
 )
 checkValues(
