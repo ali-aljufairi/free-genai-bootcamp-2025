@@ -39,6 +39,27 @@ function initialDashboard(owner = "mock-learner") {
   }
 }
 
+const waitingPlan = () => ({
+  dashboardStart: { ...initialDashboard(), plan: undefined },
+  streamPlan: true,
+  recordTimings: true,
+})
+
+async function openPendingTutor(page, scenario) {
+  scenario.dashboardStart.fetchedAt = Date.now()
+  await visit(page, "/study/chat/chat-fixture")
+  await expect(page.getByRole("status").filter({ hasText: "Checking your plan" })).toBeVisible()
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  )
+  await expect(page.getByRole("textbox", { name: "Message the tutor" })).toHaveCount(0)
+  assert.deepEqual(await page.evaluate(() => window.calls), [])
+  assert.equal(
+    await page.evaluate(() => window.timings?.some((t) => t.name === "sorami.page_data_ready") ?? false),
+    false,
+  )
+}
+
 async function dashboard(page) {
   await visit(page, "/dashboard")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Aki!")
@@ -498,6 +519,86 @@ test("offline signed-in components", async (t) => {
         assert.deepEqual(await page.evaluate(() => window.calls), [])
       },
     ],
+    [
+      "a streamed plan opens Chat without a second request or an early ready sample",
+      { ...waitingPlan(), plan: "free", delaySession: true },
+      async (page, scenario) => {
+        await openPendingTutor(page, scenario)
+        await page.evaluate(() => window.finishPlan({ plan: "pro" }))
+        await page.getByRole("textbox", { name: "Message the tutor" }).fill("Local draft")
+        await expect(button(page, "Send message")).toBeEnabled()
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => window.timings?.find((t) => t.name === "sorami.page_data_ready")?.attributes.startup,
+            ),
+          )
+          .toBe("pending_plan")
+        assert.deepEqual(await page.evaluate(() => window.calls), [])
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event("visibilitychange"))
+        })
+        await expect(link(page, "Compare plans")).toBeVisible()
+        assert.equal(
+          await page.evaluate(() => window.calls.filter((c) => c.path.endsWith("/subscription/plan")).length),
+          1,
+        )
+      },
+    ],
+    [
+      "a streamed free plan keeps the paid composer closed",
+      waitingPlan(),
+      async (page, scenario) => {
+        await openPendingTutor(page, scenario)
+        await page.evaluate(() => window.finishPlan({ plan: "free" }))
+        await expect(link(page, "Compare plans")).toBeVisible()
+        assert.deepEqual(await page.evaluate(() => window.calls), [])
+      },
+    ],
+    [
+      "an old account's pending plan cannot unlock the next account",
+      { ...waitingPlan(), plan: "free" },
+      async (page, scenario) => {
+        await openPendingTutor(page, scenario)
+        await page.evaluate(() => window.selectFixtureAccount("alternate"))
+        await expect(link(page, "Compare plans")).toBeVisible()
+        await page.evaluate(() => window.finishPlan({ plan: "pro" }))
+        await expect(link(page, "Compare plans")).toBeVisible()
+        await expect(page.getByRole("textbox", { name: "Message the tutor" })).toHaveCount(0)
+        assert.equal(
+          await page.evaluate(() => window.calls.filter((c) => c.path.endsWith("/subscription/plan")).length),
+          1,
+        )
+      },
+    ],
+    [
+      "a stale pending plan from an older document cannot unlock the tutor",
+      { ...waitingPlan(), plan: "free" },
+      async (page, scenario) => {
+        scenario.dashboardStart.fetchedAt = Date.now() - 60_000
+        await visit(page, "/study/chat/chat-fixture")
+        await page.evaluate(() => window.finishPlan({ plan: "pro" }))
+        await expect(link(page, "Compare plans")).toBeVisible()
+        assert.equal(
+          await page.evaluate(() => window.calls.filter((c) => c.path.endsWith("/subscription/plan")).length),
+          1,
+        )
+      },
+    ],
+    ...["interrupted", "stalled", "expired"].map((failure) => [
+      "plan stream fallback uses one authenticated request when " + failure,
+      { ...waitingPlan(), plan: "free" },
+      async (page, scenario) => {
+        await openPendingTutor(page, scenario)
+        if (failure === "interrupted") await page.evaluate(() => window.interruptPlan())
+        if (failure === "expired")
+          await page.evaluate(() => window.finishPlan({ plan: "pro", trial_ends_at: "2000-01-01T00:00:00Z" }))
+        await expect(link(page, "Compare plans")).toBeVisible()
+        assert.deepEqual(await page.evaluate(() => window.calls.map((c) => c.path)), [
+          "/api/langportal/subscription/plan",
+        ])
+      },
+    ]),
     ...chatCases,
     ...clipCases,
     ...coachCases,

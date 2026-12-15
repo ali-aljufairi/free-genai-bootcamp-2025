@@ -29,6 +29,7 @@ import { HideEnglish } from "@/components/study/translation"
 import { FuriganaProvider } from "@/components/study/furigana"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { useUserSettings } from "@/hooks/api/useUserSettings"
+import { InitialPlan, useInitialPlan } from "@/hooks/api/usePlan"
 import { seedLearner, type LearnerStart, type StartupFailure, type StartupStatus } from "@/lib/learner-start"
 import styles from "@/components/layout/shell.module.css"
 
@@ -245,7 +246,8 @@ function startupOutcome(startup?: LearnerStart | StartupFailure, prepared?: Lear
   if (!startup) return "skipped"
   if (typeof startup === "string") return startup
   if (!prepared) return "discarded"
-  return prepared.timedOut ? "read_timeout" : "prepared"
+  if (prepared.timedOut) return "read_timeout"
+  return prepared.pendingPlan ? "pending_plan" : "prepared"
 }
 
 export default function ClientLayout({
@@ -281,6 +283,7 @@ function AccountLayout({
   startupStatus,
 }: LayoutProps & { prepared?: LearnerStart; startupStatus: StartupStatus }) {
   const { userId } = useAuth()
+  const takePlan = useInitialPlan(prepared)
   const [client] = useState(() => {
     const queries = new QueryClient({
       defaultOptions: {
@@ -309,7 +312,9 @@ function AccountLayout({
         disableTransitionOnChange
       >
         <CoachLessonProvider>
-          <Content>{children}</Content>
+          <InitialPlan value={takePlan}>
+            <Content>{children}</Content>
+          </InitialPlan>
         </CoachLessonProvider>
         <Toaster />
       </ThemeProvider>

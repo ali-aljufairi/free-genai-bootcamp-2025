@@ -11,6 +11,7 @@ import type { Rewards } from "./wardrobe"
 import type { Plan } from "@/hooks/api/usePlan"
 
 export const activityLimit = 20
+export const planStreamTimeoutMs = 1500
 export const dashboardProfilePath = "/api/langportal/users/me?view=dashboard"
 export const dashboardNameKey = (userId: string | null | undefined) =>
   ["user", "dashboard-name", userId] as const
@@ -22,7 +23,13 @@ export const dashboardKey = (userId: string | null | undefined, key: string) =>
   ["dashboard", userId, key] as const
 
 export type StartupFailure = "session_timeout" | "no_session" | "token_timeout" | "no_token"
-export type StartupStatus = StartupFailure | "skipped" | "discarded" | "read_timeout" | "prepared"
+export type StartupStatus =
+  | StartupFailure
+  | "skipped"
+  | "discarded"
+  | "read_timeout"
+  | "pending_plan"
+  | "prepared"
 
 export type LearnerStart = {
   timedOut: boolean
@@ -31,6 +38,7 @@ export type LearnerStart = {
   prepareMs: number
   profile?: { user: { display_name: string | null }; settings: UserSettings }
   plan?: Plan
+  pendingPlan?: Promise<Plan | undefined>
   rewards?: Rewards
   clips?: ClipLibrary
   stats?: QuickStats
