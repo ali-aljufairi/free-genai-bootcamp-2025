@@ -21,6 +21,7 @@ from messages import (
 )
 from models import Sentence
 from PIL import Image, ImageOps
+from sentence_data import PRICKLING_SENTENCE
 
 load_dotenv()
 
@@ -528,6 +529,11 @@ class JapaneseApp:
 
     def generate_sentence(self, word):
         """Generate a sentence using Groq API with JSON mode"""
+        japanese = word.get("japanese")
+        if isinstance(japanese, str) and japanese.strip() in {"ちくちく", "ちくちくと"}:
+            self.current_sentence_data = PRICKLING_SENTENCE
+            return self.current_sentence_data.sentence
+
         try:
             sentence_schema = json.dumps(Sentence.model_json_schema(), indent=2)
 

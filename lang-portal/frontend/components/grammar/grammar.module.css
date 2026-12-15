@@ -20,6 +20,17 @@
 .structure {
   line-height: 1.6;
   color: var(--muted-foreground);
+}
+.constructions,
+.footnotes {
+  display: grid;
+  gap: 0.35em;
+  overflow-wrap: anywhere;
+}
+.footnotes {
+  margin-top: 0.75em;
+  color: var(--muted-foreground);
+  font-size: 0.875em;
   white-space: pre-line;
 }
 .status,

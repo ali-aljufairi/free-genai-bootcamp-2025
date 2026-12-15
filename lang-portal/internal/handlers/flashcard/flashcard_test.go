@@ -344,6 +344,35 @@ func TestWordAndKanjiGeneration(t *testing.T) {
 	}
 }
 
+func TestCourseUnitsSortNumerically(t *testing.T) {
+	h := newTestHandler(t)
+	execFixture(t, h.db, `
+		INSERT INTO units VALUES
+			(10,3,'Unit 10','10'),(2,3,'Unit 2','2'),
+			(13,3,'Unit 13','13'),(1,3,'Unit 1','1'),(14,3,'Overview',''),
+			(100,4,'Unit 10','100'),(98,4,'Unit 8','98'),(99,4,'Unit 9','99'),
+			(101,4,'Appendix','appendix');
+	`)
+	for course, want := range map[string][]string{
+		"3": {"Unit 1", "Unit 2", "Unit 10", "Unit 13", "Overview"},
+		"4": {"Unit 8", "Unit 9", "Unit 10", "Appendix"},
+	} {
+		data := testRequest(t, h, 7, "/courses/"+course+"/units", "", 200)
+		var units []courseUnit
+		if err := json.Unmarshal([]byte(data), &units); err != nil {
+			t.Fatal(err)
+		}
+		if len(units) != len(want) {
+			t.Fatalf("course %s returned %d units, want %d", course, len(units), len(want))
+		}
+		for i, unit := range units {
+			if unit.Name != want[i] {
+				t.Fatalf("course %s position %d: got %q, want %q", course, i, unit.Name, want[i])
+			}
+		}
+	}
+}
+
 func TestUnitReviewAndCompletion(t *testing.T) {
 	h := newTestHandler(t)
 	execFixture(t, h.db, `

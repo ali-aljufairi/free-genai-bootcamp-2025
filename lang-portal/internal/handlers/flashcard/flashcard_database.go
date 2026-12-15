@@ -211,7 +211,9 @@ func (h *FlashcardHandler) getCourseUnits(userID int64, courseID int) ([]courseU
 		LEFT JOIN unit_items ui ON ui.unit_id = u.id AND ui.item_type = 'word'
 		LEFT JOIN progress p ON p.user_id = ? AND p.item_type = 'word' AND p.item_id = ui.item_id
 		WHERE u.course_id = ?
-		GROUP BY u.id, u.title, u.path, a.threshold ORDER BY u.path
+		GROUP BY u.id, u.title, u.path, a.threshold
+		ORDER BY CASE WHEN LTRIM(CAST(u.path AS TEXT), '0123456789') = ''
+			THEN CAST(NULLIF(CAST(u.path AS TEXT), '') AS NUMERIC) END NULLS LAST, u.path
 	`, userID, strconv.Itoa(courseID), userID, courseID).Scan(&units).Error
 	return units, err
 }

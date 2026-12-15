@@ -130,7 +130,7 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
           <p className="mt-2 text-sm sm:text-base">
             {sent
               ? "Check your inbox for your personalized study plan."
-              : "Get a study plan by email with weekly goals and resources based on your progress."}
+              : "We’ll create a plan with weekly goals and resources based on your progress, then email it to your account address. You can read it here after sending."}
           </p>
         </div>
         <LearnerMochi
@@ -225,7 +225,7 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
                   </>
                 ) : (
                   <>
-                    {error ? "Try again" : "Create and send"} <Send aria-hidden />
+                    {error ? "Try again" : "Create and email plan"} <Send aria-hidden />
                   </>
                 )}
               </button>
