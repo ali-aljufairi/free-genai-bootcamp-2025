@@ -21,7 +21,7 @@ The [fixture and checker](../../lang-portal/frontend/tests/parity-baseline.mjs) 
 | 18 route handlers, 30 explicit method exports | A callable export for **each** original method at the corresponding path. A stray comment, type declaration or different handler with the same method does not count. Extra routes are allowed. |
 | Feature contracts | Ten activity identifiers, eight dispatcher branches, three grammar and six reading question types, seven tutor modes and selected request fields for vocabulary filters, flashcards, settings, tutoring, handwriting, planning, speech, Companion and Word Builder. |
 
-The test follows static and literal dynamic imports for these feature checks. It checks dispatch comparisons in the dynamic page itself. If routing moves to a lookup table or a different framework, adapt the extractor and keep the original URL and value fixtures independent of the implementation. To audit the original inventory, use `git ls-tree -r --name-only 6f0b5f4:lang-portal/frontend` and `git show '6f0b5f4:lang-portal/frontend/app/study/[type]/[id]/page.tsx'` from the repository root.
+The test follows static and literal dynamic imports for these feature checks. It checks dispatch comparisons in the dynamic page and follows the dedicated Chat route when present. If routing moves to a lookup table or a different framework, adapt the extractor and keep the original URL and value fixtures independent of the implementation. To audit the original inventory, use `git ls-tree -r --name-only 6f0b5f4:lang-portal/frontend` and `git show '6f0b5f4:lang-portal/frontend/app/study/[type]/[id]/page.tsx'` from the repository root.
 
 During baseline review, the checker passed against the pinned tree and the rebuild source. A separate in-memory test of the checker detected 17 deliberate regressions, including a missing page, a non-callable handler, a type-only alias, a commented-out method, dropped activity and quiz variants and missing request fields. These mutations are outside the normal command.
 
@@ -99,6 +99,7 @@ The old app persisted activity order, restart warning, per-subject practice pref
 | `/srs-review/vocabulary` | Plan | With a saved course and mixed due items, check the first word request sends `content_source=srs` and returns only due words. The old page toggled a local flag that the word runner ignored. |
 | `/srs-review/grammar` | Plan | Check `use_srs=true` on the first request, no unrelated new questions and a useful empty state. Exit and confirm the learner's previous regular settings. The old page persisted the review flag. |
 | `/study/[type]/[id]` | Plan | Open each of the eight types below directly, including bookmarks absent from the hub. Use Back to Study and check the completion destination. Unknown types should recover safely. A generated ID alone never established resumability. |
+| `/study/chat/[id]` | Plan | The original Chat link now has a dedicated page. Check the full workspace, access prompt, seven tutor modes, local draft recovery, Back to Study and Save and Finish. |
 | `/study/companion-study/[id]` | Companion | This more specific route owns voice calls. Test access, scenarios, reconnection, saving and exit separately from text chat and recorded speech. |
 
 ### Shared practice checks
