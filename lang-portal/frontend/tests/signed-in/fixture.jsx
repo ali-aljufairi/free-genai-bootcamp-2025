@@ -51,6 +51,7 @@ const pages = {
   "/vocabulary": Vocabulary,
   "/settings": SettingsPage,
 }
+const startup = window.scenario.dashboardStart && Promise.resolve(window.scenario.dashboardStart)
 function Fixture() {
   const path = usePathname()
   const params = useMemo(() => {
@@ -59,7 +60,7 @@ function Fixture() {
   }, [path])
   if (params)
     return (
-      <ClientLayout>
+      <ClientLayout startup={startup}>
         <Suspense>
           <StudySession params={params} />
         </Suspense>
@@ -67,16 +68,12 @@ function Fixture() {
     )
   if (path.startsWith("/settings/"))
     return (
-      <ClientLayout>
+      <ClientLayout startup={startup}>
         <SettingsPage section={path.split("/")[2]} />
       </ClientLayout>
     )
   const Page = /^\/grammar\/[^/]+$/.test(path) ? GrammarPoint : pages[path]
-  return (
-    <ClientLayout dashboard={window.scenario.dashboardStart}>
-      {Page ? <Page /> : <h1>Destination reached</h1>}
-    </ClientLayout>
-  )
+  return <ClientLayout startup={startup}>{Page ? <Page /> : <h1>Destination reached</h1>}</ClientLayout>
 }
 
 async function start() {

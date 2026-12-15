@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query"
+import { clipLibraryKey } from "@/lib/learner-start"
 import type { ApiClient } from "@/lib/api-client"
 import { createApiService } from "@/services/api"
 
@@ -27,7 +28,7 @@ export function coursesQuery(client: ApiClient, userId: Account) {
 
 export function clipLibraryQuery(client: ApiClient, userId: string) {
   return queryOptions({
-    queryKey: ["clips", userId, "library"],
+    queryKey: clipLibraryKey(userId),
     queryFn: createApiService(client).clips.library,
     retry: false,
   })

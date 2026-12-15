@@ -22,7 +22,7 @@ import {
   useStudyProgress,
 } from "@/hooks/api/useDashboard"
 import { useDashboardName, useUserSettings } from "@/hooks/api/useUserSettings"
-import { activityLimit } from "@/lib/dashboard-start"
+import { activityLimit } from "@/lib/learner-start"
 import { useLastIntroduction } from "@/components/learn/completion"
 import { lessons } from "@/lib/intro-lessons"
 import { ActivityFeed } from "./activity-feed"
@@ -52,7 +52,7 @@ function Overview({ name }: { name: string | null }) {
   const progress = useStudyProgress()
   const activity = useRecentActivities(activityLimit)
   const items = activity.data?.items.map(activityResult)
-  const calendar = useActivityDates()
+  const calendar = useActivityDates(stats)
 
   const unavailable = [
     { label: "profile", query: profile },

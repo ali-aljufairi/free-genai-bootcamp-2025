@@ -1,5 +1,6 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server"
 import { NextResponse } from "next/server"
+import { startupScope } from "@/lib/startup-scope"
 
 const isPublicRoute = createRouteMatcher([
   "/",
@@ -160,9 +161,13 @@ export default clerkMiddleware(
       return NextResponse.redirect(redirectUrl, 308)
     }
 
-    if (!isPostHogProxyRequest(req.nextUrl.pathname, posthogProxyPath) && !isPublicRoute(req)) {
+    const protectedPage =
+      !isPostHogProxyRequest(req.nextUrl.pathname, posthogProxyPath) && !isPublicRoute(req)
+    let signedIn = false
+    if (protectedPage || req.nextUrl.pathname === "/study") {
       const { userId } = await auth()
-      if (!userId) {
+      signedIn = !!userId
+      if (protectedPage && !userId) {
         if (req.nextUrl.pathname.startsWith("/api/")) {
           return NextResponse.json({ error: "Sign in required" }, { status: 401 })
         }
@@ -175,19 +180,14 @@ export default clerkMiddleware(
     }
 
     const incoming = new Headers(req.headers)
-    incoming.delete("x-sorami-initial-dashboard")
-    if (
-      req.method === "GET" &&
-      req.nextUrl.pathname === "/dashboard" &&
-      !req.headers.has("rsc") &&
-      !req.headers.has("next-router-prefetch") &&
-      req.headers.get("purpose") !== "prefetch"
-    ) {
-      incoming.set("x-sorami-initial-dashboard", "1")
-    }
+    incoming.delete("x-sorami-start")
+    const scope = signedIn && startupScope(req.nextUrl.pathname, req.method, req.headers)
+    if (scope) incoming.set("x-sorami-start", scope)
     const response = NextResponse.next({ request: { headers: incoming } })
     if (!isPublicRoute(req) || isAccount(req)) {
       response.headers.set("X-Robots-Tag", "noindex, nofollow")
+    }
+    if (signedIn || !isPublicRoute(req) || isAccount(req)) {
       response.headers.set("Cache-Control", "private, no-store")
     }
     response.headers.set("X-Content-Type-Options", "nosniff")

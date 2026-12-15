@@ -1,20 +1,42 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useAuth } from "@clerk/nextjs"
+import { useAuth, useSession } from "@clerk/nextjs"
 import { useIsFetching } from "@tanstack/react-query"
 import { usePathname } from "next/navigation"
 import { metrics } from "@sentry/nextjs"
-import { currentPage } from "@/lib/page-performance"
-import type { DashboardStart } from "@/lib/dashboard-start"
+import { currentPage, type StartupStage } from "@/lib/page-performance"
+import type { LearnerStart } from "@/lib/learner-start"
+
+// These first-document milestones are independent. An already-prepared page can
+// become interactive before Clerk finishes loading its browser session.
+export function useStartupTiming(stage: StartupStage, ready: boolean) {
+  const pathname = usePathname()
+  useEffect(() => {
+    if (!ready || document.hidden || location.pathname !== pathname) return
+    const mark = currentPage.milestone(pathname, stage, performance.now())
+    if (mark)
+      metrics.distribution(`sorami.${stage}`, mark.ms, {
+        unit: "millisecond",
+        attributes: { page: mark.page },
+      })
+  }, [stage, ready, pathname])
+}
 
 // Ignore speculative prefetches and background refreshes of data already on screen.
-export function PageTiming({ dashboard }: { dashboard?: DashboardStart }) {
+export function PageTiming({ prepared }: { prepared?: LearnerStart }) {
+  const session = useSession()
+  useStartupTiming("shell_mounted", true)
+  useStartupTiming("session_ready", session.isLoaded)
   const [initial] = useState(() => {
-    if (!dashboard) return
-    const { profile, plan, rewards, stats, progress, calendar, recent } = dashboard
+    if (!prepared) return
+    const { profile, plan, rewards, stats, progress, calendar, recent } = prepared
     const reads = [profile, plan, rewards, stats, progress, calendar, recent].filter(Boolean).length
-    return { reads, prepareMs: dashboard.prepareMs }
+    return {
+      reads,
+      shellReads: [profile, plan, rewards].filter(Boolean).length,
+      prepareMs: prepared.prepareMs,
+    }
   })
   const pathname = usePathname()
   const { isLoaded } = useAuth()
@@ -41,6 +63,12 @@ export function PageTiming({ dashboard }: { dashboard?: DashboardStart }) {
           metrics.distribution("sorami.document_ttfb", Math.round(timing.responseStart), {
             unit: "millisecond",
             attributes: { page: attributes.page },
+          })
+        }
+        if (initial && pathname !== "/dashboard") {
+          metrics.distribution("sorami.learner_prepare", initial.prepareMs, {
+            unit: "millisecond",
+            attributes: { page: attributes.page, shell_reads: String(initial.shellReads) },
           })
         }
         if (initial && pathname === "/dashboard") {

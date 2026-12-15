@@ -271,6 +271,12 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
 	stats.StudyStreakDays = calendar.streak()
+	if c.Query("include_calendar") == "1" {
+		return c.JSON(struct {
+			QuickStats
+			Calendar activityCalendar `json:"calendar"`
+		}{QuickStats: stats, Calendar: calendar})
+	}
 	return c.JSON(stats)
 }
 

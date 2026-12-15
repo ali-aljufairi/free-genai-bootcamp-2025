@@ -3,7 +3,7 @@
 import { useAuth } from "@clerk/nextjs"
 import { queryOptions, useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api-client"
-import { dashboardKey } from "@/lib/dashboard-start"
+import { dashboardKey } from "@/lib/learner-start"
 import { inlineReadings, useFuriganaMode } from "@/components/study/furigana"
 import { learningSummary } from "@/lib/learning-summary"
 import { useApiClient } from "@/hooks/useApiClient"
@@ -12,19 +12,19 @@ import {
   normalizeProgress,
   normalizeActivities,
   normalizeDates,
-  normalizeStats,
+  normalizeOverview,
 } from "@/components/dashboard/dashboard-data"
 
 type DashboardApi = ReturnType<typeof createApiService>["dashboard"]
 
-function useDashboardQuery<T>(key: string, load: (api: DashboardApi) => Promise<T>) {
+function useDashboardQuery<T>(key: string, load: (api: DashboardApi) => Promise<T>, enabled = true) {
   const { isLoaded, isSignedIn, userId } = useAuth()
   const client = useApiClient()
 
   return useQuery({
     queryKey: dashboardKey(userId, key),
     queryFn: () => load(createApiService(client).dashboard),
-    enabled: isLoaded && isSignedIn && !!userId,
+    enabled: enabled && isLoaded && isSignedIn && !!userId,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
     retry: (attempt, error) =>
@@ -58,15 +58,32 @@ export function useLearningHistoryQuery() {
 }
 
 export function useQuickStats() {
-  return useDashboardQuery("quick-stats", async (api) => normalizeStats(await api.getQuickStats()))
+  return useDashboardQuery("quick-stats", async (api) => {
+    const { stats, calendar } = normalizeOverview(await api.getQuickStats())
+    return { ...stats, calendar }
+  })
 }
 
 export function useStudyProgress() {
   return useDashboardQuery("study-progress", async (api) => normalizeProgress(await api.getStudyProgress()))
 }
 
-export function useActivityDates() {
-  return useDashboardQuery("activity-dates", async (api) => normalizeDates(await api.getActivityDates()))
+export function useActivityDates(summary: ReturnType<typeof useQuickStats>) {
+  // Older API replicas and partial failures can still supply dates independently.
+  const calendar = summary.data?.calendar
+  const fallback = useDashboardQuery(
+    "activity-dates",
+    async (api) => normalizeDates(await api.getActivityDates()),
+    !summary.isPending && !calendar,
+  )
+  return {
+    data: calendar ?? fallback.data,
+    isLoading: !calendar && (summary.isLoading || fallback.isLoading),
+    isError: !calendar && fallback.isError,
+    isPaused: !calendar && fallback.isPaused,
+    isFetching: fallback.isFetching,
+    refetch: fallback.refetch,
+  }
 }
 
 export function useRecentActivities(limit = 10) {

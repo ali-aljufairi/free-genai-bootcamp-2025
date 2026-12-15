@@ -37,3 +37,20 @@ test("count one foreground sample per visit and ignore stale or cancelled transi
   timing.cancel()
   assert.equal(timing.finish("/pricing", 1680), undefined)
 })
+
+test("startup milestones measure the original foreground document only, even after data is ready", () => {
+  const timing = pageTimings()
+  const path = "/study/chat/private-id"
+  timing.start(path, 0, "pageload")
+  assert.deepEqual(timing.milestone(path, "shell_mounted", 410.4), { ms: 410, page: "/study/chat/[id]" })
+  assert.equal(timing.milestone(path, "shell_mounted", 480), undefined)
+  timing.finish(path, 510)
+  assert.equal(timing.milestone(path, "chat_input_ready", 550).ms, 550)
+  assert.equal(timing.milestone(path, "session_ready", 760).ms, 760)
+  timing.start("/study", 800, "navigation")
+  assert.equal(timing.milestone("/study", "chat_input_ready", 840), undefined)
+  const hidden = pageTimings()
+  hidden.start(path, 0, "pageload")
+  hidden.cancel()
+  assert.equal(hidden.milestone(path, "shell_mounted", 190), undefined)
+})

@@ -154,6 +154,12 @@ test("public HTML, canonical links, metadata, audio and private route boundaries
     assert.equal(target.pathname, "/sign-in")
     assert.equal(target.searchParams.get("redirect_url"), path)
   }
+  const untrusted = await fetch(base + "/study/chat/test-session", {
+    headers: { "x-sorami-start": "shell" },
+    redirect: "manual",
+  })
+  assert.equal(untrusted.status, 307)
+  assert.equal(new URL(untrusted.headers.get("location"), base).pathname, "/sign-in")
   const transition = await get("/study/words?course=2&_rsc=transition&group=3&group=4")
   assert.equal(transition.status, 307)
   const login = new URL(transition.headers.get("location"), base)

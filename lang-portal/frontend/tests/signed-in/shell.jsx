@@ -19,11 +19,13 @@ let account = {
   loaded: true,
   isLoaded: true,
   userId: user?.id,
+  sessionId: user ? "session-" + user.id : null,
+  getToken: async () => null,
   has: (request) => plan === request.plan,
 }
 window.selectFixtureAccount = (id) => {
   window.scenario.userId = id
-  account = { ...account, userId: id, user: { ...user, id } }
+  account = { ...account, sessionId: "session-" + id, userId: id, user: { ...user, id } }
   dispatchEvent(new Event("fixture-account"))
 }
 function subscribeAccount(change) {
@@ -35,6 +37,7 @@ export const useAuth = useUser
 export const useClerk = useUser
 export function useSession() {
   const { user, isLoaded } = useUser()
+  if (window.scenario.delaySession) return { isLoaded: false, session: undefined }
   return { isLoaded, session: user && { id: "session-" + user.id, user, getToken: async () => null } }
 }
 export const useSubscription = () => ({ data: null, isLoading: false })

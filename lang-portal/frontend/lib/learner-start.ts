@@ -1,6 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query"
 import type { UserSettings } from "@/hooks/api/useUserSettings"
-import type { ActivityDatesResponse, QuickStats, RecentActivitiesResponse, StudyProgress } from "@/types/api"
+import type {
+  ActivityDatesResponse,
+  ClipLibrary,
+  QuickStats,
+  RecentActivitiesResponse,
+  StudyProgress,
+} from "@/types/api"
 import type { Rewards } from "./wardrobe"
 import type { Plan } from "@/hooks/api/usePlan"
 
@@ -11,16 +17,18 @@ export const dashboardNameKey = (userId: string | null | undefined) =>
 export const settingsKey = (userId: string | null | undefined) => ["user", "settings", userId] as const
 export const planKey = (userId: string | null | undefined) => ["user", "plan", userId] as const
 export const mochiKey = (userId: string | null | undefined) => ["mochi", userId] as const
+export const clipLibraryKey = (userId: string) => ["clips", userId, "library"] as const
 export const dashboardKey = (userId: string | null | undefined, key: string) =>
   ["dashboard", userId, key] as const
 
-export type DashboardStart = {
+export type LearnerStart = {
   owner: string
   fetchedAt: number
   prepareMs: number
   profile?: { user: { display_name: string | null }; settings: UserSettings }
   plan?: Plan
   rewards?: Rewards
+  clips?: ClipLibrary
   stats?: QuickStats
   progress?: StudyProgress
   calendar?: ActivityDatesResponse
@@ -28,7 +36,7 @@ export type DashboardStart = {
 }
 
 // Seed a new account's query client before any observers in the shell subscribe.
-export function seedDashboard(client: QueryClient, userId: string, data: DashboardStart) {
+export function seedLearner(client: QueryClient, userId: string, data: LearnerStart) {
   if (data.owner !== userId) return
   const at = { updatedAt: Math.min(Date.now(), data.fetchedAt) }
   if (data.profile) {
@@ -37,9 +45,12 @@ export function seedDashboard(client: QueryClient, userId: string, data: Dashboa
   }
   if (data.plan) client.setQueryData(planKey(userId), data.plan, at)
   if (data.rewards) client.setQueryData(mochiKey(userId), data.rewards, at)
-  if (data.stats) client.setQueryData(dashboardKey(userId, "quick-stats"), data.stats, at)
+  if (data.clips) client.setQueryData(clipLibraryKey(userId), data.clips, at)
+  if (data.stats)
+    client.setQueryData(dashboardKey(userId, "quick-stats"), { ...data.stats, calendar: data.calendar }, at)
   if (data.progress) client.setQueryData(dashboardKey(userId, "study-progress"), data.progress, at)
-  if (data.calendar) client.setQueryData(dashboardKey(userId, "activity-dates"), data.calendar, at)
+  if (data.calendar && !data.stats)
+    client.setQueryData(dashboardKey(userId, "activity-dates"), data.calendar, at)
   if (data.recent)
     client.setQueryData(dashboardKey(userId, `recent-activities-${activityLimit}`), data.recent, at)
 }

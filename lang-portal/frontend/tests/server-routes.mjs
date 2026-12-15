@@ -88,7 +88,8 @@ const transcription = await import("../app/api/media-clips/transcribe/route.ts")
 const clipSync = await import("../app/api/media-clips/sync/route.ts")
 const { availableModels, availablePrompts } = await import("../ai/config.ts")
 const { readPending } = await import("../components/chat/transcript.ts")
-const { loadDashboardStart } = await import("../lib/server/dashboard-start.ts")
+const { startupScope } = await import("../lib/startup-scope.ts")
+const { loadLearnerStart } = await import("../lib/server/learner-start.ts")
 
 const context = (...path) => ({ params: Promise.resolve({ path }) })
 const request = (body) =>
@@ -130,6 +131,87 @@ beforeEach(() => {
   }))
 })
 
+test("startup only runs for document opens and chooses the right data by route", () => {
+  for (const [path, scope] of [
+    ["/dashboard", "dashboard"],
+    ["/study", "queues"],
+    ["/srs-review", "queues"],
+    ["/study/clips", "clips"],
+    ["/settings", "shell"],
+    ["/study/chat/session-1", "shell"],
+  ]) {
+    assert.equal(startupScope(path, "GET", new Headers()), scope)
+    for (const [key, value] of [
+      ["rsc", "1"],
+      ["next-router-prefetch", "1"],
+      ["next-router-state-tree", "[]"],
+      ["purpose", "prefetch"],
+      ["sec-purpose", "prefetch;prerender"],
+    ])
+      assert.equal(startupScope(path, "GET", new Headers({ [key]: value })), undefined)
+    assert.equal(startupScope(path, "POST", new Headers()), undefined)
+  }
+  assert.equal(startupScope("/api/langportal/users/me", "GET", new Headers()), undefined)
+})
+
+test("the learner shell starts three private reads together without loading dashboard history", async () => {
+  const releases = []
+  const block = (url, options) =>
+    new Promise((resolve) => {
+      assert.equal(options.cache, "no-store")
+      assert.equal(new Headers(options.headers).get("authorization"), "Bearer verified")
+      releases.push({ path: url.pathname, resolve })
+    })
+  network.mock.mockImplementation(block)
+  entitlement.mock.mockImplementation(block)
+  const pending = loadLearnerStart("shell")
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(releases.map((r) => r.path).sort(), [
+    "/api/langportal/mochi",
+    "/api/langportal/subscription/plan",
+    "/api/langportal/users/me",
+  ])
+  for (const r of releases) r.resolve(Response.json({ plan: "free", token: "never-serialize" }))
+  const ready = await pending
+  assert.deepEqual(ready.plan, { plan: "free" })
+  assert.equal(ready.owner, "user_a")
+  assert.equal(ready.recent, undefined)
+  assert.doesNotMatch(JSON.stringify(ready), /never-serialize/)
+})
+
+test("queue startup tolerates older API responses and malformed calendar dates", async () => {
+  for (const calendar of [undefined, { dates: ["invalid-day"] }]) {
+    network.mock.mockImplementation(async (url) =>
+      url.pathname.endsWith("/quick-stats")
+        ? Response.json({ items_in_review: 2, study_streak_days: 3, total_study_sessions: 8, calendar })
+        : new Response(null, { status: 503 }),
+    )
+    const result = await loadLearnerStart("queues")
+    assert.equal(result.stats.items_in_review, 2)
+    assert.equal(result.calendar, undefined)
+    assert.equal(result.recent, undefined)
+    assert.equal(result.progress, undefined)
+    assert.equal("calendar" in result.stats, false)
+  }
+})
+
+test("clips startup only seeds validated series counts, never private links or episode data", async () => {
+  network.mock.mockImplementation(async (url) =>
+    url.pathname.endsWith("/clips/library")
+      ? Response.json({
+          total: 1,
+          due: 0,
+          series: [{ title: "Demo", clips: 1, due: 0, link: "private" }],
+          token: "private",
+        })
+      : new Response(null, { status: 503 }),
+  )
+  const result = await loadLearnerStart("clips")
+  assert.deepEqual(result.clips, { total: 1, due: 0, series: [{ title: "Demo", clips: 1, due: 0 }] })
+  assert.equal(result.stats, undefined)
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+})
+
 test("dashboard startup requires a verified account and token", async () => {
   for (const auth of [
     { userId: null },
@@ -143,16 +225,27 @@ test("dashboard startup requires a verified account and token", async () => {
     },
   ]) {
     session = auth
-    assert.equal(await loadDashboardStart(), undefined)
+    assert.equal(await loadLearnerStart("dashboard"), undefined)
   }
   assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
+})
+
+test("a stalled Clerk session leaves the normal authenticated client path available", async () => {
+  session = new Promise(() => {})
+  const keepAlive = setTimeout(() => {}, 1500)
+  try {
+    assert.equal(await loadLearnerStart("shell"), undefined)
+    assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
+  } finally {
+    clearTimeout(keepAlive)
+  }
 })
 
 test("a stalled token cannot block the dashboard indefinitely", async () => {
   session = { userId: "a", getToken: () => new Promise(() => {}) }
   const keepAlive = setTimeout(() => {}, 1500)
   try {
-    assert.equal(await loadDashboardStart(), undefined)
+    assert.equal(await loadLearnerStart("dashboard"), undefined)
     assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
   } finally {
     clearTimeout(keepAlive)
@@ -163,10 +256,14 @@ test("initial dashboard reads are parallel, private and isolated across learners
   const calls = []
   const requests = []
   const responses = {
-    "/dashboard/quick-stats": { items_in_review: 2, study_streak_days: 3, total_study_sessions: 8 },
+    "/dashboard/quick-stats?include_calendar=1": {
+      items_in_review: 2,
+      study_streak_days: 3,
+      total_study_sessions: 8,
+      calendar: { today: "2026-01-02", dates: ["2026-01-01"] },
+    },
     "/dashboard/study_progress": { total_words_studied: 12, total_available_words: 88 },
     "/dashboard/recent_activities?limit=20": { total: 0, items: null },
-    "/dashboard/activity_dates": { today: "2026-01-02", dates: ["2026-01-01"] },
   }
   const respond = (url, opts) => {
     const name = new Headers(opts.headers).get("authorization") === "Bearer first-token" ? "Kai" : "Mio"
@@ -193,11 +290,15 @@ test("initial dashboard reads are parallel, private and isolated across learners
   network.mock.mockImplementation(respond)
   entitlement.mock.mockImplementation(respond)
   session = { userId: "one", getToken: async () => "first-token" }
-  const first = loadDashboardStart()
+  const first = loadLearnerStart("dashboard")
   session = { userId: "two", getToken: async () => "second-token" }
-  const second = loadDashboardStart()
+  const second = loadLearnerStart("dashboard")
   await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(requests.length, 14)
+  assert.equal(requests.length, 12)
+  assert.equal(
+    calls.some(({ path }) => path.includes("activity_dates")),
+    false,
+  )
   for (const { url, opts } of calls) {
     assert.equal(url.origin, "https://go.example.test")
     assert.equal(opts.cache, "no-store")
@@ -214,6 +315,7 @@ test("initial dashboard reads are parallel, private and isolated across learners
   assert.equal(a.plan.plan, "basic")
   assert.equal(a.progress.total_words_studied, 12)
   assert.equal(a.calendar.today, "2026-01-02")
+  assert.equal("calendar" in a.stats, false)
   assert.doesNotMatch(JSON.stringify([a, b]), /token|private|email|stripe|roles/i)
 })
 
@@ -222,7 +324,7 @@ test("a slow or malformed dashboard section falls back without discarding ready 
   try {
     let aborted = false
     network.mock.mockImplementation((url, { signal }) => {
-      if (url.pathname.endsWith("/activity_dates"))
+      if (url.pathname.endsWith("/quick-stats"))
         return new Promise((_, reject) =>
           signal.addEventListener(
             "abort",
@@ -237,7 +339,7 @@ test("a slow or malformed dashboard section falls back without discarding ready 
         return Response.json({ total_words_studied: 100, total_available_words: 3 })
       return new Response(null, { status: 503 })
     })
-    const data = await loadDashboardStart()
+    const data = await loadLearnerStart("dashboard")
     assert.equal(aborted, true)
     assert.equal(data.plan.plan, "basic")
     assert.equal(data.stats, undefined)

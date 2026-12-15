@@ -44,14 +44,25 @@ export function pageLabel(pathname: string) {
   return match ? `/study/${match[1]}/[id]` : "/other"
 }
 
+export type StartupStage = "shell_mounted" | "session_ready" | "chat_input_ready"
+
 export function pageTimings() {
+  let documentPath: string | undefined
+  const recorded = new Set<StartupStage>()
   let pending: { pathname: string; start: number; kind: "pageload" | "navigation" } | undefined
   return {
     start(pathname: string, at: number, kind: "pageload" | "navigation") {
+      documentPath = kind === "pageload" ? pathname : undefined
       pending = { pathname, start: at, kind }
     },
     cancel() {
+      documentPath = undefined
       pending = undefined
+    },
+    milestone(pathname: string, stage: StartupStage, now: number) {
+      if (pathname !== documentPath || recorded.has(stage)) return
+      recorded.add(stage)
+      return { ms: Math.round(now), page: pageLabel(pathname) }
     },
     finish(pathname: string, now: number) {
       if (!pending || pending.pathname !== pathname) return
