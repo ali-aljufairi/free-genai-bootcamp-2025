@@ -30,6 +30,7 @@ func libraryFixture(t *testing.T) *gorm.DB {
 	t.Cleanup(func() { conn.Close() })
 
 	err = db.Exec(`
+		CREATE TABLE vocabulary_library_equivalents(canonical_id INT, duplicate_id INT);
 		CREATE TABLE words (id INTEGER PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT,
 			english TEXT, part_of_speech TEXT, jlpt INT, level INT, audio_path TEXT, correct_count INT,
 			embedding BLOB, raw_data TEXT);

@@ -9,13 +9,20 @@ import (
 )
 
 type flashcardCandidate struct {
-	ID           int64
-	Question     FlashcardContent `gorm:"embedded;embeddedPrefix:q_"`
-	Answer       FlashcardContent `gorm:"embedded;embeddedPrefix:a_"`
-	JLPT         *int
-	PartOfSpeech string
-	AudioPath    *string
+	ID            int64
+	SenseHeadword *string
+	Question      FlashcardContent `gorm:"embedded;embeddedPrefix:q_"`
+	Answer        FlashcardContent `gorm:"embedded;embeddedPrefix:a_"`
+	JLPT          *int
+	PartOfSpeech  string
+	AudioPath     *string
 }
+
+const wordPartOfSpeech = "COALESCE(sense.part_of_speech, item.part_of_speech)"
+
+// Heisig supplies an isolated-character keyword. Detail retains the source's
+// meaning order when there is no keyword, and meanings remains the fallback.
+const kanjiPrimaryGloss = "COALESCE(NULLIF(TRIM(item.heisig_en), ''), NULLIF(TRIM(split_part(item.detail, ',', 1)), ''), item.meanings ->> 0)"
 
 type practiceField struct {
 	column, expression string
@@ -26,11 +33,11 @@ func (config *FlashcardConfig) practiceFields() []practiceField {
 	if config.FlashcardType == FlashcardTypeWord {
 		opts := config.WordOptions
 		return []practiceField{
-			{"kana", "item.kana", opts.ShowKana, opts.AskForKana},
+			{"kana", "COALESCE(sense.kana, item.kana)", opts.ShowKana, opts.AskForKana},
 			{"kanji", "item.kanji", opts.ShowKanji, opts.AskForKanji},
-			{"romaji", "item.romaji", opts.ShowRomaji, opts.AskForRomaji},
-			{"english", "split_part(item.english, ',', 1)", opts.ShowEnglish, opts.AskForEnglish},
-			{"part_of_speech", "CAST(item.part_of_speech AS TEXT)", opts.ShowPartOfSpeech, opts.AskForPartOfSpeech},
+			{"romaji", "COALESCE(sense.romaji, item.romaji)", opts.ShowRomaji, opts.AskForRomaji},
+			{"english", "COALESCE(sense.english, split_part(item.english, ',', 1))", opts.ShowEnglish, opts.AskForEnglish},
+			{"part_of_speech", "CAST(" + wordPartOfSpeech + " AS TEXT)", opts.ShowPartOfSpeech, opts.AskForPartOfSpeech},
 		}
 	}
 	opts := config.KanjiOptions
@@ -38,7 +45,7 @@ func (config *FlashcardConfig) practiceFields() []practiceField {
 		{"character", "item.character", opts.ShowCharacter, opts.AskForCharacter},
 		{"onyomi", "item.onyomi", opts.ShowOnyomi, opts.AskForOnyomi},
 		{"kunyomi", "item.kunyomi", opts.ShowKunyomi, opts.AskForKunyomi},
-		{"meanings", "item.meanings ->> 0", opts.ShowEnglish, opts.AskForEnglish},
+		{"meanings", kanjiPrimaryGloss, opts.ShowEnglish, opts.AskForEnglish},
 	}
 }
 
@@ -46,8 +53,14 @@ func catalogQuery(db *gorm.DB, config *FlashcardConfig, requirePrompt bool) *gor
 	columns := []string{"item.id", "item.audio_path", "item.jlpt"}
 	var query *gorm.DB
 	if config.FlashcardType == FlashcardTypeWord {
-		query = db.Table("words AS item")
-		columns = append(columns, "item.part_of_speech")
+		opts := config.WordOptions
+		join := "LEFT JOIN word_practice_senses AS sense ON sense.headword = item.kanji"
+		if config.AutomaticReview || !(opts.ShowKana && !opts.AskForKana ||
+			opts.ShowRomaji && !opts.AskForRomaji || opts.ShowEnglish && !opts.AskForEnglish) {
+			join += " AND sense.preference = 1"
+		}
+		query = db.Table("words AS item").Joins(join)
+		columns = append(columns, wordPartOfSpeech+" AS part_of_speech", "sense.headword AS sense_headword")
 	} else {
 		query = db.Table("kanji AS item")
 	}
@@ -114,7 +127,7 @@ func (h *FlashcardHandler) candidateQuery(userID int64, config *FlashcardConfig)
 	}
 	if config.FlashcardType == FlashcardTypeWord {
 		if len(filters.PartsOfSpeech) > 0 {
-			query = query.Where("item.part_of_speech IN ?", filters.PartsOfSpeech)
+			query = query.Where(wordPartOfSpeech+" IN ?", filters.PartsOfSpeech)
 		}
 		if len(filters.DifficultyLevels) > 0 {
 			query = query.Where("item.level IN ?", filters.DifficultyLevels)
@@ -148,10 +161,11 @@ func (h *FlashcardHandler) generateFlashcards(userID int64, config *FlashcardCon
 	}
 	cards := make([]Flashcard, 0, config.CardCount)
 	seen := make(map[string]bool, config.CardCount)
+	seenItems := make(map[int64]bool, config.CardCount)
 	var extra []flashcardCandidate
 	for _, item := range candidates {
 		prompt, answer := item.Question.displayKey(), item.Answer.displayKey()
-		if item.ID <= 0 || prompt == "" || answer == "" || seen[prompt] {
+		if item.ID <= 0 || prompt == "" || answer == "" || seen[prompt] || seenItems[item.ID] {
 			continue
 		}
 		choices := item.distractors(candidates, nil)
@@ -167,7 +181,7 @@ func (h *FlashcardHandler) generateFlashcards(userID int64, config *FlashcardCon
 		if len(choices) == 0 {
 			continue
 		}
-		seen[prompt] = true
+		seen[prompt], seenItems[item.ID] = true, true
 		cards = append(cards, item.card(config, choices))
 		if len(cards) == config.CardCount {
 			break
@@ -223,7 +237,8 @@ func (item flashcardCandidate) distractors(pool []flashcardCandidate, choices []
 				continue
 			}
 			key := other.Answer.displayKey()
-			if other.ID == item.ID || used[key] || other.Question.displayKey() == prompt {
+			sameHeadword := item.SenseHeadword != nil && other.SenseHeadword != nil && *item.SenseHeadword == *other.SenseHeadword
+			if other.ID == item.ID || sameHeadword || used[key] || other.Question.displayKey() == prompt {
 				continue
 			}
 			used[key] = true

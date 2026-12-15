@@ -213,6 +213,9 @@ func seedBundle(ctx context.Context, db *sql.DB, seedPath string, batchSize int,
 		}
 	}
 
+	if _, err := db.ExecContext(ctx, "SELECT repair_course_word_spellings()"); err != nil {
+		return fmt.Errorf("restore course word spellings after importing the curriculum: %w", err)
+	}
 	if _, err := db.ExecContext(ctx, "REFRESH MATERIALIZED VIEW CONCURRENTLY kanji_adjacency_map"); err != nil {
 		return fmt.Errorf("refresh Word Builder after importing the curriculum: %w", err)
 	}
