@@ -28,6 +28,7 @@ export type Prompt = {
   prompt: string[]
   options: string[]
   correct: number
+  reveal?: { correct: FlashcardContent; choices: FlashcardContent[] }
   audio?: { text: string; path?: string | null }
   passage?: string | null
   explanation?: string | null
@@ -96,6 +97,15 @@ function cardPrompt(card: Flashcard, config: FlashcardConfig): Prompt {
     options: card.options.map((choice) => visible(choice, false).join(" · ")),
     correct: card.correct_index,
     audio: text ? { text, path: card.audio_path } : undefined,
+    reveal: {
+      correct: {
+        ...card.question,
+        ...card.options[card.correct_index],
+        ...card.answer,
+        ...card.reveal?.correct,
+      },
+      choices: card.options.map((choice, index) => ({ ...choice, ...card.reveal?.choices[index] })),
+    },
   }
 }
 

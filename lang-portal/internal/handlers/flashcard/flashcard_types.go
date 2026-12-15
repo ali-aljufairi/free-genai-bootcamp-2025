@@ -72,6 +72,7 @@ type FlashcardConfig struct {
 }
 
 type FlashcardContent struct {
+	itemID       int64   `json:"-" gorm:"-"`
 	Kana         *string `json:"kana,omitempty"`
 	Kanji        *string `json:"kanji,omitempty"`
 	Romaji       *string `json:"romaji,omitempty"`
@@ -94,6 +95,7 @@ type Flashcard struct {
 	ItemID       int64              `json:"item_id"`
 	ItemType     string             `json:"item_type"`
 	AudioPath    *string            `json:"audio_path,omitempty"`
+	Reveal       *FlashcardReveal   `json:"reveal,omitempty"`
 }
 
 type FlashcardSession struct {

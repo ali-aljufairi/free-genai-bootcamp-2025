@@ -6,6 +6,7 @@ import { ArrowRight, Check, Clock3, SlidersHorizontal, X } from "lucide-react"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
 import { ClipQuestionView } from "@/components/study/clips/clip-question"
 import { ReadingText } from "@/components/study/furigana"
+import { PassageQuestion } from "./passage"
 import type { Prompt } from "./session"
 
 type Props = {
@@ -36,8 +37,66 @@ function Pace({ seconds }: { seconds: number }) {
   return (
     <span className="inline-flex items-center gap-1 tabular-nums">
       <Clock3 className="size-4" />
-      {remaining ? `${remaining}s` : <span role="status">Overtime</span>}
+      {remaining ? `${remaining}s` : "Overtime"}
     </span>
+  )
+}
+
+function CardReveal({
+  reveal,
+  answer,
+  success,
+}: {
+  reveal: NonNullable<Prompt["reveal"]>
+  answer: number
+  success: boolean
+}) {
+  const correct = reveal.correct
+  const picked = success ? undefined : reveal.choices[answer]
+  const written = correct.kanji || correct.character
+  const reading = correct.kana !== written ? correct.kana : undefined
+  const pickedName = [picked?.kanji || picked?.character, picked?.kana].filter(Boolean).join(" · ")
+  const pickedMeaning = picked?.english || picked?.meanings
+  const meaning = [correct.part_of_speech, correct.english || correct.meanings].filter(Boolean).join(" · ")
+  return (
+    <>
+      {(written || reading || meaning) && (
+        <p>
+          {(written || reading) && (
+            <span lang="ja" className="font-semibold">
+              {[written, reading].filter(Boolean).join(" · ")}
+            </span>
+          )}
+          {meaning && (
+            <>
+              {written || reading ? " — " : ""}
+              {meaning}
+            </>
+          )}
+        </p>
+      )}
+      {(correct.onyomi || correct.kunyomi) && (
+        <p>
+          {correct.onyomi && (
+            <>
+              On’yomi reading <span lang="ja">{correct.onyomi}</span>
+            </>
+          )}
+          {correct.onyomi && correct.kunyomi && " · "}
+          {correct.kunyomi && (
+            <>
+              Kun’yomi reading <span lang="ja">{correct.kunyomi}</span>
+            </>
+          )}
+        </p>
+      )}
+      {pickedName && (
+        <p>
+          You picked <span lang="ja">{pickedName}</span>
+          {pickedMeaning && ` — ${pickedMeaning}`}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -55,6 +114,7 @@ export function Question({
   onSettings,
 }: Props) {
   const answered = answer !== undefined
+  const hasPassage = !cards && Boolean(prompt.passage)
   useLessonTopic(
     [
       prompt.prompt.join(" · "),
@@ -79,15 +139,25 @@ export function Question({
   )
   const next = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
-  const passage = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    const element = answered ? next.current : (passage.current ?? title.current)
+    const element = title.current
     if (!element) return
     element.focus({ preventScroll: true })
-    element.scrollIntoView({
-      block: element === passage.current || (prompt.clip && !answered) ? "start" : "nearest",
-    })
-  }, [answered, index, prompt.clip])
+    const visible = element.getBoundingClientRect()
+    const viewport = element.closest("main")?.getBoundingClientRect()
+    if (
+      visible.top < Math.max(0, viewport?.top ?? 0) ||
+      visible.bottom > Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight)
+    ) {
+      element.scrollIntoView({ block: "nearest", behavior: "instant" })
+    }
+  }, [index, prompt.id])
+  useEffect(() => {
+    if (prompt.clip && answered) {
+      next.current?.focus({ preventScroll: true })
+      next.current?.scrollIntoView({ block: "nearest" })
+    }
+  }, [answered, prompt.clip])
 
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
@@ -97,13 +167,27 @@ export function Question({
         event.metaKey ||
         event.ctrlKey ||
         event.altKey ||
-        answered ||
         (event.target instanceof Element &&
           event.target.closest(
             'input, select, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]',
           ))
       )
         return
+      if (answered) {
+        if (
+          !prompt.clip &&
+          (event.key === "ArrowRight" ||
+            (event.key === "Enter" &&
+              !(
+                event.target instanceof Element &&
+                event.target.closest('a, button:not([aria-disabled="true"])')
+              )))
+        ) {
+          event.preventDefault()
+          onNext()
+        }
+        return
+      }
       const choice = Number(event.key) - 1
       if (prompt.options[choice]) {
         event.preventDefault()
@@ -112,7 +196,7 @@ export function Question({
     }
     window.addEventListener("keydown", keydown)
     return () => window.removeEventListener("keydown", keydown)
-  }, [answered, prompt, pick])
+  }, [answered, prompt, pick, onNext])
 
   if (prompt.clip)
     return (
@@ -122,7 +206,7 @@ export function Question({
     )
 
   return (
-    <section className="min-w-0">
+    <section className="isolate min-w-0">
       <div className="mb-3 flex items-center gap-4 text-sm font-medium tabular-nums sm:mb-4">
         <span>
           {index + 1} of {total}
@@ -133,7 +217,7 @@ export function Question({
           value={index + Number(answered)}
           max={total}
         />
-        {target > 0 && !answered && <Pace seconds={target} />}
+        {target > 0 && <span className="w-24 shrink-0">{!answered && <Pace seconds={target} />}</span>}
         {onSettings && (
           <button
             type="button"
@@ -149,79 +233,97 @@ export function Question({
       <div
         className={
           cards
-            ? "grid grid-cols-1 items-stretch gap-4 border-y border-border sm:gap-8 md:grid-cols-[43%_1fr]"
-            : "grid gap-4 border-y border-border py-5 sm:gap-6 sm:py-6 md:grid-cols-2 md:gap-12"
+            ? "grid min-w-0 items-start gap-3 border-y border-border md:grid-cols-[43%_minmax(0,1fr)] md:gap-x-8"
+            : hasPassage
+              ? "grid min-w-0 items-start gap-3 border-y border-border pt-3 lg:sticky lg:top-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr] lg:gap-x-8 lg:gap-y-2"
+              : "grid min-w-0 items-start gap-3 border-y border-border pt-3 md:grid-cols-2 md:gap-x-10"
         }
       >
         {cards ? (
-          <div className="flex min-w-0 items-center justify-center gap-4 bg-[var(--blue)] px-4 py-3 text-[var(--paper)] sm:px-7 sm:py-6 md:flex-col md:py-10">
-            <div
-              ref={title}
-              role="heading"
-              aria-level={2}
-              tabIndex={-1}
-              className="min-w-0 flex-1 content-center space-y-2 text-center wrap-anywhere outline-none md:flex-none"
-            >
-              {prompt.prompt.map((part, i) => (
-                <p
-                  key={i}
-                  lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(part) ? "ja" : "en"}
-                  className={
-                    i
-                      ? "text-lg font-medium sm:text-2xl"
-                      : part.length < 4
-                        ? "font-serif text-5xl font-bold sm:text-7xl"
-                        : part.length < 12
-                          ? "text-3xl font-semibold sm:text-4xl"
-                          : "text-xl font-medium sm:text-2xl"
-                  }
-                >
-                  {part}
-                </p>
-              ))}
+          <div className="min-w-0 bg-[var(--blue)] px-4 pt-3 text-[var(--paper)] md:row-span-3 md:self-stretch md:px-6 md:pt-8">
+            <div className="flex min-w-0 items-center justify-center gap-3 md:flex-col">
+              <div
+                ref={title}
+                role="heading"
+                aria-level={2}
+                tabIndex={-1}
+                className="min-w-0 flex-1 space-y-1 text-center wrap-anywhere outline-none md:flex-none"
+              >
+                {prompt.prompt.map((part, i) => (
+                  <p
+                    key={i}
+                    lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(part) ? "ja" : "en"}
+                    className={
+                      i
+                        ? "text-lg font-medium sm:text-2xl"
+                        : part.length < 4
+                          ? "font-serif text-4xl font-bold md:text-7xl"
+                          : part.length < 12
+                            ? "text-3xl font-semibold sm:text-4xl"
+                            : "text-xl font-medium sm:text-2xl"
+                    }
+                  >
+                    {part}
+                  </p>
+                ))}
+              </div>
               {prompt.audio && (
                 <AudioPlayer
                   key={prompt.id}
                   audioPath={prompt.audio.path}
                   text={prompt.audio.text}
-                  className="mt-2 size-11 bg-[var(--sun)] text-[var(--ink)] hover:bg-[var(--paper)] [&_svg]:text-[var(--ink)]"
+                  className="size-11 shrink-0 bg-[var(--sun)] text-[var(--ink)] hover:bg-[var(--paper)] [&_svg]:text-[var(--ink)]"
                 />
               )}
+              <LearnerMochi
+                width={215}
+                height={192}
+                alt=""
+                pose={!answered ? "hello" : success ? "cheer" : "think"}
+                className="h-auto w-16 shrink-0 md:w-40"
+              />
             </div>
-            <LearnerMochi
-              width={215}
-              height={192}
-              alt=""
-              pose={!answered ? "hello" : success ? "cheer" : "think"}
-              className="w-[34%] max-w-48 md:w-1/2"
-            />
-          </div>
-        ) : (
-          <div className="min-w-0 space-y-5 wrap-anywhere whitespace-pre-line" lang="ja">
-            {passagePosition && (
-              <p lang="en" className="text-sm font-medium text-muted-foreground">
-                Passage question {passagePosition.current} of {passagePosition.total}
-              </p>
-            )}
-            {prompt.passage && (
-              <p ref={passage} tabIndex={-1} className="scroll-mt-4 text-lg leading-[2] outline-none">
-                <ReadingText text={prompt.passage} />
-              </p>
-            )}
-            <h2
-              ref={title}
-              tabIndex={-1}
-              className="text-xl leading-relaxed font-semibold outline-none sm:text-2xl"
+            <div
+              className="mt-2 h-16 overflow-auto overscroll-contain text-sm leading-5 wrap-anywhere md:mt-4 md:h-24 md:text-base"
+              tabIndex={answered && prompt.reveal ? 0 : undefined}
+              aria-label={answered && prompt.reveal ? "Card details" : undefined}
+              role={answered && prompt.reveal ? "region" : undefined}
             >
-              <ReadingText text={prompt.prompt[0]} />
-            </h2>
+              {answered && prompt.reveal && (
+                <CardReveal reveal={prompt.reveal} answer={answer} success={success} />
+              )}
+            </div>
           </div>
+        ) : prompt.passage ? (
+          <PassageQuestion
+            text={prompt.passage}
+            stem={prompt.prompt[0]}
+            title={title}
+            position={passagePosition}
+          />
+        ) : (
+          <h2
+            ref={title}
+            tabIndex={-1}
+            lang="ja"
+            className="min-w-0 text-xl leading-relaxed font-semibold wrap-anywhere whitespace-pre-line outline-none sm:text-2xl md:row-span-3"
+          >
+            <ReadingText text={prompt.prompt[0]} />
+          </h2>
         )}
-        <div className={cards ? "min-w-0 self-center pb-6 md:py-9 md:pr-7" : "min-w-0"}>
+        <div
+          className={
+            cards
+              ? "min-w-0 md:col-start-2 md:pt-4 md:pr-6"
+              : hasPassage
+                ? "min-w-0 lg:col-start-2"
+                : "min-w-0 md:col-start-2"
+          }
+        >
           {cards && (
-            <h2 className="mb-4 text-2xl font-semibold tracking-tight sm:text-3xl">Choose the match</h2>
+            <h2 className="mb-2 text-lg font-semibold tracking-tight md:text-2xl">Choose the match</h2>
           )}
-          <ol className="border-b border-border">
+          <ol aria-label="Answer choices" className="border-b border-border">
             {prompt.options.map((option, i) => {
               const match = answered && prompt.correct === i
               const missed = answered && answer === i && !success
@@ -230,8 +332,8 @@ export function Question({
                 <li key={i} className="border-t border-border">
                   <button
                     type="button"
-                    className={`group flex min-h-14 w-full items-center gap-3 py-3 text-left text-lg enabled:hover:text-primary sm:gap-5 ${match ? "font-bold text-[var(--success)]" : missed ? "font-semibold text-destructive" : ""}`}
-                    disabled={answered}
+                    className={`flex min-h-12 w-full scroll-mb-16 items-center gap-3 px-0.5 py-2 text-left text-lg sm:gap-5 lg:scroll-mb-0 ${match ? "text-[var(--success)]" : missed ? "text-destructive" : !answered ? "hover:text-primary" : ""}`}
+                    aria-disabled={answered || undefined}
                     onClick={() => pick(i)}
                   >
                     <span className="text-sm font-medium tabular-nums text-muted-foreground">{i + 1}</span>
@@ -239,7 +341,7 @@ export function Question({
                       className="min-w-0 flex-1 wrap-anywhere"
                       lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(option) ? "ja" : "en"}
                     >
-                      <ReadingText text={option} hidden={cards && !answered} />
+                      <ReadingText text={option} hidden={cards} />
                     </span>
                     <Icon
                       className={`size-5 shrink-0 ${answered && !match && !missed ? "invisible" : ""}`}
@@ -255,24 +357,53 @@ export function Question({
               )
             })}
           </ol>
-          {answered && (
-            <div className="mt-5 space-y-4 wrap-anywhere">
-              <div role="status">
+        </div>
+        <div
+          className={`min-w-0 overflow-auto overscroll-contain wrap-anywhere ${cards ? "h-12 md:col-start-2 md:pr-6" : hasPassage ? "h-20 lg:col-start-2" : "h-20 md:col-start-2"}`}
+          tabIndex={answered && prompt.explanation ? 0 : undefined}
+          role={answered && prompt.explanation ? "region" : undefined}
+          aria-label={answered && prompt.explanation ? "Answer feedback" : undefined}
+        >
+          <div role="status" aria-atomic="true">
+            {answered && (
+              <>
                 <strong className={success ? "text-[var(--success)]" : "text-destructive"}>
                   {success ? "Correct!" : `The answer is ${prompt.options[prompt.correct]}.`}
                 </strong>
+                {prompt.reveal && (
+                  <div className="sr-only">
+                    <CardReveal reveal={prompt.reveal} answer={answer} success={success} />
+                  </div>
+                )}
+                {/* Explanation slot */}
                 {prompt.explanation && (
                   <p className="mt-2 leading-relaxed whitespace-pre-line">
                     <ReadingText text={prompt.explanation} />
                   </p>
                 )}
-              </div>
-              <button type="button" ref={next} className="action w-full sm:w-auto" onClick={onNext}>
-                {index === total - 1 ? finishLabel : cards ? "Next card" : "Next question"}{" "}
-                <ArrowRight className="size-5" />
-              </button>
-            </div>
-          )}
+              </>
+            )}
+          </div>
+        </div>
+        <div
+          className={`sticky bottom-0 z-10 min-w-0 bg-background pb-2 ${hasPassage ? "lg:static lg:col-start-2" : "md:static md:col-start-2"}`}
+        >
+          <button
+            type="button"
+            ref={next}
+            className="inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-sm bg-primary px-4 py-2 text-left font-semibold text-primary-foreground hover:enabled:bg-primary/90 disabled:opacity-60 min-[640px]:w-52"
+            disabled={!answered}
+            onClick={onNext}
+          >
+            {!answered
+              ? "Choose an answer"
+              : index === total - 1
+                ? finishLabel
+                : cards
+                  ? "Next card"
+                  : "Next question"}
+            <ArrowRight className="size-5 shrink-0" aria-hidden />
+          </button>
         </div>
       </div>
     </section>

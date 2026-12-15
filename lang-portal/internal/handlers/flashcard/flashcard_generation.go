@@ -242,7 +242,7 @@ func (item flashcardCandidate) distractors(pool []flashcardCandidate, choices []
 				continue
 			}
 			used[key] = true
-			choices = append(choices, other.Answer)
+			choices = append(choices, other.answerWithItemID())
 			if len(choices) == 3 {
 				return choices
 			}
