@@ -73,13 +73,30 @@ On a fresh Go rollout, measure time to readiness separately from the first gramm
 
 Use the Sentry distribution `sorami.page_data_ready` to investigate the 600 ms budget. Group by `page` and `kind`, then inspect the median, p95 and share with `over_budget=true`. For a first visit the clock starts at the document time origin. For a client transition it starts at the Next router callback. The sample finishes after Clerk’s `useAuth` resolves, pending active queries settle and the browser has a paint opportunity. The full browser session can become available later. Background refreshes and inactive prefetches do not count. Switching to another tab cancels the pending sample. The page labels omit search strings, fragments and session IDs.
 
-For a direct signed-in visit, check that the document streams while the server prepares the account settings, plan and Mochi rewards. The shared deadline covers the session lookup, token and all reads. Allow 500 ms for `/dashboard` and 300 ms elsewhere. Study and Review also prepare quick stats. Clips prepares only the learner’s library counts and series titles in addition to the shared account data. Check for private, uncached responses, including signed-in `/study`. Verify that visitors, prefetches, client transitions and API calls skip this preparation.
+For a direct signed-in visit, check that the server prepares account settings, plan and Mochi rewards in parallel before it renders the shell. Compare time to usable content as well as the first byte. The shared deadline covers the session lookup, token and all reads. Allow 500 ms for `/dashboard` and 300 ms elsewhere. Study and Review also prepare quick stats. Clips prepares only the learner’s library counts and series titles in addition to the shared account data. Check for private, uncached responses, including signed-in `/study`. Verify that visitors, prefetches, client transitions and API calls skip this preparation.
 
-On `/dashboard`, check the streamed HTML for the learner's review goal and activity. The Sentry attribute `dashboard_reads` counts the seven sections provided by up to six API calls. At seven, the browser should make no initial dashboard API requests. Quick stats with `include_calendar=1` reuses the streak calculation for the activity calendar. Check the separate calendar request with an older API or a missing or invalid calendar. Delay a section beyond the deadline and verify that the browser requests only missing data. Switch accounts and verify the previous dashboard never reappears. Valkey stores the shared dictionary size for one minute. Each learner's studied count must change immediately after new practice, including when Valkey is unavailable.
+On `/dashboard`, check the initial HTML for the learner's review goal and activity. The Sentry attribute `dashboard_reads` counts the seven sections provided by up to six API calls. At seven, the browser should make no initial dashboard API requests. Quick stats with `include_calendar=1` reuses the streak calculation for the activity calendar. Check the separate calendar request with an older API or a missing or invalid calendar. Delay a section beyond the deadline and verify that the browser requests only missing data. Switch accounts and verify the previous dashboard never reappears. Valkey stores the shared dictionary size for one minute. Each learner's studied count must change immediately after new practice, including when Valkey is unavailable.
 
 This measure can include an error screen. Pair it with error rates and verify the destination action in a browser. It does not measure media startup, same-path filter changes or the completion of a tutor response. Keep PostHog disabled in the production workflow.
 
 For direct visits, compare `sorami.document_ttfb` (navigation start to the first response byte) with `sorami.page_data_ready`. The server reports its preparation time through `sorami.dashboard_prepare` or `sorami.learner_prepare`. For the latter, `shell_reads` counts the three shared sections. These intervals can overlap. Compare `sorami.shell_mounted`, `sorami.session_ready` (full browser session) and `sorami.chat_input_ready` (composer mount) against the same navigation origin. Verify the actual input in the browser. Compare cold and repeated visits separately. Check the first visit after an API rollout for duplicate account lookups, and verify that the API can serve concurrent reads within its PostgreSQL connection limit.
+
+For document opens, group `sorami.page_data_ready` by `startup`. A `session_timeout`, `token_timeout` or `read_timeout` indicates which stage hit the deadline. Compare these with `no_session`, `no_token`, `skipped` (no preparation requested) and `discarded` (the mounted account could not use the initial data). A `prepared` response can still be partial, so check the section counts too. Keep account details and raw URLs out of these labels.
+
+### Cloudflare asset verification
+
+After the frontend rollout completes, run the following from the region being tested with Node 24.24 or later. Set `DEPLOY_HOST` to the authorized cluster host. Check the deployed image digest before taking its asset list. The command sends only file names over SSH and makes anonymous HTTPS requests from the local machine.
+
+```sh
+set -o pipefail
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_HOST" \
+  'kubectl -n sorami exec deployment/lang-portal-frontend -- find .next/static/chunks .next/static/media -type f \( -name "*.js" -o -name "*.css" -o -name "*.woff2" \)' \
+  | node lang-portal/frontend/scripts/warm-public-assets.mjs
+```
+
+`hit` counts existing cache hits and `warmed` counts misses or revalidations followed by a verified hit. Investigate any `unconfirmed` results. A successful run verifies only the Cloudflare edge reached from that location. Keep documents, account data, API responses, media and source maps out of this check. Repeat the page timings in Chrome separately.
+
+### Browser checks
 
 Check these requests in the browser network panel with a disposable learner.
 

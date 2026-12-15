@@ -54,3 +54,61 @@ test("startup milestones measure the original foreground document only, even aft
   hidden.cancel()
   assert.equal(hidden.milestone(path, "shell_mounted", 190), undefined)
 })
+
+test("the regional cache check fetches each public asset anonymously and verifies misses", async () => {
+  const { warmAssets } = await import("../scripts/warm-public-assets.mjs")
+  const paths = [
+    ".next/static/chunks/abcde12345.js",
+    ".next/static/chunks/style1234.css",
+    ".next/static/media/demo.s.p.12345678.woff2",
+  ]
+  const seen = []
+  const result = await warmAssets([...paths, paths[0]].join("\n"), async (url, options) => {
+    assert.equal(options.credentials, "omit")
+    assert.equal(options.redirect, "error")
+    assert.equal(options.headers, undefined)
+    assert.ok(paths.some((path) => url === "https://sorami.aljufairi.org/_next/" + path.slice(6)))
+    const first = !seen.includes(url)
+    seen.push(url)
+    return new Response("asset", {
+      headers: {
+        "cache-control": "public, max-age=31536000, immutable",
+        "cf-cache-status": url.endsWith(".css") ? "BYPASS" : url.endsWith(".js") && first ? "MISS" : "HIT",
+      },
+    })
+  })
+  assert.deepEqual(result, { total: 3, hit: 1, warmed: 1, unconfirmed: 1 })
+  assert.equal(seen.length, 4)
+})
+
+test("the cache check rejects private paths, redirects, cookies and mutable assets", async () => {
+  const { warmAssets } = await import("../scripts/warm-public-assets.mjs")
+  const path = ".next/static/chunks/abcde12345.js"
+  let calls = 0
+  for (const invalid of [
+    "",
+    "/dashboard",
+    "/api/langportal/users/me",
+    path + ".map",
+    path + "?private",
+    ".next/static/chunks/../../secret.js",
+    "https://example.test/bundle.js",
+  ]) {
+    await assert.rejects(
+      warmAssets(invalid, () => calls++),
+      /Expected a list/,
+    )
+  }
+  assert.equal(calls, 0)
+  for (const [status, headers] of [
+    [302, {}],
+    [200, { "cache-control": "private, no-store" }],
+    [200, { "cache-control": "public, immutable", "set-cookie": "test=fixture" }],
+    [200, { "cache-control": "public" }],
+  ]) {
+    await assert.rejects(
+      warmAssets(path, async () => new Response(null, { status, headers })),
+      /public immutable/,
+    )
+  }
+})

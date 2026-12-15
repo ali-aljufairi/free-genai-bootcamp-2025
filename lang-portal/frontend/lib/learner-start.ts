@@ -21,7 +21,11 @@ export const clipLibraryKey = (userId: string) => ["clips", userId, "library"] a
 export const dashboardKey = (userId: string | null | undefined, key: string) =>
   ["dashboard", userId, key] as const
 
+export type StartupFailure = "session_timeout" | "no_session" | "token_timeout" | "no_token"
+export type StartupStatus = StartupFailure | "skipped" | "discarded" | "read_timeout" | "prepared"
+
 export type LearnerStart = {
+  timedOut: boolean
   owner: string
   fetchedAt: number
   prepareMs: number

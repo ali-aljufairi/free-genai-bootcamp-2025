@@ -5,7 +5,12 @@ import {
   normalizeOverview,
   normalizeProgress,
 } from "@/components/dashboard/dashboard-data"
-import { activityLimit, dashboardProfilePath, type LearnerStart } from "@/lib/learner-start"
+import {
+  activityLimit,
+  dashboardProfilePath,
+  type LearnerStart,
+  type StartupFailure,
+} from "@/lib/learner-start"
 import type { StartupScope } from "@/lib/startup-scope"
 import { wardrobe } from "@/lib/wardrobe"
 import { serviceUrl } from "./service-url"
@@ -38,18 +43,19 @@ const library = z.object({
   due: count,
 })
 
-export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStart | undefined> {
+export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStart | StartupFailure> {
   const started = performance.now()
-  // One deadline covers authentication and all reads. The document can stream
-  // while they run. Missing sections use their ordinary browser queries.
+  // One deadline covers authentication and all reads. The browser loads missing sections.
   const signal = AbortSignal.timeout(scope === "dashboard" ? 500 : 300)
   const expired = new Promise<null>((resolve) =>
     signal.addEventListener("abort", () => resolve(null), { once: true }),
   )
   const session = await Promise.race([getSession(), expired])
-  if (!session || signal.aborted) return
+  if (signal.aborted) return "session_timeout"
+  if (!session) return "no_session"
   const token = await Promise.race([session.getToken().catch(() => null), expired])
-  if (!token || signal.aborted) return
+  if (signal.aborted) return "token_timeout"
+  if (!token) return "no_token"
 
   async function read<Input, Output>(path: string, parse: (value: Input) => Output) {
     try {
@@ -80,6 +86,7 @@ export async function loadLearnerStart(scope: StartupScope): Promise<LearnerStar
     scope === "clips" ? read("/api/langportal/clips/library", library.parse) : undefined,
   ])
   return {
+    timedOut: signal.aborted,
     owner: session.userId,
     fetchedAt: Date.now(),
     prepareMs: Math.round(performance.now() - started),

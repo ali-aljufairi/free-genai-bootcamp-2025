@@ -175,6 +175,7 @@ test("the learner shell starts three private reads together without loading dash
   const ready = await pending
   assert.deepEqual(ready.plan, { plan: "free" })
   assert.equal(ready.owner, "user_a")
+  assert.equal(ready.timedOut, false)
   assert.equal(ready.recent, undefined)
   assert.doesNotMatch(JSON.stringify(ready), /never-serialize/)
 })
@@ -225,7 +226,7 @@ test("dashboard startup requires a verified account and token", async () => {
     },
   ]) {
     session = auth
-    assert.equal(await loadLearnerStart("dashboard"), undefined)
+    assert.equal(await loadLearnerStart("dashboard"), auth.userId === "a" ? "no_token" : "no_session")
   }
   assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
 })
@@ -234,7 +235,7 @@ test("a stalled Clerk session leaves the normal authenticated client path availa
   session = new Promise(() => {})
   const keepAlive = setTimeout(() => {}, 1500)
   try {
-    assert.equal(await loadLearnerStart("shell"), undefined)
+    assert.equal(await loadLearnerStart("shell"), "session_timeout")
     assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
   } finally {
     clearTimeout(keepAlive)
@@ -245,7 +246,7 @@ test("a stalled token cannot block the dashboard indefinitely", async () => {
   session = { userId: "a", getToken: () => new Promise(() => {}) }
   const keepAlive = setTimeout(() => {}, 1500)
   try {
-    assert.equal(await loadLearnerStart("dashboard"), undefined)
+    assert.equal(await loadLearnerStart("dashboard"), "token_timeout")
     assert.equal(network.mock.callCount() + entitlement.mock.callCount(), 0)
   } finally {
     clearTimeout(keepAlive)
@@ -341,6 +342,7 @@ test("a slow or malformed dashboard section falls back without discarding ready 
     })
     const data = await loadLearnerStart("dashboard")
     assert.equal(aborted, true)
+    assert.equal(data.timedOut, true)
     assert.equal(data.plan.plan, "basic")
     assert.equal(data.stats, undefined)
     assert.equal(data.progress, undefined)

@@ -6,7 +6,7 @@ import { useIsFetching } from "@tanstack/react-query"
 import { usePathname } from "next/navigation"
 import { metrics } from "@sentry/nextjs"
 import { currentPage, type StartupStage } from "@/lib/page-performance"
-import type { LearnerStart } from "@/lib/learner-start"
+import type { LearnerStart, StartupStatus } from "@/lib/learner-start"
 
 // These first-document milestones are independent. An already-prepared page can
 // become interactive before Clerk finishes loading its browser session.
@@ -24,7 +24,14 @@ export function useStartupTiming(stage: StartupStage, ready: boolean) {
 }
 
 // Ignore speculative prefetches and background refreshes of data already on screen.
-export function PageTiming({ prepared }: { prepared?: LearnerStart }) {
+export function PageTiming({
+  prepared,
+  startupStatus,
+}: {
+  prepared?: LearnerStart
+  startupStatus: StartupStatus
+}) {
+  const [startup] = useState(startupStatus)
   const session = useSession()
   useStartupTiming("shell_mounted", true)
   useStartupTiming("session_ready", session.isLoaded)
@@ -50,10 +57,11 @@ export function PageTiming({ prepared }: { prepared?: LearnerStart }) {
         const sample = currentPage.finish(pathname, performance.now())
         if (!sample) return
         const direct = sample.attributes.kind === "pageload"
-        const attributes =
-          direct && pathname === "/dashboard"
-            ? { ...sample.attributes, dashboard_reads: String(initial?.reads ?? 0) }
-            : sample.attributes
+        const attributes = {
+          ...sample.attributes,
+          ...(direct && { startup }),
+          ...(direct && pathname === "/dashboard" && { dashboard_reads: String(initial?.reads ?? 0) }),
+        }
         metrics.distribution("sorami.page_data_ready", sample.ms, { unit: "millisecond", attributes })
         if (!direct) return
         const timing = performance.getEntriesByType("navigation")[0] as
@@ -80,6 +88,6 @@ export function PageTiming({ prepared }: { prepared?: LearnerStart }) {
       })
     })
     return () => cancelAnimationFrame(frame)
-  }, [isLoaded, loading, pathname, initial])
+  }, [isLoaded, loading, pathname, initial, startup])
   return null
 }

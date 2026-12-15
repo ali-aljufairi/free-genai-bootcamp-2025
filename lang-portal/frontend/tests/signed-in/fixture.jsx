@@ -51,7 +51,7 @@ const pages = {
   "/vocabulary": Vocabulary,
   "/settings": SettingsPage,
 }
-const startup = window.scenario.dashboardStart && Promise.resolve(window.scenario.dashboardStart)
+const startup = window.scenario.dashboardStart
 function Fixture() {
   const path = usePathname()
   const params = useMemo(() => {

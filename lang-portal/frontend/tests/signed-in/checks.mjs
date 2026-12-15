@@ -543,6 +543,7 @@ test("offline signed-in components", async (t) => {
             "sorami.dashboard_prepare",
           ],
         )
+        assert.equal(timings[2].attributes.startup, "prepared")
         assert.deepEqual(timings[3].attributes, { page: "/dashboard" })
         assert.deepEqual(timings[4].attributes, { dashboard_reads: "7" })
         assert.equal(timings[4].value, 24)
@@ -552,6 +553,27 @@ test("offline signed-in components", async (t) => {
         await expect(page.getByText("7 reviews a day")).toBeVisible()
         await page.evaluate(() => window.selectFixtureAccount("mock-learner"))
         await expect(title).toHaveText("Hello, Aki!")
+      },
+    ],
+    [
+      "a startup timeout falls back to browser data and reports only the stage",
+      { dashboardStart: "session_timeout", recordTimings: true },
+      async (page) => {
+        await visit(page, "/dashboard")
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Aki!")
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => window.timings?.find((t) => t.name === "sorami.page_data_ready")?.attributes.startup,
+            ),
+          )
+          .toBe("session_timeout")
+        const timings = await page.evaluate(() => window.timings)
+        assert.equal(
+          timings.some((t) => t.name === "sorami.dashboard_prepare"),
+          false,
+        )
+        assert.doesNotMatch(JSON.stringify(timings), /mock-learner|Aki/)
       },
     ],
     [
@@ -570,12 +592,19 @@ test("offline signed-in components", async (t) => {
     ],
     [
       "a different account cannot consume the dashboard response",
-      { dashboardStart: initialDashboard("alternate") },
+      { dashboardStart: initialDashboard("alternate"), recordTimings: true },
       async (page, scenario) => {
         scenario.dashboardStart.fetchedAt = Date.now()
         await visit(page, "/dashboard")
         await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Aki!")
         await expect(page.getByText("15 reviews a day")).toBeVisible()
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => window.timings?.find((t) => t.name === "sorami.page_data_ready")?.attributes.startup,
+            ),
+          )
+          .toBe("discarded")
         assert.equal(
           await page.evaluate(() =>
             window.calls.some((c) => c.path.endsWith("/dashboard/quick-stats?include_calendar=1")),

@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  use,
   lazy,
   useCallback,
   useEffect,
@@ -30,7 +29,7 @@ import { HideEnglish } from "@/components/study/translation"
 import { FuriganaProvider } from "@/components/study/furigana"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { useUserSettings } from "@/hooks/api/useUserSettings"
-import { seedLearner, type LearnerStart } from "@/lib/learner-start"
+import { seedLearner, type LearnerStart, type StartupFailure, type StartupStatus } from "@/lib/learner-start"
 import styles from "@/components/layout/shell.module.css"
 
 const loadCoach = () => import("@/components/coach/coach-panel")
@@ -242,14 +241,21 @@ function Content({ children }: { children: ReactNode }) {
 
 type LayoutProps = { children: ReactNode; nonce?: string }
 
+function startupOutcome(startup?: LearnerStart | StartupFailure, prepared?: LearnerStart): StartupStatus {
+  if (!startup) return "skipped"
+  if (typeof startup === "string") return startup
+  if (!prepared) return "discarded"
+  return prepared.timedOut ? "read_timeout" : "prepared"
+}
+
 export default function ClientLayout({
   children,
   nonce,
   startup,
-}: LayoutProps & { startup?: Promise<LearnerStart | undefined> }) {
-  const prepared = startup ? use(startup) : undefined
+}: LayoutProps & { startup?: LearnerStart | StartupFailure }) {
   const { userId, isLoaded } = useAuth()
-  const [initial, setInitial] = useState(prepared)
+  const [initial, setInitial] = useState(typeof startup === "object" ? startup : undefined)
+  const prepared = initial?.owner === userId ? initial : undefined
   useEffect(() => {
     if (isLoaded && initial) setInitial(undefined)
   }, [isLoaded, initial])
@@ -259,7 +265,8 @@ export default function ClientLayout({
       <AccountLayout
         key={userId ?? "visitor"}
         nonce={nonce}
-        prepared={initial?.owner === userId ? initial : undefined}
+        prepared={prepared}
+        startupStatus={startupOutcome(startup, prepared)}
       >
         {children}
       </AccountLayout>
@@ -267,7 +274,12 @@ export default function ClientLayout({
   )
 }
 
-function AccountLayout({ children, nonce, prepared }: LayoutProps & { prepared?: LearnerStart }) {
+function AccountLayout({
+  children,
+  nonce,
+  prepared,
+  startupStatus,
+}: LayoutProps & { prepared?: LearnerStart; startupStatus: StartupStatus }) {
   const { userId } = useAuth()
   const [client] = useState(() => {
     const queries = new QueryClient({
@@ -288,7 +300,7 @@ function AccountLayout({ children, nonce, prepared }: LayoutProps & { prepared?:
   }, [nonce])
   return (
     <QueryClientProvider client={client}>
-      <PageTiming prepared={prepared} />
+      <PageTiming prepared={prepared} startupStatus={startupStatus} />
       <ThemeProvider
         attribute="class"
         defaultTheme="light"
