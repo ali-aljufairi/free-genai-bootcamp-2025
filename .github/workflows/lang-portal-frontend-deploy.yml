@@ -117,40 +117,13 @@ jobs:
           ./kubectl version --client=true --output=json
           printf '%s\n' "$bin_dir" >> "$GITHUB_PATH"
 
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@v4
+      - name: Connect to the Sorami cluster
+        uses: ./.github/actions/connect-sorami-cluster
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      - name: Verify Tailscale connection
-        run: |
-          echo "Tailscale status:"
-          tailscale status
-          echo ""
-          echo "Tailscale IP:"
-          tailscale ip -4
-
-      - name: Configure kubectl for K3s via Tailscale
-        run: |
-          mkdir -p ~/.kube
-          if ! echo "${{ secrets.KUBECONFIG }}" | base64 -d > ~/.kube/config; then
-            echo "ERROR: Failed to decode KUBECONFIG secret"
-            exit 1
-          fi
-          chmod 600 ~/.kube/config
-          if [ ! -s ~/.kube/config ]; then
-            echo "ERROR: KUBECONFIG file is empty or missing"
-            exit 1
-          fi
-          echo "KUBECONFIG configured successfully"
-
-      - name: Verify Kubernetes connection
-        run: |
-          echo "Testing kubectl connection..."
-          kubectl cluster-info
-          kubectl get nodes
+          kubeconfig-base64: ${{ secrets.KUBECONFIG }}
+          resource: deployment/lang-portal-frontend
 
       - name: Configure the frontend illustration key when supplied
         env:

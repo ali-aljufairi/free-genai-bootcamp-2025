@@ -1,0 +1,61 @@
+name: Connect to the Sorami cluster
+description: Join Tailscale and verify access to a Sorami Kubernetes resource
+inputs:
+  oauth-client-id:
+    description: Tailscale OAuth client ID
+    required: true
+  oauth-secret:
+    description: Tailscale OAuth client secret
+    required: true
+  kubeconfig-base64:
+    description: Base64-encoded Kubernetes configuration
+    required: true
+  resource:
+    description: Kubernetes resource to verify in the sorami namespace (kind/name)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Join Tailscale
+      uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+      with:
+        oauth-client-id: ${{ inputs.oauth-client-id }}
+        oauth-secret: ${{ inputs.oauth-secret }}
+        tags: tag:sorami-deploy
+        log-mode: quiet
+
+    - name: Configure and verify Kubernetes access
+      shell: bash
+      env:
+        KUBECONFIG_BASE64: ${{ inputs.kubeconfig-base64 }}
+        SORAMI_RESOURCE: ${{ inputs.resource }}
+      run: |
+        set -euo pipefail
+        umask 077
+        mkdir -p "$HOME/.kube"
+        config=$(mktemp "$HOME/.kube/config.XXXXXX")
+        trap 'rm -f -- "$config"' EXIT
+
+        if ! printf '%s' "$KUBECONFIG_BASE64" | base64 --decode >"$config" 2>/dev/null || [[ ! -s "$config" ]]; then
+          echo "::error::The Kubernetes configuration is empty or could not be decoded."
+          exit 1
+        fi
+        unset KUBECONFIG_BASE64
+
+        status=0
+        detail=$(timeout --kill-after=5s 30s kubectl --kubeconfig "$config" --namespace sorami \
+          --request-timeout=15s get --output=name -- "$SORAMI_RESOURCE" 2>&1) || status=$?
+        if (( status != 0 )); then
+          case "$status:$detail" in
+            124:*|137:*|*"timeout"*|*"deadline exceeded"*) reason="Timed out. Check the private network route to the Kubernetes API." ;;
+            *"x509:"*|*"tls:"*) reason="TLS verification failed. Check certificates and the configured server name." ;;
+            *"Unauthorized"*|*"provide credentials"*|*"logged in"*) reason="Authentication failed. Check the deployment credentials." ;;
+            *"Forbidden"*) reason="The deployment identity lacks permission to read the requested resource." ;;
+            *"NotFound"*) reason="The requested resource is missing from the Sorami namespace." ;;
+            *) reason="Check the runner's kubeconfig and private Kubernetes API connection." ;;
+          esac
+          echo "::error::Kubernetes access check failed. $reason"
+          exit 1
+        fi
+
+        mv -f -- "$config" "$HOME/.kube/config"
