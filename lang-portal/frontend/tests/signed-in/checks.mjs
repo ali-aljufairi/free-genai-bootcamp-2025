@@ -13,6 +13,7 @@ import { chatCases } from "./chat.mjs"
 import { coachCases } from "./coach.mjs"
 import { sidebarCases } from "./sidebar.mjs"
 import { answerSoundCases } from "./answer-sounds.mjs"
+import { stablePracticeChecks } from "../../components/study/practice/stable-surface.browser.mjs"
 
 function initialDashboard(owner = "mock-learner") {
   return {
@@ -270,15 +271,18 @@ async function practice(page, subject) {
   await button(page, "Start review").click()
   const prompt = page.getByRole("heading", { name: /青いです/ })
   await expect(prompt).toBeVisible()
-  await expect(
-    subject === "reading" ? page.getByText("今日は晴れです。 空が青いです。", { exact: true }) : prompt,
-  ).toBeFocused()
+  await expect(prompt).toBeFocused()
   const settings = await button(page, "Practice settings").boundingBox()
   assert.ok(settings.width >= 44 && settings.height >= 44)
   await inspect(page)
+  const choice = page.getByRole("list", { name: "Answer choices" }).getByRole("button").nth(1)
+  await choice.focus()
+  const scroll = () => page.evaluate(() => [window.scrollY, document.querySelector("main").scrollTop])
+  const before = await scroll()
   await page.keyboard.press("2")
   await expect(page.getByText("Correct!", { exact: true })).toBeVisible()
-  await expect(button(page, "Save and finish")).toBeFocused()
+  await expect(choice).toBeFocused()
+  assert.deepEqual(await scroll(), before)
   await checkReviewAction(page, "Save and finish")
   await expect(button(page, "Save and finish")).toBeInViewport({ ratio: 1 })
   await page.keyboard.press("Enter")
@@ -445,6 +449,7 @@ test("offline signed-in components", async (t) => {
   const assets = await buildAssets()
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
   t.after(() => browser.close())
+  await stablePracticeChecks(t, browser, assets)
   const cases = [
     ...trialChecks,
     ...onboardingCases,

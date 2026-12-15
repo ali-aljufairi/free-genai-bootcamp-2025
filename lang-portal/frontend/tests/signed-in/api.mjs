@@ -281,7 +281,7 @@ const api = {
     if (path === "/api/flashcards/start") {
       return {
         id: 201,
-        cards: [
+        cards: window.scenario.practiceCards ?? [
           {
             id: 821,
             question: { kana: "そら", character: "空" },
@@ -302,7 +302,7 @@ const api = {
     if (/^\/api\/langportal\/(grammar|reading)\/start$/.test(path)) {
       return {
         id: 200,
-        questions: [
+        questions: window.scenario.practiceQuestions ?? [
           {
             id: 724,
             question_text: "空（　）青いです。",
