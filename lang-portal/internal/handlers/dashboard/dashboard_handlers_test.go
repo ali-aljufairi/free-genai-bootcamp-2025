@@ -566,8 +566,65 @@ func TestDashboardPostgres(t *testing.T) {
 		t.Fatalf("graded clip: %+v", done)
 	}
 	t.Run("recent scores", func(t *testing.T) { checkRecentScores(t, tx) })
+	t.Run("review schedule", func(t *testing.T) { checkReviewSchedule(t, tx) })
 	exec("DROP TABLE pg_temp.progress")
 	get(t, app, "/stats", 500, nil)
+}
+
+func checkReviewSchedule(t *testing.T, tx *gorm.DB) {
+	if err := tx.Exec(`
+		INSERT INTO user_settings VALUES (41, 'Asia/Tokyo'), (42, 'America/Los_Angeles');
+		INSERT INTO progress VALUES
+			(41, 'word', 100, 1, 1, now(), now()),
+			(41, 'word', 101, 1, 1, now(), now() + interval '2 hours'),
+			(41, 'word', 102, 1, 1, now(), NULL),
+			(41, 'grammar_question', 60, 1, 1, now(), now() + interval '24 hours'),
+			(41, 'word', 103, 1, 1, now(), now() + interval '24 hours 1 second'),
+			(42, 'word', 101, 1, 1, now(), now() + interval '1 hour'),
+			(42, 'grammar_question', 60, 1, 1, now(), now() + interval '3 hours'),
+			(42, 'word', 104, 1, 1, now(), now() + interval '5 hours');
+		INSERT INTO enhanced_study_sessions (id, user_id, session_type, ended_at, notes) VALUES
+			(301, 41, 'jlpt_practice', now(), '{"result":{"results":[{"item_id":60,"item_type":"grammar"}]}}'),
+			(302, 42, 'vocabulary_review', now(), '{"result":{"results":[{"item_id":101,"item_type":"word"}]}}'),
+			(303, 41, 'vocabulary_review', NULL, '{"result":{"results":[{"item_id":101,"item_type":"word"}]}}');
+	`).Error; err != nil {
+		t.Fatal(err)
+	}
+	var now time.Time
+	if err := tx.Raw("SELECT now()").Scan(&now).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		owner, count int64
+		wait         time.Duration
+	}{
+		{41, 2, 2 * time.Hour},
+		{42, 3, time.Hour},
+	} {
+		var stats QuickStats
+		get(t, dashboardApp(tx, tc.owner), "/stats", 200, &stats)
+		if stats.ItemsDueWithin24Hours != tc.count || stats.NextDueAt == nil || !stats.NextDueAt.Equal(now.Add(tc.wait)) {
+			t.Fatalf("learner %d schedule: %+v", tc.owner, stats)
+		}
+	}
+	for _, tc := range []struct {
+		owner   int64
+		session string
+		wait    time.Duration
+	}{
+		{41, "301", 24 * time.Hour},
+		{42, "302", time.Hour},
+		{41, "302", 0},
+		{42, "301", 0},
+		{41, "303", 0},
+	} {
+		var schedule QuickStats
+		get(t, dashboardApp(tx, tc.owner), "/stats?review_session_id="+tc.session, 200, &schedule)
+		if tc.wait == 0 && schedule.NextDueAt != nil || tc.wait > 0 && (schedule.NextDueAt == nil || !schedule.NextDueAt.Equal(now.Add(tc.wait))) {
+			t.Fatalf("learner %d, session %s: next due = %v", tc.owner, tc.session, schedule.NextDueAt)
+		}
+	}
+	get(t, dashboardApp(tx, 41), "/stats?review_session_id=invalid", 400, nil)
 }
 
 func checkRecentScores(t *testing.T, tx *gorm.DB) {

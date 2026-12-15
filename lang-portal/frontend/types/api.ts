@@ -38,6 +38,8 @@ export interface QuickStats {
   total_sessions_completed?: number
   reviews_completed_today?: number
   items_in_review?: number
+  next_due_at?: string | null
+  items_due_within_24_hours?: number
   review_counts?: ReviewCounts
 }
 

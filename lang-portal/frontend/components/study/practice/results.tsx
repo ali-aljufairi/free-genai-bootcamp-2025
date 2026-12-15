@@ -1,3 +1,4 @@
+import { SessionReviewSchedule } from "@/components/dashboard/review-schedule"
 import { LearnerMochi, EarnedPoints } from "@/components/coach/mochi-rewards"
 import Link from "next/link"
 import { Check, RotateCcw, X } from "lucide-react"
@@ -29,6 +30,7 @@ export function Results({ session, result, review, start, reset }: ResultsProps)
             {result.correct_count} of {result.total} correct
           </h2>
           {!session.prompts[0]?.clip ? <EarnedPoints points={result.correct_count + result.total} /> : null}
+          <SessionReviewSchedule sessionID={result.session_id} />
         </div>
         <LearnerMochi pose="cheer" alt="" width={175} height={155} className="w-1/3 max-w-44" />
       </div>

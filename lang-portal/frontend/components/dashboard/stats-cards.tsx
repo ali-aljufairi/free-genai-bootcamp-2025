@@ -37,7 +37,7 @@ interface StatsProps {
 export function StatsCards({ words, due, streak }: StatsProps) {
   const metrics = [
     { label: "Words studied", value: words, illustration: book },
-    { label: "Reviews due", value: due, illustration: target },
+    { label: "Due now", value: due, illustration: target },
     { label: "Day streak", value: streak, illustration: trophy },
   ]
 

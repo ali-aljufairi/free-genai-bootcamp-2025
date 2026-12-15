@@ -26,7 +26,14 @@ import { activityLimit } from "@/lib/learner-start"
 import { useLastIntroduction } from "@/components/learn/completion"
 import { lessons } from "@/lib/intro-lessons"
 import { ActivityFeed } from "./activity-feed"
-import { activityResult, dailyReviewGoal, nextStudy, reviewPath } from "./dashboard-data"
+import {
+  activityResult,
+  dailyReviewGoal,
+  isCount,
+  nextStudy,
+  relativeReviewDay,
+  reviewPath,
+} from "./dashboard-data"
 import { DashboardSkeleton } from "./dashboard-skeleton"
 import { StatsCards } from "./stats-cards"
 import { StudyAction } from "./study-action"
@@ -76,11 +83,16 @@ function Overview({ name }: { name: string | null }) {
   const target = settings.data?.daily_review_target
   const last = items?.[0]
   const firstVisit =
-    sessions === 0 &&
     words === 0 &&
     due === 0 &&
-    activity.data?.items.length === 0 &&
+    (reviews?.total_sessions_completed ??
+      items?.filter(({ description }) => description === "Completed").length) === 0 &&
     calendar.data?.dates.length === 0
+  const nextReviewDay = due === 0 && relativeReviewDay(reviews?.next_due_at, settings.data?.timezone)
+  const upcoming = reviews?.items_due_within_24_hours
+  const reviewMessage = nextReviewDay
+    ? `Next review: ${nextReviewDay}${isCount(upcoming) && upcoming > 0 ? ` · ${upcoming.toLocaleString("en")} ${upcoming === 1 ? "item" : "items"} due within 24 hours` : ""}`
+    : undefined
   const introduction = useLastIntroduction()
   const action = nextStudy({
     completedIntroduction: introduction,
@@ -107,7 +119,13 @@ function Overview({ name }: { name: string | null }) {
               "!"
             )}
           </h1>
-          <p>{stats.isLoading ? "Checking your reviews…" : action.message}</p>
+          <p>
+            {firstVisit
+              ? "Reviews start after you study. Words you practise come back for review."
+              : stats.isLoading
+                ? "Checking your reviews…"
+                : (reviewMessage ?? action.message)}
+          </p>
           <div className={styles.actions}>
             <StudyAction target={action} className={styles.cta}>
               {action.label} <ArrowRight aria-hidden="true" />
@@ -152,7 +170,10 @@ function Overview({ name }: { name: string | null }) {
           <StudyLink className={styles.row} href="/onboarding">
             <SlidersHorizontal aria-hidden="true" />
             <span>
-              <strong>{level ? `JLPT N${level}` : "Learning preferences"}</strong>
+              <strong>
+                {target ? "Daily review goal" : "Learning preferences"}
+                {level ? ` · JLPT N${level}` : null}
+              </strong>
               <span>{dailyReviewGoal(target, reviews?.reviews_completed_today)}</span>
             </span>
             <span className={styles.rowLink}>
