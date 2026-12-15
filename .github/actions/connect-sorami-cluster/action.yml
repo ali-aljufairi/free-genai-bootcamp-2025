@@ -42,9 +42,19 @@ runs:
         fi
         unset KUBECONFIG_BASE64
 
-        if ! timeout --kill-after=5s 30s kubectl --kubeconfig "$config" --namespace sorami \
-          --request-timeout=15s get --output=name -- "$SORAMI_RESOURCE" >/dev/null 2>&1; then
-          echo "::error::The Kubernetes access check failed for the Sorami resource."
+        status=0
+        detail=$(timeout --kill-after=5s 30s kubectl --kubeconfig "$config" --namespace sorami \
+          --request-timeout=15s get --output=name -- "$SORAMI_RESOURCE" 2>&1) || status=$?
+        if (( status != 0 )); then
+          case "$status:$detail" in
+            124:*|137:*|*"timeout"*|*"deadline exceeded"*) reason="Timed out. Check the private network route to the Kubernetes API." ;;
+            *"x509:"*|*"tls:"*) reason="TLS verification failed. Check certificates and the configured server name." ;;
+            *"Unauthorized"*|*"provide credentials"*|*"logged in"*) reason="Authentication failed. Check the deployment credentials." ;;
+            *"Forbidden"*) reason="The deployment identity lacks permission to read the requested resource." ;;
+            *"NotFound"*) reason="The requested resource is missing from the Sorami namespace." ;;
+            *) reason="Check the runner's kubeconfig and private Kubernetes API connection." ;;
+          esac
+          echo "::error::Kubernetes access check failed. $reason"
           exit 1
         fi
 
