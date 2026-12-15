@@ -764,6 +764,44 @@ test("offline signed-in components", async (t) => {
       {},
       (page) => flashcards(page, subject),
     ]),
+    [
+      "course picker keeps All units above the order from the API",
+      { courseUnits: [1, 2, 10, 13].map((id) => ({ id, name: `Unit ${id}`, path: String(id) })) },
+      async (page) => {
+        await visit(page, "/study/courses")
+        await page.getByRole("combobox", { name: "Course", exact: true }).selectOption("1")
+        await expect(
+          page.getByRole("combobox", { name: "Unit", exact: true }).getByRole("option"),
+        ).toHaveText(["All units", "Unit 1", "Unit 2", "Unit 10", "Unit 13"])
+      },
+    ],
+    [
+      "Flashcards links to the named vocabulary and kanji practice activities",
+      {},
+      async (page) => {
+        await visit(page, "/study/flashcards")
+        const main = page.getByRole("main")
+        const vocabulary = main.getByRole("link", { name: /Vocabulary practice/ })
+        await expect(vocabulary).toHaveAttribute("href", "/study/words")
+        await expect(main.getByRole("link", { name: /Kanji practice/ })).toHaveAttribute(
+          "href",
+          "/study/kanji",
+        )
+        await vocabulary.click()
+        await expect(page).toHaveURL(origin + "/study/words")
+      },
+    ],
+    [
+      "Study planner states when the plan will be emailed and available to read",
+      { email: "learner@sorami.example" },
+      async (page) => {
+        await visit(page, "/study/agent/planner-fixture")
+        await expect(button(page, "Create and email plan")).toBeEnabled()
+        await expect(page.getByText("learner@sorami.example")).toBeVisible()
+        await expect(page.getByText(/You can read it here after sending/)).toBeVisible()
+        assert.equal(await page.evaluate(() => window.calls.some((call) => call.method === "post")), false)
+      },
+    ],
     ["new free learner", { plan: "free", firstVisit: true }, firstVisit],
     [
       "former subscriber with due items",

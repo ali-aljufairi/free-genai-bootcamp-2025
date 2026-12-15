@@ -3,8 +3,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react"
 import { SubscriptionGate } from "@/components/subscription/subscription-gate"
 
 const paths = [
-  ["words", "言葉", "Vocabulary", "Read a word and recall its meaning."],
-  ["kanji", "漢字", "Kanji", "Match characters with readings and meanings."],
+  ["words", "言葉", "Vocabulary practice", "Read a word and recall its meaning."],
+  ["kanji", "漢字", "Kanji practice", "Match characters with readings and meanings."],
 ]
 
 export default function FlashcardsPage() {

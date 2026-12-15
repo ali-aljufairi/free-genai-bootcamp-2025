@@ -10,7 +10,17 @@ import { InlineError, LibraryLoading, LibraryState } from "@/components/vocabula
 import { positiveInteger } from "@/components/vocabulary/library-navigation"
 import styles from "@/components/vocabulary/library.module.css"
 import { GrammarExampleList } from "./GrammarExampleList"
+import { GrammarStructure } from "./GrammarStructure"
 import grammar from "./grammar.module.css"
+
+function UsageParagraphs({ text }: { text: string }) {
+  const paragraphs = text
+    .trim()
+    .split(
+      /\r?\n|(?<=[.!?])(?=[A-Z](?:[a-z]|\s)|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])|(?<=[。！？])(?=[A-Z](?:[a-z]|\s))/u,
+    )
+  return paragraphs.filter(Boolean).map((paragraph, index) => <p key={index}>{paragraph}</p>)
+}
 
 export function GrammarDetail() {
   const params = useParams<{ id: string }>()
@@ -117,7 +127,10 @@ function Point({
       {structure && (
         <section className={grammar.section}>
           <h2>Structure</h2>
-          <p className="max-w-prose text-lg leading-relaxed whitespace-pre-line text-primary">{structure}</p>
+          <GrammarStructure
+            structure={structure}
+            className="max-w-prose text-lg leading-relaxed text-primary"
+          />
         </section>
       )}
 
@@ -129,13 +142,15 @@ function Point({
         <section className={grammar.section}>
           <h2>Usage notes</h2>
           <div className="max-w-prose space-y-5 text-lg leading-relaxed">
-            {details?.notes && <p className="whitespace-pre-line">{details.notes}</p>}
+            {details?.notes && <UsageParagraphs text={details.notes} />}
             {!!details?.caution?.length && (
               <div className="border-l-2 border-[var(--sun)] pl-4">
                 <h3 className="font-semibold">Watch out for</h3>
                 <ul className="list-disc space-y-2 pl-5">
                   {details.caution.map((note, index) => (
-                    <li key={index}>{note}</li>
+                    <li key={index} className="space-y-2">
+                      <UsageParagraphs text={note} />
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -143,7 +158,9 @@ function Point({
             {details?.fun_fact && (
               <div>
                 <h3 className="font-semibold text-primary">Did you know?</h3>
-                <p>{details.fun_fact}</p>
+                <div className="space-y-2">
+                  <UsageParagraphs text={details.fun_fact} />
+                </div>
               </div>
             )}
           </div>

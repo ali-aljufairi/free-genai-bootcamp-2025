@@ -27,7 +27,7 @@ export function library(user, created_at) {
           created_at,
         },
       ]
-  const points = [
+  const points = window.scenario.grammarSamples ?? [
     { id: 71, key: "です", base_form: "です", level: "N5", structure: "Noun + です", is_learned: false },
     { id: 73, key: "〜ながら", base_form: "ながら", level: "N4", structure: null, is_learned: true },
   ]
@@ -51,7 +51,7 @@ export function library(user, created_at) {
               readings: [{ kanji: "山", reading: "やま", position: 0 }],
               details: { meaning: "A polite ending.", notes: null, caution: null, fun_fact: null },
             }
-          : { ...point, examples: null, readings: null, details: null }
+          : { ...point, examples: null, readings: null, details: point.details ?? null }
       if (missingStatus) delete result.is_learned
       return result
     }
