@@ -71,7 +71,11 @@ function Fixture() {
       </ClientLayout>
     )
   const Page = /^\/grammar\/[^/]+$/.test(path) ? GrammarPoint : pages[path]
-  return <ClientLayout>{Page ? <Page /> : <h1>Destination reached</h1>}</ClientLayout>
+  return (
+    <ClientLayout dashboard={window.scenario.dashboardStart}>
+      {Page ? <Page /> : <h1>Destination reached</h1>}
+    </ClientLayout>
+  )
 }
 
 async function start() {

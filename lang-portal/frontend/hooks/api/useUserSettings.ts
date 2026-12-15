@@ -3,6 +3,12 @@
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApiClient } from "@/hooks/useApiClient"
+import {
+  dashboardNameKey,
+  dashboardProfilePath,
+  settingsKey,
+  type DashboardStart,
+} from "@/lib/dashboard-start"
 import type { UserProfile } from "./useGroup"
 
 export type UserSettings = UserProfile["settings"]
@@ -16,7 +22,21 @@ export type SettingsPatch = Partial<
 const profileUrl = "/api/langportal/users/me"
 const settingsUrl = `${profileUrl}/settings`
 const profileKey = (userId: string | null | undefined) => ["user", "profile", userId] as const
-const settingsKey = (userId: string | null | undefined) => ["user", "settings", userId] as const
+
+export function useDashboardName() {
+  const { isSignedIn, userId } = useAuth()
+  const client = useApiClient()
+  return useQuery({
+    queryKey: dashboardNameKey(userId),
+    queryFn: async ({ signal }) => {
+      const profile = await client.get<NonNullable<DashboardStart["profile"]>>(dashboardProfilePath, {
+        signal,
+      })
+      return profile.user.display_name ?? null
+    },
+    enabled: !!isSignedIn,
+  })
+}
 
 export function useUserSettings() {
   const { isSignedIn, userId } = useAuth()
@@ -85,8 +105,12 @@ export function useUpdateDisplayName() {
       return client.put<UserProfile["user"]>(profileUrl, { display_name: name.trim() })
     },
     onSuccess: async (user) => {
-      await cache.cancelQueries({ queryKey: profileKey(userId) })
+      await Promise.all([
+        cache.cancelQueries({ queryKey: profileKey(userId) }),
+        cache.cancelQueries({ queryKey: dashboardNameKey(userId) }),
+      ])
       if (clerk.user?.id !== userId) return
+      cache.setQueryData(dashboardNameKey(userId), user.display_name ?? null)
       cache.setQueryData<UserProfile>(profileKey(userId), (profile) =>
         profile?.user.id === user.id
           ? { ...profile, user: { ...profile.user, display_name: user.display_name } }

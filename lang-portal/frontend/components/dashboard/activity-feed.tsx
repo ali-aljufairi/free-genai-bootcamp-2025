@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowUpRight, ChevronDown } from "lucide-react"
 import type { useActivityDates } from "@/hooks/api/useDashboard"
@@ -16,17 +16,25 @@ type ActivityProps = {
   subscribed: boolean
 }
 
-const timestamp = new Intl.DateTimeFormat("en", {
+const format: Intl.DateTimeFormatOptions = {
   month: "short",
   day: "numeric",
   year: "numeric",
   hour: "numeric",
   minute: "2-digit",
-})
+}
+const timestamp = new Intl.DateTimeFormat("en", format)
+const utcTimestamp = new Intl.DateTimeFormat("en", { ...format, timeZone: "UTC" })
+const subscribe = () => () => {}
 
 export function ActivityFeed({ items, loading, calendar, sessions, completed, subscribed }: ActivityProps) {
   const [showCalendar, setShowCalendar] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const clock = useSyncExternalStore(
+    subscribe,
+    () => timestamp,
+    () => utcTimestamp,
+  )
   const preview = 4
 
   return (
@@ -82,7 +90,7 @@ export function ActivityFeed({ items, loading, calendar, sessions, completed, su
                   <StudyAction target={subscribed ? item : null} className={styles.row}>
                     <span>
                       <strong>{item.title}</strong>
-                      <time dateTime={item.created_at}>{timestamp.format(new Date(item.created_at))}</time>
+                      <time dateTime={item.created_at}>{clock.format(new Date(item.created_at))}</time>
                     </span>
                     {item.result && <span className={styles.result}>{item.result}</span>}
                     {subscribed && (

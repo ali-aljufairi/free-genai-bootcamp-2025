@@ -3,12 +3,13 @@
 import { useAuth } from "@clerk/nextjs"
 import { queryOptions, useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api-client"
+import { dashboardKey } from "@/lib/dashboard-start"
 import { inlineReadings, useFuriganaMode } from "@/components/study/furigana"
 import { learningSummary } from "@/lib/learning-summary"
 import { useApiClient } from "@/hooks/useApiClient"
 import { createApiService } from "@/services/api"
 import {
-  isCount,
+  normalizeProgress,
   normalizeActivities,
   normalizeDates,
   normalizeStats,
@@ -21,7 +22,7 @@ function useDashboardQuery<T>(key: string, load: (api: DashboardApi) => Promise<
   const client = useApiClient()
 
   return useQuery({
-    queryKey: ["dashboard", userId, key],
+    queryKey: dashboardKey(userId, key),
     queryFn: () => load(createApiService(client).dashboard),
     enabled: isLoaded && isSignedIn && !!userId,
     staleTime: 30_000,
@@ -61,17 +62,7 @@ export function useQuickStats() {
 }
 
 export function useStudyProgress() {
-  return useDashboardQuery("study-progress", async (api) => {
-    const progress = await api.getStudyProgress()
-    if (
-      !isCount(progress.total_words_studied) ||
-      !isCount(progress.total_available_words) ||
-      progress.total_words_studied > progress.total_available_words
-    ) {
-      throw new Error("Invalid vocabulary progress")
-    }
-    return progress
-  })
+  return useDashboardQuery("study-progress", async (api) => normalizeProgress(await api.getStudyProgress()))
 }
 
 export function useActivityDates() {

@@ -1,7 +1,7 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { useUser } from "@clerk/nextjs"
+import { useAuth, useUser } from "@clerk/nextjs"
 import { LearnerMochi, useMochi } from "@/components/coach/mochi-rewards"
 import { StudyLink } from "@/components/study-session/study-link"
 import {
@@ -21,7 +21,8 @@ import {
   useRecentActivities,
   useStudyProgress,
 } from "@/hooks/api/useDashboard"
-import { useAccountProfile, useUserSettings } from "@/hooks/api/useUserSettings"
+import { useDashboardName, useUserSettings } from "@/hooks/api/useUserSettings"
+import { activityLimit } from "@/lib/dashboard-start"
 import { useLastIntroduction } from "@/components/learn/completion"
 import { lessons } from "@/lib/intro-lessons"
 import { ActivityFeed } from "./activity-feed"
@@ -31,14 +32,13 @@ import { StatsCards } from "./stats-cards"
 import { StudyAction } from "./study-action"
 import styles from "./dashboard.module.css"
 
-const activityLimit = 20
-
 export function Dashboard() {
-  const { isLoaded, user } = useUser()
+  const { isLoaded, userId, isSignedIn } = useAuth()
+  const { user } = useUser()
   if (!isLoaded) return <DashboardSkeleton />
-  if (!user) return null
+  if (!isSignedIn || !userId) return null
 
-  return <Overview key={user.id} name={user.firstName || user.username} />
+  return <Overview key={userId} name={user?.id === userId ? user.firstName || user.username : null} />
 }
 
 function Overview({ name }: { name: string | null }) {
@@ -46,7 +46,7 @@ function Overview({ name }: { name: string | null }) {
   const history = useLearningHistoryQuery()
   const { hasActiveSubscription } = useSubscription()
   const { query: rewards, customize } = useMochi()
-  const profile = useAccountProfile()
+  const profile = useDashboardName()
   const settings = useUserSettings()
   const stats = useQuickStats()
   const progress = useStudyProgress()
@@ -63,7 +63,7 @@ function Overview({ name }: { name: string | null }) {
     { label: "calendar", query: calendar },
   ].filter(({ query }) => query.isError || query.isPaused)
 
-  const savedName = profile.data?.user?.display_name?.trim()
+  const savedName = profile.data?.trim()
   const displayName = savedName && savedName !== "User" ? savedName : name
   const words = progress.data?.total_words_studied
   const available = progress.data?.total_available_words

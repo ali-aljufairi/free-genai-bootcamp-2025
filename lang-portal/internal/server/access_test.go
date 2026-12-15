@@ -172,6 +172,32 @@ func TestRequireValidMappedAccount(t *testing.T) {
 	}
 }
 
+func TestDashboardProfileProjection(t *testing.T) {
+	f := newAccessFixture(t)
+	const path = "/users/me?view=dashboard&user_id=22"
+	f.request(t, "", "GET", path, "", 401)
+	for _, tc := range []struct {
+		subject string
+		id      int64
+		goal    int
+	}{{"user_one", 11, 15}, {"user_two", 22, 30}} {
+		token := f.bearer(t, tc.subject, nil)
+		data := f.request(t, token, "GET", path, "", 200)
+		var result struct {
+			User     map[string]any      `json:"user"`
+			Settings models.UserSettings `json:"settings"`
+		}
+		if err := json.Unmarshal(data, &result); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := result.User["display_name"]; !ok || len(result.User) != 1 ||
+			result.Settings.UserID != tc.id || result.Settings.DailyReviewTarget != tc.goal ||
+			strings.Contains(string(data), `"roles"`) || strings.Contains(string(data), `"subscription"`) {
+			t.Fatal("unexpected dashboard profile or owner")
+		}
+	}
+}
+
 func TestProfileAndSettingsOwnership(t *testing.T) {
 	f := newAccessFixture(t)
 	a, b := f.bearer(t, "user_one", nil), f.bearer(t, "user_two", nil)

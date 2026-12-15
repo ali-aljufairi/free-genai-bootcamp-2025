@@ -13,6 +13,30 @@ import { coachCases } from "./coach.mjs"
 import { sidebarCases } from "./sidebar.mjs"
 import { answerSoundCases } from "./answer-sounds.mjs"
 
+function initialDashboard(owner = "mock-learner") {
+  return {
+    owner,
+    fetchedAt: Date.now(),
+    profile: {
+      user: { display_name: "Haru" },
+      settings: {
+        user_id: 42,
+        daily_review_target: 24,
+        current_jlpt_level: 3,
+        hide_english: false,
+        ui_language: "en",
+        timezone: "UTC",
+      },
+    },
+    plan: { plan: "pro" },
+    rewards: { headwear: "none", neckwear: "none", points: 4, items: [] },
+    stats: { total_study_sessions: 7, items_in_review: 3, study_streak_days: 1, reviews_completed_today: 5 },
+    progress: { total_words_studied: 33, total_available_words: 100 },
+    calendar: { today: "2026-01-03", dates: ["2026-01-03"] },
+    recent: { items: [], total: 0 },
+  }
+}
+
 async function dashboard(page) {
   await visit(page, "/dashboard")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Aki!")
@@ -427,6 +451,53 @@ test("offline signed-in components", async (t) => {
     ...sidebarCases,
     ...answerSoundCases,
     ["dashboard, keyboard skip and calendar", { reviewsToday: 7 }, dashboard],
+    [
+      "a prepared dashboard needs no browser reads and is discarded on account change",
+      { dashboardStart: initialDashboard() },
+      async (page, scenario) => {
+        scenario.dashboardStart.fetchedAt = Date.now()
+        await visit(page, "/dashboard")
+        const title = page.getByRole("heading", { level: 1 })
+        await expect(title).toHaveText("Hello, Haru!")
+        await expect(page.getByText("5 of 24 reviews today")).toBeVisible()
+        await button(page, "Calendar").click()
+        await expect(page.getByRole("cell")).toHaveCount(28)
+        assert.deepEqual(await page.evaluate(() => window.calls), [])
+        await page.evaluate(() => window.selectFixtureAccount("alternate"))
+        await expect(title).toHaveText("Hello, Ren!")
+        await expect(page.getByText("7 reviews a day")).toBeVisible()
+        await page.evaluate(() => window.selectFixtureAccount("mock-learner"))
+        await expect(title).toHaveText("Hello, Aki!")
+      },
+    ],
+    [
+      "a partial dashboard only requests the missing section",
+      { dashboardStart: initialDashboard() },
+      async (page, scenario) => {
+        scenario.dashboardStart.fetchedAt = Date.now()
+        delete scenario.dashboardStart.stats
+        await visit(page, "/dashboard")
+        await expect(page.getByText("24 reviews a day")).toBeVisible()
+        await expect(link(page, "Review now")).toBeVisible()
+        assert.deepEqual(await page.evaluate(() => window.calls.map((c) => c.path)), [
+          "/api/langportal/dashboard/quick-stats",
+        ])
+      },
+    ],
+    [
+      "a different account cannot consume the dashboard response",
+      { dashboardStart: initialDashboard("alternate") },
+      async (page, scenario) => {
+        scenario.dashboardStart.fetchedAt = Date.now()
+        await visit(page, "/dashboard")
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Aki!")
+        await expect(page.getByText("15 reviews a day")).toBeVisible()
+        assert.equal(
+          await page.evaluate(() => window.calls.some((c) => c.path.endsWith("/dashboard/quick-stats"))),
+          true,
+        )
+      },
+    ],
     ["study filters, reorder and session links", {}, study],
     ["custom practice and keeping an answered set", {}, changedSettings],
     ["command navigation", {}, navigation],

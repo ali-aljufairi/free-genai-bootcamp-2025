@@ -21,6 +21,7 @@ import { HideEnglish } from "@/components/study/translation"
 import { FuriganaProvider } from "@/components/study/furigana"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { useUserSettings } from "@/hooks/api/useUserSettings"
+import { seedDashboard, type DashboardStart } from "@/lib/dashboard-start"
 import styles from "@/components/layout/shell.module.css"
 
 const marketing = ["/", "/pricing", "/business-info", "/terms", "/privacy"]
@@ -218,38 +219,50 @@ function Content({ children }: { children: ReactNode }) {
   )
 }
 
-export default function ClientLayout({ children, nonce }: { children: ReactNode; nonce?: string }) {
-  const { userId } = useAuth()
+type LayoutProps = { children: ReactNode; nonce?: string; dashboard?: DashboardStart }
+
+export default function ClientLayout({ children, nonce, dashboard }: LayoutProps) {
+  const { userId, isLoaded } = useAuth()
+  const [initial, setInitial] = useState(dashboard)
+  useEffect(() => {
+    if (isLoaded && initial) setInitial(undefined)
+  }, [isLoaded, initial])
   return (
     <>
       <PostHogUserIdentity />
-      <AccountLayout key={userId ?? "visitor"} nonce={nonce}>
+      <AccountLayout
+        key={userId ?? "visitor"}
+        nonce={nonce}
+        dashboard={initial?.owner === userId ? initial : undefined}
+      >
         {children}
       </AccountLayout>
     </>
   )
 }
 
-function AccountLayout({ children, nonce }: { children: ReactNode; nonce?: string }) {
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 30_000,
-            retry: (failures, error) =>
-              failures < 1 && ![400, 401, 403, 404, 409].includes((error as { status?: number }).status ?? 0),
-          },
-          mutations: { retry: false },
+function AccountLayout({ children, nonce, dashboard }: LayoutProps) {
+  const { userId } = useAuth()
+  const [client] = useState(() => {
+    const queries = new QueryClient({
+      defaultOptions: {
+        queries: {
+          staleTime: 30_000,
+          retry: (failures, error) =>
+            failures < 1 && ![400, 401, 403, 404, 409].includes((error as { status?: number }).status ?? 0),
         },
-      }),
-  )
+        mutations: { retry: false },
+      },
+    })
+    if (dashboard && userId) seedDashboard(queries, userId, dashboard)
+    return queries
+  })
   useEffect(() => {
     if (nonce) (window as Window & { __cspNonce?: string }).__cspNonce = nonce
   }, [nonce])
   return (
     <QueryClientProvider client={client}>
-      <PageTiming />
+      <PageTiming dashboard={dashboard} />
       <ThemeProvider
         attribute="class"
         defaultTheme="light"
