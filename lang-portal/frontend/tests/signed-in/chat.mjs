@@ -80,7 +80,87 @@ async function tutorHistory(page) {
   await inspect(page)
 }
 
+export async function openTutorFormatting(page, dark) {
+  const messages = [
+    {
+      id: "table",
+      role: "assistant",
+      content: [
+        "### Grammar explanation",
+        "",
+        "| Particle | Basic form | When to use it |",
+        "| --- | --- | --- |",
+        "| は | Noun + は | Introduce the topic.<br>Contrast two things. |",
+        "| が | Noun + が | Identify the subject.<br />Answer who or what. |",
+      ].join("\n"),
+    },
+    {
+      id: "text",
+      role: "assistant",
+      content:
+        "Use **は** for the topic.<BR/>Use **が** for new information. The code `<br>` stays literal. <img src=x>",
+    },
+  ]
+  await page.addInitScript(
+    ({ dark, messages }) => {
+      localStorage.setItem("theme", dark ? "dark" : "light")
+      sessionStorage.setItem(
+        "sorami:unsaved-chat:mock-learner:chat-fixture",
+        JSON.stringify({
+          session_id: "chat-fixture",
+          model_used: "balanced",
+          prompt_used: "Grammar-Explainer",
+          messages,
+        }),
+      )
+    },
+    { dark, messages },
+  )
+  await visit(page, chatPath)
+  await expect(page.getByRole("table")).toBeVisible()
+}
+
+async function tutorFormatting(page) {
+  const phone = page.viewportSize().width < 640
+  await page.setViewportSize(phone ? { width: 320, height: 720 } : { width: 1280, height: 850 })
+  await openTutorFormatting(page, phone)
+  const log = page.getByRole("log", { name: "Conversation" })
+  const table = log.getByRole("table")
+  await expect(table.locator("br")).toHaveCount(2)
+  await expect(log.locator("p br")).toHaveCount(1)
+  await expect(log.locator("code")).toHaveText("<br>")
+  await expect(log.locator("img")).toHaveCount(0)
+  const borders = await table.evaluate((el) => {
+    const expected = getComputedStyle(el).getPropertyValue("--border").trim()
+    const sample = document.createElement("div")
+    sample.style.borderColor = expected
+    document.body.append(sample)
+    const color = getComputedStyle(sample).borderTopColor
+    sample.remove()
+    return [
+      getComputedStyle(el).borderTopColor,
+      getComputedStyle(el.querySelector("td")).borderTopColor,
+      color,
+    ]
+  })
+  assert.equal(borders[0], borders[2])
+  assert.equal(borders[1], borders[2])
+  const scroller = log.getByRole("region", { name: "Table" })
+  if (phone) {
+    assert.ok(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth))
+    await scroller.focus()
+    await scroller.press("ArrowRight")
+    await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+  } else {
+    await expect(button(page, "Collapse sidebar")).toHaveAttribute("aria-expanded", "true")
+    assert.ok((await table.getByRole("columnheader", { name: "Particle" }).boundingBox()).width >= 112)
+    assert.ok((await table.getByRole("columnheader", { name: "Basic form" }).boundingBox()).width >= 144)
+  }
+  await inspect(page)
+}
+
 export const chatCases = [
   ["Chat tutor uses the available workspace and keeps Send clear of Mochi", {}, tutorLayout],
   ["Chat tutor scrolls long messages independently in dark mode", {}, tutorHistory],
+  ["Chat tutor renders safe line breaks and scrollable tables", {}, tutorFormatting],
 ]

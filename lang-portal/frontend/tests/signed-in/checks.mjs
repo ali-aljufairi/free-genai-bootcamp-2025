@@ -421,13 +421,58 @@ async function changedSettings(page) {
   await page.getByLabel("Meaning").selectOption("hide")
   await expect(button(page, "Start practice")).toBeDisabled()
   await page.getByLabel("Meaning").selectOption("ask")
+  await page.getByLabel("Time target per question").selectOption("10")
+  await expect(button(page, "Start practice")).toBeInViewport({ ratio: 1 })
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
   await button(page, "Start practice").click()
+  const settings = button(page, "Practice settings")
+  const timer = page.getByRole("timer")
+  await expect(timer).toHaveText("10s")
+  await page.clock.runFor(2100)
+  await expect(timer).toHaveText("8s")
+  await settings.click()
+  await expect(page.getByRole("heading", { name: "Practice settings" })).toBeFocused()
+  await page.clock.runFor(3000)
+  await expect(timer).toHaveText(/8s$/)
+  await page.keyboard.press("1")
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeFocused()
+  await expect(page.getByText("1 of 1", { exact: true })).toBeVisible()
+  await expect(timer).toHaveText("8s")
+  await page.clock.runFor(1000)
+  await expect(timer).toHaveText("7s")
+  await settings.click()
+  await page.getByLabel("Time target per question").selectOption("20")
+  await button(page, "Resume").click()
+  await expect(timer).toHaveText("17s")
+  await page.clock.resume()
   await page.getByRole("button", { name: /Earth/ }).click()
-  await button(page, "Practice settings").click()
+  await settings.click()
+  await expect(page.getByText(/You’ve answered 1 of 1.*discards those answers/)).toBeVisible()
+  await page.getByText("Practice options", { exact: true }).evaluate((summary) => summary.click())
+  const originalViewport = page.viewportSize()
+  for (const [width, height] of [
+    [390, 664],
+    [1024, 768],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.locator("main").evaluate((main) => {
+      main.scrollTop = 0
+    })
+    await expect(button(page, "Resume")).toBeInViewport({ ratio: 1 })
+    await expect(button(page, "Start new set")).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize(originalViewport)
   await page.getByLabel("Session length").selectOption("20")
-  await button(page, "Apply settings").click()
+  await button(page, "Start new set").click()
   await expect(page.getByRole("alertdialog")).toBeVisible()
   await button(page, "Keep this set").click()
+  await expect(page.getByText("The answer is Sky.")).toBeVisible()
+  await settings.click()
+  await expect(page.getByLabel("Session length")).toHaveValue("5")
+  await button(page, "Resume").click()
   await expect(page.getByText("The answer is Sky.")).toBeVisible()
   await button(page, "Save and finish").click()
   await expect(page.getByText("0 of 1 correct")).toBeVisible()
@@ -769,6 +814,44 @@ test("offline signed-in components", async (t) => {
       {},
       (page) => flashcards(page, subject),
     ]),
+    [
+      "course picker keeps All units above the order from the API",
+      { courseUnits: [1, 2, 10, 13].map((id) => ({ id, name: `Unit ${id}`, path: String(id) })) },
+      async (page) => {
+        await visit(page, "/study/courses")
+        await page.getByRole("combobox", { name: "Course", exact: true }).selectOption("1")
+        await expect(
+          page.getByRole("combobox", { name: "Unit", exact: true }).getByRole("option"),
+        ).toHaveText(["All units", "Unit 1", "Unit 2", "Unit 10", "Unit 13"])
+      },
+    ],
+    [
+      "Flashcards links to the named vocabulary and kanji practice activities",
+      {},
+      async (page) => {
+        await visit(page, "/study/flashcards")
+        const main = page.getByRole("main")
+        const vocabulary = main.getByRole("link", { name: /Vocabulary practice/ })
+        await expect(vocabulary).toHaveAttribute("href", "/study/words")
+        await expect(main.getByRole("link", { name: /Kanji practice/ })).toHaveAttribute(
+          "href",
+          "/study/kanji",
+        )
+        await vocabulary.click()
+        await expect(page).toHaveURL(origin + "/study/words")
+      },
+    ],
+    [
+      "Study planner states when the plan will be emailed and available to read",
+      { email: "learner@sorami.example" },
+      async (page) => {
+        await visit(page, "/study/agent/planner-fixture")
+        await expect(button(page, "Create and email plan")).toBeEnabled()
+        await expect(page.getByText("learner@sorami.example")).toBeVisible()
+        await expect(page.getByText(/You can read it here after sending/)).toBeVisible()
+        assert.equal(await page.evaluate(() => window.calls.some((call) => call.method === "post")), false)
+      },
+    ],
     ["new free learner", { plan: "free", firstVisit: true }, firstVisit],
     [
       "former subscriber with due items",

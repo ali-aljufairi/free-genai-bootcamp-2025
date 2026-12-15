@@ -86,6 +86,18 @@ class WritingGroqTests(unittest.TestCase):
         self.assertEqual(self.requests[0]["response_format"], {"type": "json_object"})
         self.assertNotIn("response_format", self.requests[-1])
 
+    def test_chikuchiku_uses_the_prickling_example(self):
+        app = self.app()
+        for word in ("ちくちく", "ちくちくと"):
+            with self.subTest(word=word):
+                sentence = app.generate_sentence({"japanese": word})
+                self.assertIn(word, sentence)
+                self.assertEqual(
+                    app.current_sentence_data.english,
+                    "My skin prickles when I wear this sweater.",
+                )
+        self.check_requests(0)
+
     def test_word_and_sentence_feedback_use_only_final_content(self):
         app = self.app()
         self.answers = [

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, ChevronDown, SlidersHorizontal } from "lucide-react"
+import { useLayoutEffect, useRef } from "react"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { useAuth } from "@clerk/nextjs"
 import { coursesQuery, groupsQuery } from "@/hooks/api/study-queries"
@@ -8,6 +9,7 @@ import { createApiService } from "@/services/api"
 import { PARTS_OF_SPEECH, PART_OF_SPEECH_LABELS } from "@/types/pos-enum"
 import { cardFields, questionTypes, type Preferences } from "./preferences"
 import { subjects, type Subject } from "./session"
+import styles from "./settings-layout.module.css"
 
 type SetupProps = {
   settingsOnly?: boolean
@@ -17,17 +19,16 @@ type SetupProps = {
   draft: Preferences
   update: (changes: Partial<Preferences>) => void
   onStart: () => void
-  onResume?: () => void
+  panel?: { answered: number; total: number; onResume: () => void }
   pending: boolean
   error?: string
 }
 
 const control =
   "mt-1 block h-11 w-full min-w-0 truncate rounded-sm border border-border bg-background px-3 font-normal text-foreground"
-const group = "grid min-w-0 gap-4 sm:grid-cols-2"
 const label = "block min-w-0 text-sm font-medium text-muted-foreground"
 const toggle =
-  "relative min-h-11 px-0.5 text-base font-medium text-muted-foreground hover:text-primary aria-pressed:font-bold aria-pressed:text-primary aria-pressed:after:absolute aria-pressed:after:inset-x-0 aria-pressed:after:bottom-0 aria-pressed:after:h-0.5 aria-pressed:after:bg-primary"
+  "relative min-h-11 min-w-11 px-1 text-base font-medium text-muted-foreground hover:text-primary aria-pressed:font-bold aria-pressed:text-primary aria-pressed:after:absolute aria-pressed:after:inset-x-0 aria-pressed:after:bottom-0 aria-pressed:after:h-0.5 aria-pressed:after:bg-primary"
 
 export function Setup({
   settingsOnly = false,
@@ -37,10 +38,18 @@ export function Setup({
   draft: p,
   update,
   onStart,
-  onResume,
+  panel,
   pending,
   error,
 }: SetupProps) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const inSession = Boolean(panel)
+  useLayoutEffect(() => {
+    if (inSession) heading.current?.focus({ preventScroll: true })
+  }, [inSession])
+
+  const group = inSession ? "grid min-w-0 gap-3" : "grid min-w-0 gap-4 sm:grid-cols-2"
+  const options = inSession ? "space-y-3 pb-3" : "grid gap-4 pb-4 lg:grid-cols-2"
   const client = useApiClient()
   const api = createApiService(client)
   const { userId } = useAuth()
@@ -76,36 +85,59 @@ export function Setup({
     update({ show, ask })
   }
 
-  return (
-    <div
-      className={
-        settingsOnly
-          ? "min-w-0"
-          : "grid min-w-0 items-start gap-4 border-y border-border sm:gap-6 lg:grid-cols-[36%_1fr] lg:gap-10"
-      }
-    >
-      {!settingsOnly && (
-        <div className="relative isolate flex min-w-0 items-center justify-center overflow-hidden bg-[var(--blue)] py-2 text-[var(--paper)] sm:py-4 lg:flex-col lg:gap-4 lg:self-stretch lg:py-12">
-          <span lang="ja" className="font-serif text-5xl font-bold lg:text-7xl">
-            {subjects[subject].jp}
-          </span>
-          <LearnerMochi
-            pose="hello"
-            width={280}
-            height={250}
-            alt=""
-            className="ml-6 w-20 max-w-[70%] sm:w-24 lg:ml-0 lg:w-64"
-          />
-        </div>
-      )}
-      <form
-        className={settingsOnly ? "min-w-0" : "min-w-0 pb-6 lg:py-8 lg:pr-7"}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!disabled) onStart()
-        }}
+  const timeTarget = (
+    <label className={label}>
+      Time target per question
+      <select
+        className={control}
+        value={p.timerDuration}
+        onChange={(e) => update({ timerDuration: Number(e.target.value) })}
       >
-        <fieldset disabled={pending} className="min-w-0 space-y-4 sm:space-y-5">
+        <option value={0}>Off</option>
+        {[10, 15, 20, 30, 60].map((value) => (
+          <option key={value} value={value}>
+            {value} seconds
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
+  const form = (
+    <form
+      className={panel ? styles.panel : settingsOnly ? "min-w-0" : "min-w-0 lg:pt-4 lg:pr-7"}
+      aria-labelledby={panel ? "practice-settings-heading" : undefined}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!disabled) onStart()
+      }}
+    >
+      {panel && (
+        <h2 id="practice-settings-heading" ref={heading} tabIndex={-1} className={styles.heading}>
+          Practice settings
+        </h2>
+      )}
+      <fieldset disabled={pending} className={panel ? styles.fields : "min-w-0 space-y-4"}>
+        {panel && (
+          <section aria-labelledby="immediate-practice-settings" className="space-y-2">
+            <h3 id="immediate-practice-settings" className="font-semibold">
+              Applies now
+            </h3>
+            {timeTarget}
+          </section>
+        )}
+        <div className="space-y-3">
+          {panel && (
+            <div className="space-y-1 border-t border-border pt-3">
+              <h3 className="font-semibold">Starts a new set</h3>
+              {panel.answered > 0 && (
+                <p className="text-sm text-muted-foreground">
+                  You’ve answered {panel.answered} of {panel.total}. Starting a new set discards those
+                  answers.
+                </p>
+              )}
+            </div>
+          )}
           {!review && !courses && (
             <fieldset className="min-w-0">
               <legend className={label}>JLPT level</legend>
@@ -113,7 +145,7 @@ export function Setup({
                 {[5, 4, 3, 2, 1].map((level) => (
                   <button
                     key={level}
-                    className={toggle + " min-w-11"}
+                    className={toggle}
                     type="button"
                     aria-pressed={p.level === level}
                     onClick={() => update({ level, otherLevels: [], course: null, unit: null })}
@@ -181,7 +213,7 @@ export function Setup({
               {(courseList.isError || unitList.isError) && (
                 <button
                   type="button"
-                  className="text-left text-sm text-primary underline"
+                  className="min-h-11 text-left text-sm text-primary underline"
                   onClick={() => (courseList.isError ? courseList.refetch() : unitList.refetch())}
                 >
                   Couldn’t load course data. Retry
@@ -258,7 +290,11 @@ export function Setup({
             )}
           </div>
           {allowGroup && groupList.isError && (
-            <button type="button" className="text-primary underline" onClick={() => groupList.refetch()}>
+            <button
+              type="button"
+              className="min-h-11 text-primary underline"
+              onClick={() => groupList.refetch()}
+            >
               Couldn’t load groups. Retry
             </button>
           )}
@@ -268,7 +304,7 @@ export function Setup({
               Practice options
               <ChevronDown className="ml-auto size-4 group-open:rotate-180" />
             </summary>
-            <div className="space-y-5 pb-5">
+            <div className={options}>
               {fields && !review && !courses && (!words || !p.course) && (
                 <fieldset>
                   <legend className={label}>Include other JLPT levels</legend>
@@ -278,7 +314,7 @@ export function Setup({
                       .map((level) => (
                         <button
                           key={level}
-                          className={toggle + " min-w-11"}
+                          className={toggle}
                           type="button"
                           aria-pressed={p.otherLevels.includes(level)}
                           onClick={() =>
@@ -318,7 +354,7 @@ export function Setup({
                 </label>
               )}
               {fields && !automatic && (
-                <div className={group}>
+                <div className={inSession ? group : group + " lg:col-span-2"}>
                   {fields.map((field, i) => (
                     <label className={label} key={field}>
                       {field}
@@ -336,7 +372,7 @@ export function Setup({
                 </div>
               )}
               {words && !p.course && (
-                <fieldset>
+                <fieldset className="min-w-0 lg:col-span-2">
                   <legend className={label}>Parts of speech</legend>
                   <div className="flex flex-wrap gap-x-4">
                     {PARTS_OF_SPEECH.map((part) => (
@@ -359,74 +395,89 @@ export function Setup({
                   </div>
                 </fieldset>
               )}
-              <div className={group}>
-                <label className={label}>
-                  Time target per question
-                  <select
-                    className={control}
-                    value={p.timerDuration}
-                    onChange={(e) => update({ timerDuration: Number(e.target.value) })}
-                  >
-                    <option value={0}>Off</option>
-                    {[10, 15, 20, 30, 60].map((value) => (
-                      <option key={value} value={value}>
-                        {value} seconds
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className={label}>
-                  Correct answers for mastery
-                  <select
-                    className={control}
-                    value={p.requiredCorrectCount}
-                    onChange={(e) => update({ requiredCorrectCount: Number(e.target.value) })}
-                  >
-                    {Array.from({ length: 10 }, (_, i) => (
-                      <option key={i} value={i + 1}>
-                        {i + 1}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              {!panel && timeTarget}
+              <label className={label}>
+                Correct answers for mastery
+                <select
+                  className={control}
+                  value={p.requiredCorrectCount}
+                  onChange={(e) => update({ requiredCorrectCount: Number(e.target.value) })}
+                >
+                  {Array.from({ length: 10 }, (_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </details>
-          {invalidFields && (
-            <p role="alert" className="text-destructive">
-              Choose at least one field for the card and one for the answers.
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-start">
-            <button type="submit" disabled={Boolean(disabled)} className="action w-full sm:w-auto">
-              {settingsOnly
-                ? "Save practice settings"
-                : pending
-                  ? "Preparing…"
-                  : onResume
-                    ? "Apply settings"
-                    : review
-                      ? "Start review"
-                      : "Start practice"}{" "}
-              <ArrowRight className="size-5" />
+        </div>
+        {invalidFields && (
+          <p role="alert" className="text-destructive">
+            Choose at least one field for the card and one for the answers.
+          </p>
+        )}
+      </fieldset>
+      <div className={panel ? styles.panelFooter : settingsOnly ? "mt-4" : styles.setupFooter}>
+        {error && (
+          <p role="alert" className="mb-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className={panel ? "grid grid-cols-2 gap-2" : "flex"}>
+          {panel && (
+            <button
+              type="button"
+              disabled={pending}
+              className="action justify-center px-2"
+              onClick={panel.onResume}
+            >
+              Resume
             </button>
-            {onResume && (
-              <button
-                type="button"
-                onClick={onResume}
-                className="min-h-11 font-semibold text-primary underline underline-offset-4"
-              >
-                Resume session
-              </button>
-            )}
-          </div>
-        </fieldset>
-      </form>
+          )}
+          <button
+            type="submit"
+            disabled={Boolean(disabled)}
+            className={
+              panel
+                ? "min-h-11 rounded-sm border border-border px-2 text-sm font-semibold text-primary hover:border-primary disabled:opacity-50"
+                : "action w-full justify-center sm:w-auto"
+            }
+          >
+            {pending
+              ? "Preparing…"
+              : panel
+                ? "Start new set"
+                : settingsOnly
+                  ? "Save practice settings"
+                  : review
+                    ? "Start review"
+                    : "Start practice"}
+            {!panel && <ArrowRight className="size-5" />}
+          </button>
+        </div>
+      </div>
+    </form>
+  )
+
+  if (panel || settingsOnly) return form
+
+  return (
+    <div className="grid min-w-0 items-start gap-4 border-y border-border sm:gap-6 lg:grid-cols-[36%_1fr] lg:gap-10">
+      <div className="flex min-w-0 items-center justify-center self-start overflow-hidden bg-[var(--blue)] py-2 text-[var(--paper)] sm:py-4 lg:max-h-80 lg:flex-col lg:gap-3 lg:py-6">
+        <span lang="ja" className="font-serif text-5xl font-bold lg:text-7xl">
+          {subjects[subject].jp}
+        </span>
+        <LearnerMochi
+          pose="hello"
+          width={280}
+          height={250}
+          alt=""
+          className="ml-6 w-20 max-w-[70%] sm:w-24 lg:ml-0 lg:w-52"
+        />
+      </div>
+      {form}
     </div>
   )
 }

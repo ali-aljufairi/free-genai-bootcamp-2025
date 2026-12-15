@@ -2,6 +2,7 @@ import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowRight, CheckCircle2 } from "lucide-react"
 import type { GrammarPoint } from "@/hooks/api/useGrammar"
 import styles from "@/components/vocabulary/library.module.css"
+import { GrammarStructure } from "./GrammarStructure"
 import grammar from "./grammar.module.css"
 
 export function GrammarCard({
@@ -37,7 +38,7 @@ export function GrammarCard({
             </span>
           )}
         </div>
-        {point.structure && <p className={grammar.structure}>{point.structure}</p>}
+        {point.structure && <GrammarStructure structure={point.structure} className={grammar.structure} />}
         <span className={grammar.status}>
           {point.is_learned && (
             <span className={grammar.learned}>

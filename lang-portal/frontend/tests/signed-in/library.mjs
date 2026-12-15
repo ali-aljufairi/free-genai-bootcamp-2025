@@ -284,7 +284,81 @@ async function missingGrammar(page) {
   assert.ok((await calls(page)).every((row) => row.method === "get"))
 }
 
+export const grammarSamples = [
+  {
+    id: 126,
+    key: "あげる",
+    level: "N5",
+    structure:
+      "Giver(*)は(1) + Recipientに + ObjectをあげるRecipientに + Giver(*)は(1) + ObjectをあげるGiver(*)は(1) + Objectを + Recipientにあげる (*) The giver is a noun. (1) が",
+    details: { meaning: "To give something to someone." },
+    is_learned: false,
+  },
+  {
+    id: 125,
+    key: "(Adjective) + のは",
+    level: "N5",
+    structure: "［な］Adjective + な + の + は(1)［い］Adjective + の + は(1)(1) が、も",
+    is_learned: false,
+  },
+  {
+    id: 181,
+    key: "そうに",
+    level: "N5",
+    structure: "Verb［ます］+ そうに + Verb(1) Verb［ます］(2) + そうな + Noun(1) Sounding (2) Looking",
+    is_learned: false,
+  },
+  {
+    id: 91,
+    key: "Verb + まで",
+    level: "N5",
+    details: {
+      caution: [
+        "Consider this example in English.授業が始まるまで待った。I waited until class started.Here, 始まる is in the present tense.",
+      ],
+    },
+    is_learned: false,
+  },
+]
+
+async function grammarFormatting(page) {
+  await visit(page, "/grammar")
+  for (const [id, expected] of [
+    [
+      126,
+      [
+        "Giver(*)は(1) + Recipientに + Objectをあげる",
+        "Recipientに + Giver(*)は(1) + Objectをあげる",
+        "Giver(*)は(1) + Objectを + Recipientにあげる",
+        "(*) The giver is a noun.",
+        "(1) が",
+      ],
+    ],
+    [125, ["［な］Adjective + な + の + は(1)", "［い］Adjective + の + は(1)", "(1) が、も"]],
+    [
+      181,
+      ["Verb［ます］+ そうに + Verb(1)", "Verb［ます］(2) + そうな + Noun", "(1) Sounding", "(2) Looking"],
+    ],
+  ]) {
+    const row = page.locator("#point-" + id)
+    await expect(row.locator("li")).toHaveText(expected)
+    await row.click()
+    const structure = heading(page, "Structure").locator("..")
+    await expect(structure.locator("li")).toHaveText(expected)
+    await link(page, "Back to grammar").click()
+  }
+  await visit(page, "/grammar/91")
+  await expect(heading(page, "Usage notes").locator("..").locator("p")).toHaveText([
+    "Consider this example in English.",
+    "授業が始まるまで待った。",
+    "I waited until class started.",
+    "Here, 始まる is in the present tense.",
+  ])
+  await inspect(page)
+}
+
 export const libraryCases = [
+  ["grammar patterns, footnotes and usage paragraphs", { grammarSamples }, grammarFormatting],
   [
     "free group management, favorite rollback and removal retry",
     {
