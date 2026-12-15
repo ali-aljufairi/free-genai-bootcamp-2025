@@ -1,6 +1,15 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { pageTimings, pageLabel } from "../lib/page-performance.ts"
+import { documentLoad, pageTimings, pageLabel } from "../lib/page-performance.ts"
+
+test("document timing distinguishes reused prefetches and reloads using fixed labels", () => {
+  assert.equal(documentLoad({ type: "navigate", deliveryType: "navigational-prefetch" }), "prefetch")
+  assert.equal(documentLoad({ type: "navigate" }), "navigate")
+  assert.equal(documentLoad({ type: "reload" }), "reload")
+  assert.equal(documentLoad({ type: "back_forward" }), "history")
+  assert.equal(documentLoad({ type: "private", deliveryType: "private" }), "unknown")
+  assert.equal(documentLoad(), "unknown")
+})
 
 test("performance labels never expose unknown paths, query values, or learner IDs", () => {
   assert.equal(pageLabel("/dashboard/learning"), "/dashboard/learning")

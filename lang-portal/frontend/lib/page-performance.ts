@@ -46,6 +46,14 @@ export function pageLabel(pathname: string) {
 
 export type StartupStage = "shell_mounted" | "session_ready" | "chat_input_ready"
 
+export function documentLoad(timing?: PerformanceNavigationTiming) {
+  if (!timing) return "unknown"
+  if ("deliveryType" in timing && timing.deliveryType === "navigational-prefetch") return "prefetch"
+  if (timing.type === "reload") return "reload"
+  if (timing.type === "back_forward") return "history"
+  return timing.type === "navigate" ? "navigate" : "unknown"
+}
+
 export function pageTimings() {
   let documentPath: string | undefined
   const recorded = new Set<StartupStage>()
