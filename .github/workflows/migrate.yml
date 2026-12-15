@@ -38,21 +38,13 @@ jobs:
         uses: azure/setup-kubectl@v4
         with:
           version: "v1.33.6"
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@v4
+      - name: Connect to the Sorami cluster
+        uses: ./.github/actions/connect-sorami-cluster
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-      - name: Configure kubectl
-        env:
-          KUBE_CONFIG: ${{ secrets.KUBECONFIG }}
-        run: |
-          install -d -m 700 ~/.kube
-          umask 077
-          printf '%s' "$KUBE_CONFIG" | base64 -d > ~/.kube/config
-          test -s ~/.kube/config
-          kubectl get service sorami-postgres-rw -n sorami -o name
+          kubeconfig-base64: ${{ secrets.KUBECONFIG }}
+          resource: service/sorami-postgres-rw
       - name: Apply and verify migrations
         working-directory: lang-portal
         timeout-minutes: 10
