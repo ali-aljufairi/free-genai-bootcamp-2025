@@ -9,6 +9,7 @@ import { onboardingCases } from "./onboarding.mjs"
 import { libraryCases } from "./library.mjs"
 import { clipCases } from "./clips.mjs"
 import { quizCases } from "./quiz.mjs"
+import { chatCases } from "./chat.mjs"
 import { coachCases } from "./coach.mjs"
 import { sidebarCases } from "./sidebar.mjs"
 import { answerSoundCases } from "./answer-sounds.mjs"
@@ -17,6 +18,7 @@ function initialDashboard(owner = "mock-learner") {
   return {
     owner,
     fetchedAt: Date.now(),
+    prepareMs: 24,
     profile: {
       user: { display_name: "Haru" },
       settings: {
@@ -446,6 +448,7 @@ test("offline signed-in components", async (t) => {
       },
     ],
     ...quizCases,
+    ...chatCases,
     ...clipCases,
     ...coachCases,
     ...sidebarCases,
@@ -453,7 +456,7 @@ test("offline signed-in components", async (t) => {
     ["dashboard, keyboard skip and calendar", { reviewsToday: 7 }, dashboard],
     [
       "a prepared dashboard needs no browser reads and is discarded on account change",
-      { dashboardStart: initialDashboard() },
+      { dashboardStart: initialDashboard(), recordTimings: true },
       async (page, scenario) => {
         scenario.dashboardStart.fetchedAt = Date.now()
         await visit(page, "/dashboard")
@@ -463,6 +466,16 @@ test("offline signed-in components", async (t) => {
         await button(page, "Calendar").click()
         await expect(page.getByRole("cell")).toHaveCount(28)
         assert.deepEqual(await page.evaluate(() => window.calls), [])
+        await expect.poll(() => page.evaluate(() => window.timings?.length)).toBe(3)
+        const timings = await page.evaluate(() => window.timings)
+        assert.deepEqual(
+          timings.map((t) => t.name),
+          ["sorami.page_data_ready", "sorami.document_ttfb", "sorami.dashboard_prepare"],
+        )
+        assert.deepEqual(timings[1].attributes, { page: "/dashboard" })
+        assert.deepEqual(timings[2].attributes, { dashboard_reads: "7" })
+        assert.equal(timings[2].value, 24)
+        assert.doesNotMatch(JSON.stringify(timings), /mock-learner|Haru/)
         await page.evaluate(() => window.selectFixtureAccount("alternate"))
         await expect(title).toHaveText("Hello, Ren!")
         await expect(page.getByText("7 reviews a day")).toBeVisible()

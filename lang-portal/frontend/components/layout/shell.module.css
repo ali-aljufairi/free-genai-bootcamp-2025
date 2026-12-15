@@ -38,6 +38,19 @@
   max-width: 1840px;
   container-type: inline-size;
 }
+.content:has([data-chat-workspace]) {
+  max-width: none;
+  height: 100%;
+  min-height: 26rem;
+}
+@media (max-width: 640px) {
+  .content:has([data-chat-workspace]) {
+    padding: 8px 12px 12px;
+  }
+}
+.shell:has(.mochi) .scroll:has([data-chat-workspace])::after {
+  display: none;
+}
 .skip {
   position: fixed;
   top: 10px;

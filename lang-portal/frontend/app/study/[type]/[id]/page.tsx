@@ -34,10 +34,20 @@ export default function StudySessionPage({ params }: { params: Promise<{ type: s
   if (!Object.hasOwn(labels, type)) notFound()
   const title = labels[type as keyof typeof labels]
   const sessionProps = { sessionId: id, onComplete }
+  const workspace = type === "chat"
   return (
     <SubscriptionGate feature={title}>
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-5 flex min-h-11 items-center gap-4">
+      <div
+        data-chat-workspace={workspace || undefined}
+        className={workspace ? "flex h-full min-h-0 flex-col" : "mx-auto max-w-6xl"}
+      >
+        <div
+          className={
+            workspace
+              ? "mb-3 flex min-h-11 shrink-0 items-center gap-4"
+              : "mb-5 flex min-h-11 items-center gap-4"
+          }
+        >
           <Link
             href="/study"
             aria-label="Study activities"
@@ -45,7 +55,15 @@ export default function StudySessionPage({ params }: { params: Promise<{ type: s
           >
             <ArrowLeft className="size-5" />
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+          <h1
+            className={
+              workspace
+                ? "text-xl font-bold tracking-tight sm:text-2xl"
+                : "text-2xl font-bold tracking-tight sm:text-3xl"
+            }
+          >
+            {title}
+          </h1>
         </div>
         {type === "quiz" && <Quiz {...sessionProps} />}
         {type === "drawing" && <Drawing />}

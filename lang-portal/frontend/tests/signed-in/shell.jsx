@@ -64,11 +64,12 @@ export const notFound = () => {
   throw Error("Unknown fixture lesson")
 }
 export const captureException = (error) => console.error(error)
-export const metrics = { distribution: () => {} }
-export const captureMessage = (message) => console.error(message)
-export function Chat() {
-  throw Error("Unexpected chat session in offline fixture")
+export const metrics = {
+  distribution(name, value, options) {
+    if (window.scenario.recordTimings) (window.timings ??= []).push({ name, value, ...options })
+  },
 }
+export const captureMessage = (message) => console.error(message)
 
 for (const method of ["pushState", "replaceState"]) {
   const original = history[method].bind(history)

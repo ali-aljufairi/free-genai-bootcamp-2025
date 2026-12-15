@@ -15,6 +15,7 @@ import (
 	"github.com/joho/godotenv"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func main() {
@@ -48,12 +49,24 @@ func run() error {
 	if dbPort == "" {
 		dbPort = "5432"
 	}
+	poolConfig, err := databasePoolSettings(os.Getenv)
+	if err != nil {
+		return err
+	}
 
-	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		dbHost, dbPort, dbUser, dbPassword, dbName)
-	postgresDB, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable connect_timeout=%d",
+		dbHost, dbPort, dbUser, dbPassword, dbName, int(poolConfig.ConnectionTimeout.Seconds()))
+	postgresDB, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: poolLogger{Interface: logger.Discard}})
 	if err != nil {
 		return fmt.Errorf("failed to connect to PostgreSQL database: %w", err)
+	}
+	sqlDB, err := configureDatabasePool(postgresDB, poolConfig)
+	if err != nil {
+		return fmt.Errorf("configure PostgreSQL connection pool: %w", err)
+	}
+	defer sqlDB.Close()
+	if err := warmDatabasePool(context.Background(), sqlDB, poolConfig); err != nil {
+		log.Printf("The API will open the remaining database connections on demand")
 	}
 	log.Printf("Connected to PostgreSQL database")
 

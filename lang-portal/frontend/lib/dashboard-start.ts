@@ -17,6 +17,7 @@ export const dashboardKey = (userId: string | null | undefined, key: string) =>
 export type DashboardStart = {
   owner: string
   fetchedAt: number
+  prepareMs: number
   profile?: { user: { display_name: string | null }; settings: UserSettings }
   plan?: Plan
   rewards?: Rewards

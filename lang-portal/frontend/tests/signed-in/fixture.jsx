@@ -2,6 +2,7 @@ import { Suspense, useMemo } from "react"
 import { createRoot } from "react-dom/client"
 import { usePathname, useSearchParams } from "next/navigation"
 import ClientLayout from "@/app/ClientLayout"
+import { currentPage } from "@/lib/page-performance"
 import Home from "@/app/page"
 import Lessons from "@/app/learn/page"
 import Lesson from "@/app/learn/[course]/page"
@@ -53,7 +54,7 @@ const pages = {
 function Fixture() {
   const path = usePathname()
   const params = useMemo(() => {
-    const match = /^\/study\/(quiz)\/([^/]+)$/.exec(path)
+    const match = /^\/study\/(quiz|chat)\/([^/]+)$/.exec(path)
     return match && Promise.resolve({ type: match[1], id: decodeURIComponent(match[2]) })
   }, [path])
   if (params)
@@ -79,6 +80,7 @@ function Fixture() {
 }
 
 async function start() {
+  if (window.scenario.recordTimings) currentPage.start(location.pathname, 0, "pageload")
   const home = await Home()
   pages["/"] = () => home
   for (const { slug } of lessons) {

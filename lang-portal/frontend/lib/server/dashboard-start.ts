@@ -32,6 +32,7 @@ const plan = z.object({
 })
 
 export async function loadDashboardStart(): Promise<DashboardStart | undefined> {
+  const started = performance.now()
   const session = await getSession()
   if (!session) return
   // All reads share one deadline. Missing sections use their ordinary browser queries.
@@ -68,6 +69,7 @@ export async function loadDashboardStart(): Promise<DashboardStart | undefined> 
   return {
     owner: session.userId,
     fetchedAt: Date.now(),
+    prepareMs: Math.round(performance.now() - started),
     profile: account,
     plan: subscription,
     rewards,
