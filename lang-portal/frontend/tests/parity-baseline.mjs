@@ -48,6 +48,7 @@ const handlers = {
   "/api/flashcards/start": ["POST"],
   "/api/flashcards/submit": ["POST"],
   "/api/generate-image": ["POST"],
+  "/api/pronunciation": ["POST"],
   "/api/health": ["GET"],
   "/api/media-clips/sync": ["POST"],
   "/api/media-clips/transcribe": ["HEAD", "POST"],

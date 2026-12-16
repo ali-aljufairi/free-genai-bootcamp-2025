@@ -75,7 +75,7 @@ function Fixture() {
   }, [path])
   if (params)
     return (
-      <ClientLayout startup={startup}>
+      <ClientLayout startup={startup} voiceAvailable={window.scenario.voiceAvailable}>
         <Suspense>
           {path.startsWith("/study/chat/") ? (
             <ChatPage params={params} />
@@ -89,12 +89,16 @@ function Fixture() {
     )
   if (path.startsWith("/settings/"))
     return (
-      <ClientLayout startup={startup}>
+      <ClientLayout startup={startup} voiceAvailable={window.scenario.voiceAvailable}>
         <SettingsPage section={path.split("/")[2]} />
       </ClientLayout>
     )
   const Page = /^\/grammar\/[^/]+$/.test(path) ? GrammarPoint : pages[path]
-  return <ClientLayout startup={startup}>{Page ? <Page /> : <h1>Destination reached</h1>}</ClientLayout>
+  return (
+    <ClientLayout startup={startup} voiceAvailable={window.scenario.voiceAvailable}>
+      {Page ? <Page /> : <h1>Destination reached</h1>}
+    </ClientLayout>
+  )
 }
 
 async function start() {

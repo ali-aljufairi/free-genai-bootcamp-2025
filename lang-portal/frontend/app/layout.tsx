@@ -7,6 +7,7 @@ import { clerkAppearance } from "@/lib/clerk-appearance"
 import { siteOrigin } from "@/lib/site"
 import { loadLearnerStart } from "@/lib/server/learner-start"
 import "@/styles/globals.css"
+import { voiceConfig } from "@/lib/server/pronunciation"
 import ClientLayout from "./ClientLayout"
 
 const outfit = localFont({
@@ -50,7 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <html lang="en" className={outfit.variable} suppressHydrationWarning>
         <body data-csp-nonce={nonce}>
-          <ClientLayout nonce={nonce} startup={startup}>
+          <ClientLayout voiceAvailable={!!voiceConfig()} nonce={nonce} startup={startup}>
             {children}
           </ClientLayout>
           {process.env.NODE_ENV === "production" && (

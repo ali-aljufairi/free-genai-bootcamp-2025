@@ -6,6 +6,7 @@ import { buildAssets, intercept } from "./bundle.mjs"
 import { origin, button, link, tab, inspect, visit } from "./browser.mjs"
 import { trialChecks } from "./trial.mjs"
 import { onboardingCases } from "./onboarding.mjs"
+import { pronunciation } from "./pronunciation.mjs"
 import { libraryCases } from "./library.mjs"
 import { clipCases } from "./clips.mjs"
 import { quizCases } from "./quiz.mjs"
@@ -570,6 +571,11 @@ test("offline signed-in components", async (t) => {
     ...trialChecks,
     ...onboardingCases,
     ...libraryCases,
+    [
+      "OpenAI pronunciation opt-in, fallback, stop and account isolation",
+      { voiceAvailable: true },
+      pronunciation,
+    ],
     ...kanjiFieldsCases,
     ["Conversation furigana contrast in both themes at default and larger text sizes", {}, conversationRuby],
     [

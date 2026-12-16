@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Switch } from "@/components/ui/switch"
+import { useVoice } from "@/components/study/voice"
 import { FuriganaSelect } from "@/components/study/furigana"
 import {
   useUserSettings,
@@ -57,6 +58,7 @@ type Draft = Omit<SettingsPatch, "daily_review_target"> & { daily_review_target?
 
 function LearningForm({ saved }: { saved: UserSettings }) {
   const save = useUpdateUserSettings()
+  const voice = useVoice()
   const [draft, setDraft] = useState<Draft>({})
   const current = { ...saved, ...draft }
   const target = Number(current.daily_review_target)
@@ -152,6 +154,23 @@ function LearningForm({ saved }: { saved: UserSettings }) {
           />
         </div>
 
+        {voice && (
+          <div className={styles.row}>
+            <div>
+              <label htmlFor="openai-voice">Try OpenAI pronunciation</label>
+              <p id="voice-help">
+                On this device, send the Japanese words and example sentences you play to OpenAI for
+                AI-generated speech. Recordings play first. Your device voice takes over if needed.
+              </p>
+            </div>
+            <Switch
+              id="openai-voice"
+              aria-describedby="voice-help"
+              checked={voice[0]}
+              onCheckedChange={voice[1]}
+            />
+          </div>
+        )}
         <h2 className={styles.heading}>Language and region</h2>
         <div className={styles.row}>
           <div>

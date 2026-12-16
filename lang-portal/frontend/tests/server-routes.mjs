@@ -97,6 +97,7 @@ const { activityPages, coachPageNames, coachPage, coachDestination, isCoachLink 
 const coach = await import("../app/api/coach/route.ts")
 const { getLesson } = await import("../lib/intro-lessons.ts")
 const speech = await import("../app/api/analyze-speech/route.ts")
+const pronunciation = await import("../app/api/pronunciation/route.ts")
 const image = await import("../app/api/generate-image/route.ts")
 const audio = await import("../app/api/transcribe/route.ts")
 const billing = await import("../app/api/subscription/cancel/route.ts")
@@ -1028,6 +1029,122 @@ test("speech keeps transcripts out of system instructions, telemetry and errors"
   const failed = await speech.POST(request({ transcript }))
   assert.equal(failed.status, 500)
   assert.ok(!(await failed.text()).includes(transcript))
+})
+
+describe("Japanese pronunciation with simulated Realtime", () => {
+  const text = "山です。"
+  const post = (value = { text }) => pronunciation.POST(request(value))
+  const audio = { type: "response.output_audio.delta", delta: "AQI=" }
+  const transcript = { type: "response.output_audio_transcript.done", transcript: "山です" }
+  const done = { type: "response.done", response: { status: "completed" } }
+  let sockets,
+    events,
+    now = 0
+
+  beforeEach((t) => {
+    now += 600_000
+    t.mock.method(Date, "now", () => now)
+    process.env.OPENAI_PRONUNCIATION_INSTRUCTIONS = "fixture"
+    sockets = []
+    events = [audio, audio, transcript, done]
+    const original = globalThis.WebSocket
+    globalThis.WebSocket = class {
+      constructor(url, options) {
+        this.url = url
+        this.options = options
+        sockets.push(this)
+        queueMicrotask(() => this.emit({ type: "session.created" }))
+      }
+      send(data) {
+        this.sent = JSON.parse(data)
+        for (const event of events) this.emit(event)
+      }
+      emit(event) {
+        this.onmessage?.({ data: JSON.stringify(event) })
+      }
+      close() {
+        this.closed = true
+      }
+    }
+    t.after(() => {
+      globalThis.WebSocket = original
+      delete process.env.OPENAI_PRONUNCIATION_INSTRUCTIONS
+    })
+  })
+
+  test("checks access, configuration and size before connecting", async () => {
+    const account = session
+    session = {}
+    assert.equal((await post()).status, 401)
+    session = account
+    entitlement.mock.mockImplementationOnce(async () => Response.json({ plan: "free" }))
+    assert.equal((await post()).status, 403)
+    assert.equal((await post({ text, voice: "other" })).status, 400)
+    assert.equal((await post({ text: "abc" })).status, 400)
+    assert.equal((await post({ text: "日".repeat(101) })).status, 400)
+    assert.equal((await post({ text: "日".repeat(500) })).status, 413)
+    delete process.env.OPENAI_PRONUNCIATION_INSTRUCTIONS
+    assert.equal((await post()).status, 503)
+    assert.equal(sockets.length, 0)
+  })
+
+  test("builds private WAV, rechecks access on hits and isolates learner caches", async () => {
+    const response = await post()
+    assert.equal(response.headers.get("content-type"), "audio/wav")
+    assert.equal(response.headers.get("cache-control"), "private, no-store")
+    const wav = Buffer.from(await response.arrayBuffer())
+    assert.equal(wav.toString("ascii", 0, 4), "RIFF")
+    assert.equal(wav.readUInt32LE(24), 24000)
+    assert.deepEqual([...wav.subarray(44)], [1, 2, 1, 2])
+    assert.equal(sockets.length, 1)
+    const socket = sockets[0]
+    assert.equal(socket.url, "wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini")
+    assert.equal(socket.options.headers.Authorization, "Bearer openai-test-only")
+    assert.equal(socket.sent.type, "response.create")
+    assert.equal(socket.sent.response.audio.output.voice, "marin")
+    assert.equal(socket.sent.response.input[0].content[0].text, text)
+    assert.equal(socket.sent.response.conversation, "none")
+    assert.ok(socket.closed)
+    assert.match((await post()).headers.get("server-timing"), /hit/)
+    entitlement.mock.mockImplementationOnce(async () => Response.json({ plan: "free" }))
+    assert.equal((await post()).status, 403)
+    assert.equal(sockets.length, 1)
+    session.userId = "user_b"
+    assert.match((await post()).headers.get("server-timing"), /miss/)
+    now += 300_001
+    assert.equal((await post()).status, 200)
+    assert.equal(sockets.length, 3)
+  })
+
+  test("rejects changed, incomplete and invalid audio without caching it and limits attempts", async () => {
+    for (events of [
+      [audio, { ...transcript, transcript: "山ですよ" }, done],
+      [audio, transcript, { ...done, response: { status: "incomplete" } }],
+      [audio, done],
+      [transcript, done],
+      [{ ...audio, delta: "malformed" }, transcript, done],
+      [{ type: "error" }],
+    ]) {
+      assert.equal((await post()).status, 502)
+      assert.ok(sockets.at(-1).closed)
+    }
+    assert.equal((await post()).status, 429)
+    assert.equal(sockets.length, 6)
+  })
+
+  test("canceling a pending response closes its connection and frees the slot", async () => {
+    events = []
+    const pending = new AbortController()
+    const req = new NextRequest(request({ text }), { signal: pending.signal })
+    const result = pronunciation.POST(req)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal((await post()).status, 429)
+    pending.abort()
+    assert.equal((await result).status, 499)
+    assert.ok(sockets[0].closed)
+    events = [audio, transcript, done]
+    assert.equal((await post()).status, 200)
+  })
 })
 
 describe("speech practice images", () => {
