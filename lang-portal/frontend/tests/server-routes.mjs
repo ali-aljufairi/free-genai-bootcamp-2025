@@ -832,12 +832,71 @@ function mockGrammarReview(exercise, valid) {
   }, 2)
 }
 
-function grammarRequest(prompt = "Grammar-Explainer") {
+function grammarRequest(
+  prompt = "Grammar-Explainer",
+  text = "Help me practice は and が using 妹 and 料理.",
+  history = [],
+) {
   return request({
     selectedPrompt: prompt,
-    messages: [
-      { role: "user", parts: [{ type: "text", text: "Help me practice は and が using 妹 and 料理." }] },
-    ],
+    messages: [...history, { role: "user", parts: [{ type: "text", text }] }],
+  })
+}
+
+function mockGrammarReply(packets, explanation = tutorText) {
+  stream.mock.mockImplementationOnce(streamText)
+  network.mock.mockImplementationOnce(
+    async () =>
+      new Response(tutorPacket({ content: explanation }) + packets, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    1,
+  )
+}
+
+for (const [name, packets] of [
+  ["no tool call", tutorPacket({}, "stop") + "data: [DONE]\n\n"],
+  ["an explicit null exercise", exercisePackets('{"exercise":null}', false)],
+]) {
+  test("Grammar appends nothing for " + name, async () => {
+    mockGrammarReply(packets)
+    assert.equal(tutorDeltas(await (await chat.POST(grammarRequest())).text()), tutorText)
+    assert.equal(network.mock.callCount(), 2)
+  })
+}
+
+for (const [message, reviewed, interrupted] of [
+  ["私は「ばかり」が苦手です。練習したいです。", false, false],
+  ["Can we practice ても?", false, true],
+  ["はとがの違いを練習したいです。", true, false],
+  ["Can we practice the wa and ga particles?", true, false],
+  ["Can we practice wa vs. ga?", true, false],
+]) {
+  test("Grammar selects a fallback for the latest topic: " + message, async () => {
+    const explanation = "Here is the grammar explanation."
+    mockGrammarReply(
+      exercisePackets(interrupted ? '{"exercise":' : '{"exercise":{}}', interrupted),
+      explanation,
+    )
+    const history = [
+      { role: "user", parts: [{ type: "text", text: "Can we practice は and が?" }] },
+      { role: "assistant", parts: [{ type: "text", text: tutorText }] },
+    ]
+    const text = tutorDeltas(
+      await (await chat.POST(grammarRequest("Grammar-Explainer", message, history))).text(),
+    )
+    if (reviewed) {
+      assert.match(text, /Reviewed particle practice/)
+      assert.ok(text.includes(fallbackCue))
+      assert.doesNotMatch(text, /couldn't check/)
+    } else {
+      assert.equal(
+        text,
+        explanation +
+          "\n\nI couldn't check a practice sentence for this one. Ask me for another practice exercise.",
+      )
+    }
+    assert.equal(network.mock.callCount(), 2)
   })
 }
 
@@ -911,15 +970,8 @@ for (const [name, exercise, outcome] of [
   ["interrupted provider stream", candidateExercise, "interrupt"],
 ]) {
   test("Grammar uses the reviewed fallback for " + name, async () => {
-    stream.mock.mockImplementationOnce(streamText)
     const json = typeof exercise === "string" ? exercise : JSON.stringify({ exercise })
-    network.mock.mockImplementationOnce(
-      async () =>
-        new Response(tutorPacket({ content: tutorText }) + exercisePackets(json, outcome === "interrupt"), {
-          headers: { "content-type": "text/event-stream" },
-        }),
-      1,
-    )
+    mockGrammarReply(exercisePackets(json, outcome === "interrupt"))
     if (outcome === "reject") mockGrammarReview(exercise, false)
     const sse = await (await chat.POST(grammarRequest("grammar-focus"))).text()
     const text = tutorDeltas(sse)

@@ -101,6 +101,18 @@ function formatExercise(exercise: GrammarExercise, fallback: boolean) {
   )
 }
 
+function practiceFallback(text: string) {
+  const words = text.toLowerCase().split(/[\s\p{P}\p{S}]+/u)
+  const japanesePair = (words.includes("は") && words.includes("が")) || /はとが|がとは/u.test(text)
+  const romanizedPair =
+    words.includes("wa") &&
+    words.includes("ga") &&
+    (/\bparticles?\b/i.test(text) || /\b(?:wa|ga)\s*(?:vs\.?|versus|\/)\s*(?:wa|ga)\b/i.test(text))
+  return japanesePair || romanizedPair
+    ? formatExercise(reviewedExercise, true)
+    : "\n\nI couldn't check a practice sentence for this one. Ask me for another practice exercise."
+}
+
 type TutorOptions = ReturnType<typeof tutorModel> & { system: string; messages: ModelMessage[] }
 
 export function streamGrammarPractice(options: TutorOptions, context: TutorContext, signal: AbortSignal) {
@@ -147,17 +159,15 @@ export function streamGrammarPractice(options: TutorOptions, context: TutorConte
         // A provider can disconnect after sending text or part of a tool call.
       }
 
-      if (!signal.aborted) {
-        const candidate = finished && exerciseCalls === 1 ? submission?.exercise : undefined
-        if (candidate !== null) {
-          const verified = candidate && (await checkExercise(candidate, context, signal))
-          if (!signal.aborted) {
-            writer.write({
-              type: "text-delta",
-              id,
-              delta: verified ? formatExercise(candidate, false) : formatExercise(reviewedExercise, true),
-            })
-          }
+      const candidate = exerciseCalls === 1 ? submission?.exercise : undefined
+      if (!signal.aborted && exerciseStarted && candidate !== null) {
+        const verified = finished && candidate && (await checkExercise(candidate, context, signal))
+        if (!signal.aborted) {
+          writer.write({
+            type: "text-delta",
+            id,
+            delta: verified ? formatExercise(candidate, false) : practiceFallback(context.at(-1)?.text ?? ""),
+          })
         }
       }
       writer.write({ type: "text-end", id })
