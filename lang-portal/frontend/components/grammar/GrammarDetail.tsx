@@ -138,6 +138,24 @@ function Point({
         <GrammarExampleList examples={point.examples} readings={point.readings ?? []} />
       )}
 
+      {!!point.relations?.length && (
+        <section className={grammar.section}>
+          <h2>Related grammar</h2>
+          <ul className="max-w-prose space-y-4">
+            {point.relations.map((relation) => (
+              <li key={relation.id} className="wrap-anywhere">
+                <p className="text-lg font-semibold" lang="ja">
+                  {relation.pattern}
+                </p>
+                {relation.description && (
+                  <p className="text-base text-muted-foreground sm:text-lg">{relation.description}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {hasNotes && (
         <section className={grammar.section}>
           <h2>Usage notes</h2>

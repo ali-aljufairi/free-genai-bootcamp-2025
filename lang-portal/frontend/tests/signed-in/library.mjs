@@ -415,8 +415,66 @@ async function grammarFormatting(page) {
   await inspect(page)
 }
 
+const deadlineSample = {
+  id: 96,
+  key: "Noun + まで",
+  level: "N5",
+  is_learned: false,
+  examples: [
+    { id: 1, japanese: "どこまで行く？", english: "How far will you go?" },
+    { id: 2, japanese: "朝まで待ちました。", english: "I waited until morning." },
+  ],
+  relations: [
+    {
+      id: 3,
+      pattern: "までに",
+      description: "まで marks an endpoint (until). までに marks a deadline (by).",
+    },
+    { id: 4, pattern: "Verb + まで", description: "Until something happens." },
+  ],
+}
+
+async function grammarRelations(page, { theme }) {
+  await page.addInitScript((theme) => localStorage.setItem("theme", theme), theme)
+  await visit(page, "/grammar/96")
+  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`))
+
+  const examples = heading(page, "Examples").locator("../..")
+  const related = heading(page, "Related grammar").locator("..")
+  await expect(examples.locator("ol > li > span")).toHaveText(["01", "02"])
+  await expect(examples.getByRole("button", { name: "Play audio" })).toHaveCount(2)
+  await expect(examples.getByText("How far will you go?", { exact: true })).toBeVisible()
+  await expect(related.locator("ul > li > p[lang=ja]")).toHaveText(["までに", "Verb + まで"])
+  await expect(related.getByText(/まで marks an endpoint.*までに marks a deadline/)).toBeVisible()
+  await expect(related.locator("ol")).toHaveCount(0)
+  await expect(related.getByRole("button")).toHaveCount(0)
+  await expect(page.getByText("[SYNONYM]", { exact: false })).toHaveCount(0)
+
+  const english = button(examples, "Hide English")
+  await english.focus()
+  await page.keyboard.press("Tab")
+  const firstAudio = button(examples, "Play audio").first()
+  await expect(firstAudio).toBeFocused()
+  await expect(firstAudio).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Shift+Tab")
+  await expect(english).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(examples.getByText("How far will you go?", { exact: true })).toHaveCount(0)
+  await inspect(page)
+  if (page.viewportSize().width < 640) {
+    await page.setViewportSize({ width: 320, height: 720 })
+    await expect(related.getByRole("listitem")).toHaveCount(2)
+    await inspect(page)
+  }
+}
+
 export const libraryCases = [
   ["grammar patterns, footnotes and usage paragraphs", { grammarSamples }, grammarFormatting],
+  ...["light", "dark"].map((theme) => [
+    `grammar examples and relations in ${theme} theme`,
+    { grammarSamples: [deadlineSample], theme },
+    grammarRelations,
+  ]),
   [
     "free group management, favorite rollback and removal retry",
     {

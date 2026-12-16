@@ -8,7 +8,6 @@ import (
 
 	"lang-portal/internal/config"
 	"lang-portal/internal/handlers/flashcard"
-	"lang-portal/internal/handlers/quiz"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/gofiber/fiber/v2"
@@ -249,18 +248,13 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	}
 
 	var progress struct {
-		Reviewed              int64
-		Correct               int64
-		Groups                int64
-		NextDueAt             *time.Time
-		ItemsDueWithin24Hours int64 `gorm:"column:items_due_within_24_hours"`
+		Reviewed int64
+		Correct  int64
+		Groups   int64
 	}
 	err = h.DB.Raw(`
 		SELECT COUNT(*) FILTER (WHERE seen_cnt > 0) AS reviewed,
 			COUNT(*) FILTER (WHERE seen_cnt > 0 AND correct_cnt > 0) AS correct,
-			MIN(next_due) FILTER (WHERE next_due > CURRENT_TIMESTAMP) AS next_due_at,
-			COUNT(*) FILTER (WHERE next_due > CURRENT_TIMESTAMP
-				AND next_due <= CURRENT_TIMESTAMP + INTERVAL '24 hours') AS items_due_within_24_hours,
 			(SELECT COUNT(*) FROM groups WHERE user_id = @uid) AS groups
 		FROM progress WHERE user_id = @uid`, sql.Named("uid", userID)).Scan(&progress).Error
 	if err != nil {
@@ -270,14 +264,14 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 		stats.SuccessRate = float64(progress.Correct) / float64(progress.Reviewed) * 100
 	}
 	stats.TotalActiveGroups = progress.Groups
-	stats.NextDueAt = progress.NextDueAt
-	stats.ItemsDueWithin24Hours = progress.ItemsDueWithin24Hours
-	counts, err := h.reviewCounts(userID)
+	queue, err := h.reviewQueue(userID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
-	stats.ReviewCounts = counts
-	stats.ItemsInReview = counts.Vocabulary + counts.Kanji + counts.Grammar + counts.Reading + counts.Clips
+	stats.NextDueAt = queue.NextDueAt
+	stats.ItemsDueWithin24Hours = queue.ItemsDueWithin24Hours
+	stats.ReviewCounts = queue.ReviewCounts
+	stats.ItemsInReview = queue.Vocabulary + queue.Kanji + queue.Grammar + queue.Reading + queue.Clips
 	calendar, err := h.activityDays(userID, zone)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
@@ -292,46 +286,45 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	return c.JSON(stats)
 }
 
-func (h *DashboardHandler) reviewCounts(userID int64) (ReviewCounts, error) {
-	var counts ReviewCounts
+type reviewQueue struct {
+	ReviewCounts
+	NextDueAt             *time.Time
+	ItemsDueWithin24Hours int64 `gorm:"column:items_due_within_24_hours"`
+}
+
+func (h *DashboardHandler) reviewQueue(userID int64) (reviewQueue, error) {
+	var queue reviewQueue
 	err := h.DB.Raw(`
-		WITH due AS (
-			SELECT CAST(item_type AS TEXT) AS kind, item_id
-			FROM progress WHERE user_id = @uid AND next_due <= CURRENT_TIMESTAMP
-		), quizzes AS (
-			SELECT d.kind, q.answers, q.correct_answer_index, q.question_text
-			FROM due d
-			JOIN jlpt_grammar_questions q ON d.kind = 'grammar_question' AND q.id = d.item_id
-			JOIN jlpt_questions j ON j.id = q.question_id AND j.tag = 'grammar'
-			UNION ALL
-			SELECT d.kind, q.answers, q.correct_answer_index, q.question_text
-			FROM due d
-			JOIN jlpt_reading_questions q ON d.kind = 'reading_question' AND q.id = d.item_id
-			JOIN jlpt_questions j ON j.id = q.question_id AND j.tag = 'read'
-			WHERE `+quiz.HasReadingPassageSQL+`
+		WITH scheduled AS (
+			SELECT item_type AS kind, item_id, next_due
+			FROM progress WHERE user_id = @uid AND next_due IS NOT NULL
+		)`+playableScheduledReviewsSQL+`, due AS (
+			SELECT kind, item_id FROM playable WHERE next_due <= CURRENT_TIMESTAMP
 		)
 		SELECT
-			(SELECT COUNT(*) FROM due WHERE kind = 'word') AS vocabulary,
-			(SELECT COUNT(*) FROM due WHERE kind = 'kanji') AS kanji,
+			COUNT(*) FILTER (WHERE kind = 'word') AS vocabulary,
+			COUNT(*) FILTER (WHERE kind = 'kanji') AS kanji,
 			(SELECT COUNT(*) FROM due JOIN media_clips c ON c.id = due.item_id AND c.user_id = @uid WHERE due.kind = 'clip_question') AS clips,
 			COUNT(*) FILTER (WHERE kind = 'grammar_question') AS grammar,
-			COUNT(*) FILTER (WHERE kind = 'reading_question') AS reading
-		FROM quizzes q
-		WHERE `+quiz.ValidQuestionSQL, sql.Named("uid", userID)).Scan(&counts).Error
+			COUNT(*) FILTER (WHERE kind = 'reading_question') AS reading,
+			(SELECT MIN(next_due) FROM playable WHERE next_due > CURRENT_TIMESTAMP) AS next_due_at,
+			(SELECT COUNT(*) FROM playable WHERE next_due > CURRENT_TIMESTAMP
+				AND next_due <= CURRENT_TIMESTAMP + INTERVAL '24 hours') AS items_due_within_24_hours
+		FROM due`, sql.Named("uid", userID)).Scan(&queue).Error
 	if err != nil {
-		return ReviewCounts{}, err
+		return reviewQueue{}, err
 	}
 	cards := flashcard.NewFlashcardHandler(h.DB)
-	if counts.Vocabulary > 0 {
-		counts.Vocabulary, err = cards.CountAutomaticReviews(userID, flashcard.FlashcardTypeWord)
+	if queue.Vocabulary > 0 {
+		queue.Vocabulary, err = cards.CountAutomaticReviews(userID, flashcard.FlashcardTypeWord)
 		if err != nil {
-			return ReviewCounts{}, err
+			return reviewQueue{}, err
 		}
 	}
-	if counts.Kanji > 0 {
-		counts.Kanji, err = cards.CountAutomaticReviews(userID, flashcard.FlashcardTypeKanji)
+	if queue.Kanji > 0 {
+		queue.Kanji, err = cards.CountAutomaticReviews(userID, flashcard.FlashcardTypeKanji)
 	}
-	return counts, err
+	return queue, err
 }
 
 type activityCalendar struct {

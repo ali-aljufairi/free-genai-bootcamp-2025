@@ -58,7 +58,7 @@ export function library(user, created_at) {
               readings: [{ kanji: "山", reading: "やま", position: 0 }],
               details: { meaning: "A polite ending.", notes: null, caution: null, fun_fact: null },
             }
-          : { ...point, examples: null, readings: null, details: point.details ?? null }
+          : { ...point, examples: point.examples ?? null, readings: null, details: point.details ?? null }
       if (missingStatus) delete result.is_learned
       return result
     }
