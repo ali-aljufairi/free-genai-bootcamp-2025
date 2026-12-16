@@ -29,7 +29,11 @@ func TestTrimWordWhitespaceMigration(t *testing.T) {
 	if _, err := tx.Exec(`CREATE TEMP TABLE words (id integer PRIMARY KEY, kanji text, english text)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(`INSERT INTO words VALUES (1, E'  日\t本  語 ', E'  Japanese   language  '), (2, '語', 'language')`); err != nil {
+	if _, err := tx.Exec(`INSERT INTO words VALUES
+		(1, E'利\n かない', E'① a (踏み出\n す)\n ② b'),
+		(2, '立体  の 体積', 'already normalized'),
+		(3, '設定 ', 'unchanged'),
+		(4, '[コップが～]　割れます', 'unchanged')`); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join("00053_trim_word_whitespace.sql")
@@ -44,18 +48,19 @@ func TestTrimWordWhitespaceMigration(t *testing.T) {
 	if _, err := tx.Exec(up); err != nil {
 		t.Fatalf("second application was not idempotent: %v", err)
 	}
-	var kanji, english string
-	if err := tx.QueryRow(`SELECT kanji, english FROM words WHERE id=1`).Scan(&kanji, &english); err != nil {
-		t.Fatal(err)
+	want := map[int][2]string{
+		1: {"利かない", "① a (踏み出す)\n② b"},
+		2: {"立体の体積", "already normalized"},
+		3: {"設定", "unchanged"},
+		4: {"[コップが～]　割れます", "unchanged"},
 	}
-	if kanji != "日 本 語" || english != "Japanese language" {
-		t.Fatalf("normalized to (%q, %q)", kanji, english)
-	}
-	var unchanged int
-	if err := tx.QueryRow(`SELECT count(*) FROM words WHERE id=2 AND kanji='語' AND english='language'`).Scan(&unchanged); err != nil {
-		t.Fatal(err)
-	}
-	if unchanged != 1 {
-		t.Fatalf("already-normalized row changed or disappeared")
+	for id, expected := range want {
+		var kanji, english string
+		if err := tx.QueryRow(`SELECT kanji, english FROM words WHERE id=$1`, id).Scan(&kanji, &english); err != nil {
+			t.Fatal(err)
+		}
+		if kanji != expected[0] || english != expected[1] {
+			t.Errorf("row %d normalized to (%q, %q), want (%q, %q)", id, kanji, english, expected[0], expected[1])
+		}
 	}
 }
