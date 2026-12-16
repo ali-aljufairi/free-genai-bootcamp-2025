@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth, useClerk } from "@clerk/nextjs"
 import { toast } from "sonner"
 import { useApiClient } from "@/hooks/useApiClient"
+import { ApiError } from "@/lib/api-client"
 import { createApiService } from "@/services/api"
 import type { LibraryGroup } from "@/types/api"
 export type { LibraryGroup } from "@/types/api"
@@ -124,6 +125,38 @@ export function useSetFavoriteGroup() {
     onError: () => {
       toast.error("Couldn’t update your favorite group. Try again.")
       void cache.invalidateQueries({ queryKey: profileKey })
+    },
+  })
+}
+
+export function useDeleteGroup() {
+  const { api, assertSignedIn, cache, groupsKey, profileKey, userId } = useGroupApi()
+  return useMutation({
+    networkMode: "always",
+    scope: { id: `favorite-${userId}` },
+    mutationFn: async (id: number) => {
+      assertSignedIn()
+      try {
+        await api.deleteGroup(id)
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 404)) throw error
+      }
+    },
+    onSuccess: async (_, id) => {
+      await Promise.all([
+        cache.cancelQueries({ queryKey: groupsKey }),
+        cache.cancelQueries({ queryKey: profileKey }),
+      ])
+      cache.setQueryData<LibraryGroup[]>(groupsKey, (groups) => groups?.filter((group) => group.id !== id))
+      cache.setQueryData<UserProfile>(profileKey, (profile) =>
+        profile?.user.favorite_group_id === id
+          ? { ...profile, user: { ...profile.user, favorite_group_id: null } }
+          : profile,
+      )
+      toast.success("Group deleted")
+      for (const queryKey of [groupsKey, profileKey, ["words", userId], ["kanji", userId]]) {
+        void cache.invalidateQueries({ queryKey })
+      }
     },
   })
 }

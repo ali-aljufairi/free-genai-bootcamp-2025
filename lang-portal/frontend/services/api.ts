@@ -65,6 +65,7 @@ export function createApiService(client: ApiClient) {
       client.post<LibraryGroup>(endpoint("/groups"), data),
     updateGroup: (groupId: number, data: { name: string; description?: string }) =>
       client.put<LibraryGroup>(endpoint(`/groups/${groupId}`), data),
+    deleteGroup: (groupId: number) => client.delete<void>(endpoint(`/groups/${groupId}`)),
     addWord: (groupId: number, wordId: number) =>
       client.post<{ success: boolean }>(endpoint(`/groups/${groupId}/words`), { word_id: wordId }),
     removeWord: (groupId: number, wordId: number) =>

@@ -1,9 +1,9 @@
 "use client"
 
+import type { CSSProperties } from "react"
+import { useTheme } from "next-themes"
 import { Toaster as Sonner } from "sonner"
 import { CheckCircle2, XCircle, AlertCircle } from "lucide-react"
-
-type ToasterProps = React.ComponentProps<typeof Sonner>
 
 const iconClasses = "h-5 w-5"
 
@@ -14,31 +14,40 @@ const icons = {
   info: <AlertCircle className={`${iconClasses} text-primary`} />,
 }
 
-const Toaster = ({ ...props }: ToasterProps) => {
+const focus =
+  "focus-visible:outline-2! focus-visible:outline-offset-2 focus-visible:outline-ring! focus-visible:shadow-none!"
+
+export function Toaster() {
+  const { resolvedTheme } = useTheme()
   return (
     <Sonner
-      theme="system"
-      className="toaster group"
+      theme={resolvedTheme === "dark" ? "dark" : "light"}
       position="bottom-right"
       mobileOffset={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }}
       closeButton
       icons={icons}
+      style={
+        {
+          "--normal-bg": "var(--popover)",
+          "--normal-border": "var(--border)",
+          "--normal-text": "var(--popover-foreground)",
+          "--border-radius": "var(--radius)",
+          fontFamily: "inherit",
+        } as CSSProperties
+      }
       toastOptions={{
         classNames: {
-          toast:
-            "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:rounded-sm group-[.toaster]:shadow-none",
-          description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
-          cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
-          error: "group-[.toaster]:border-destructive/30",
-          success: "group-[.toaster]:border-success/30",
-          warning: "group-[.toaster]:border-foreground/30",
-          info: "group-[.toaster]:border-primary/30",
+          toast: `shadow-none! ${focus}`,
+          description: "text-muted-foreground!",
+          actionButton: `rounded-sm! bg-primary! text-primary-foreground! ${focus}`,
+          cancelButton: `rounded-sm! bg-muted! text-foreground! ${focus}`,
+          closeButton: `border-border! bg-popover! text-popover-foreground! hover:bg-muted! ${focus}`,
+          error: "[--normal-border:var(--destructive)]",
+          success: "[--normal-border:var(--success)]",
+          warning: "[--normal-border:var(--gold)]",
+          info: "[--normal-border:var(--primary)]",
         },
       }}
-      {...props}
     />
   )
 }
-
-export { Toaster }

@@ -216,20 +216,29 @@ func (h *UserHandler) SetFavoriteGroup(c *fiber.Ctx) error {
 		return c.Status(400).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	if req.GroupID != nil {
-		var group models.Group
-		if err := h.DB.First(&group, *req.GroupID).Error; err != nil {
-			return c.Status(404).JSON(fiber.Map{"error": "Group not found"})
+	err := h.DB.Transaction(func(tx *gorm.DB) error {
+		if req.GroupID != nil {
+			// Lock the group before updating the user, in the same order as deletion.
+			var group models.Group
+			err := tx.Clauses(clause.Locking{Strength: "KEY SHARE"}).First(&group, *req.GroupID).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return fiber.NewError(404, "Group not found")
+			}
+			if err != nil {
+				return err
+			}
+			if group.UserID != nil && *group.UserID != userID {
+				return fiber.NewError(403, "Not authorized to set this group as favorite")
+			}
 		}
 
-		if group.UserID != nil && *group.UserID != userID {
-			return c.Status(403).JSON(fiber.Map{"error": "Not authorized to set this group as favorite"})
+		return tx.Model(&models.User{}).Where("id = ?", userID).Update("favorite_group_id", req.GroupID).Error
+	})
+	if err != nil {
+		var requestError *fiber.Error
+		if errors.As(err, &requestError) {
+			return c.Status(requestError.Code).JSON(fiber.Map{"error": requestError.Message})
 		}
-	}
-
-	if err := h.DB.Model(&models.User{}).
-		Where("id = ?", userID).
-		Update("favorite_group_id", req.GroupID).Error; err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Failed to update favorite group"})
 	}
 

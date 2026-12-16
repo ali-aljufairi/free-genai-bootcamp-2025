@@ -1,12 +1,28 @@
 "use client"
 
 import Link from "next/link"
+import { useState } from "react"
 import { useAuth } from "@clerk/nextjs"
-import { ArrowLeft, ArrowRight, Folder, Loader2, MinusCircle, Plus, Star } from "lucide-react"
-import { type LibraryGroup, useGroups, useSetFavoriteGroup, useUserProfile } from "@/hooks/api/useGroup"
+import { ArrowLeft, ArrowRight, Folder, Loader2, MinusCircle, Plus, Star, Trash2 } from "lucide-react"
+import {
+  type LibraryGroup,
+  useDeleteGroup,
+  useGroups,
+  useSetFavoriteGroup,
+  useUserProfile,
+} from "@/hooks/api/useGroup"
 import { entryTerm, useVocabularyBrowser } from "@/hooks/api/useVocabularyBrowser"
 import { useVocabularyActions } from "@/hooks/api/useVocabularyActions"
 import { GroupEditor } from "@/components/vocabulary/group-editor"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
 import {
   InlineError,
   LibraryHeader,
@@ -37,6 +53,7 @@ export function GroupsBrowser() {
   )
   const profile = useUserProfile()
   const favorite = useSetFavoriteGroup()
+  const deletion = useDeleteGroup()
   const unavailable = profile.isError || profile.isPaused
 
   function favoriteButton(group: LibraryGroup) {
@@ -105,6 +122,7 @@ export function GroupsBrowser() {
             </p>
           )}
           <GroupMembers key={selected.id} group={selected} />
+          <DeleteGroupDialog key={`delete-${selected.id}`} group={selected} deletion={deletion} />
         </>
       ) : params.has("group") ? (
         <LibraryState title="Group unavailable">
@@ -178,6 +196,65 @@ export function GroupsBrowser() {
         </>
       )}
     </div>
+  )
+}
+
+function DeleteGroupDialog({
+  group,
+  deletion,
+}: {
+  group: LibraryGroup
+  deletion: ReturnType<typeof useDeleteGroup>
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (deletion.isPending || deletion.isPaused) return
+        deletion.reset()
+        setOpen(next)
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <button type="button" className={styles.action + " mt-5 text-destructive!"}>
+          <Trash2 size={17} aria-hidden /> Delete group
+        </button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className="max-h-[90dvh] w-[min(30rem,92vw)] overflow-y-auto rounded-sm shadow-none">
+        <AlertDialogTitle>Delete {group.name}?</AlertDialogTitle>
+        <AlertDialogDescription>Your words, kanji and study progress will be kept.</AlertDialogDescription>
+        {deletion.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            Couldn’t delete this group. Try again.
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <AlertDialogCancel className="mt-0" disabled={deletion.isPending || deletion.isPaused}>
+            Cancel
+          </AlertDialogCancel>
+          <Button
+            variant="destructive"
+            disabled={deletion.isPending || deletion.isPaused}
+            onClick={() =>
+              deletion.mutate(group.id, {
+                onSuccess: () => {
+                  const url = new URL(window.location.href)
+                  if (
+                    url.pathname === "/groups" &&
+                    positiveInteger(url.searchParams.get("group")) === group.id
+                  ) {
+                    changeFilters({ group: null, q: null }, true)
+                  }
+                },
+              })
+            }
+          >
+            {deletion.isPending ? "Deleting…" : "Delete group"}
+          </Button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 

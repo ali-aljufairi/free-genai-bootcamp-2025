@@ -79,6 +79,7 @@ function currentPlan() {
 
 const api = {
   async get(path) {
+    if (path === "/api/langportal/subscription/usage") return { plan: "pro", session_count: 0 }
     calls.push({ method: "get", path })
     const { pathname } = new URL(path, location.href)
     if (pathname.startsWith("/api/langportal/clips/")) {
@@ -202,14 +203,16 @@ const api = {
     if (path === "/api/langportal/furigana")
       return {
         lines: body.lines.map((line) =>
-          line === "学校へ行く。"
-            ? [
-                { start: 0, end: 2, level: 5, kana: "がっこう" },
-                { start: 3, end: 4, level: 2, kana: "い" },
-              ]
-            : line === "How do you read 「学校」?"
-              ? [{ start: line.indexOf("学校"), end: line.indexOf("学校") + 2, level: 5, kana: "がっこう" }]
-              : [],
+          line === "週末、何してた？"
+            ? [{ start: 0, end: 2, kana: "しゅうまつ", level: 3 }]
+            : line === "学校へ行く。"
+              ? [
+                  { start: 0, end: 2, level: 5, kana: "がっこう" },
+                  { start: 3, end: 4, level: 2, kana: "い" },
+                ]
+              : line === "How do you read 「学校」?"
+                ? [{ start: line.indexOf("学校"), end: line.indexOf("学校") + 2, level: 5, kana: "がっこう" }]
+                : [],
         ),
       }
     if (path === "/api/langportal/clips/youtube") {
