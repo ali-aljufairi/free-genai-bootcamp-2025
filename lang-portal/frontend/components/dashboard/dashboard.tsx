@@ -172,7 +172,12 @@ function Overview({ name }: { name: string | null }) {
             <span>
               <strong>
                 {target ? "Daily review goal" : "Learning preferences"}
-                {level ? ` · JLPT N${level}` : null}
+                {level ? (
+                  <>
+                    {" · "}
+                    <span>{`JLPT N${level}`}</span>
+                  </>
+                ) : null}
               </strong>
               <span>{dailyReviewGoal(target, reviews?.reviews_completed_today)}</span>
             </span>
