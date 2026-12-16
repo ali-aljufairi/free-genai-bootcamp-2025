@@ -238,6 +238,9 @@ for (const width of [1366, 390, 320]) {
       await checkLayout(page, "lesson-n2")
       await byLink(page, "All lessons").click()
       await expect(page.locator("main a[href^='/learn/']")).toHaveCount(6)
+      await expect(
+        page.getByText("Free lesson results don’t count toward saved study history."),
+      ).toBeVisible()
       await checkLayout(page, "learn")
       if (width < 640) {
         const dock = page.getByRole("navigation", { name: "Main navigation" })
@@ -300,12 +303,25 @@ for (const [n, lesson] of lessons.entries()) {
         await advance.press("Enter")
       }
       await expect(page.getByText("4 of 5 right on your first try.")).toBeVisible()
+      await expect(
+        page.getByText("Free lesson results don’t count toward saved study history."),
+      ).toBeVisible()
+      await expect(byLink(page, "Browse JLPT samples")).toHaveAttribute("href", "/learn")
+      await expect(byLink(page, "Explore study courses")).toHaveAttribute("href", "/study/courses")
+      await expect(page.getByRole("link", { name: /Next lesson/ })).toHaveCount(0)
+      if (!lesson.level) {
+        await expect(page.getByText(/studied the five vowel sounds.*meet more kana/)).toBeVisible()
+        await expect(byLink(page, "Try the JLPT N5 sample")).toHaveAttribute("href", "/learn/jlpt-n5")
+      }
       await expect(byLink(page, "Set a daily goal")).toHaveAttribute(
         "href",
         "/sign-up?redirect_url=" + encodeURIComponent("/onboarding?course=" + lesson.slug + "&completed=1"),
       )
       await checkLayout(page, "finish")
-      await byButton(page, "Repeat lesson").click()
+      await byButton(page, "Switch light or dark theme").click()
+      await expect(page.locator("html")).toHaveClass(/dark/)
+      await checkLayout(page, "finish-dark")
+      await byButton(page, lesson.level ? "Repeat lesson" : "Keep practicing vowels").click()
       await expect(byButton(page, "Test yourself")).toBeVisible()
     }),
   )

@@ -22,9 +22,11 @@ export default function LearningHistory() {
         <ArrowLeft className="size-4" aria-hidden />
         Today
       </Link>
-      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <div className="mb-6">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Learning history</h1>
-        <span className="text-muted-foreground">Last 30 days</span>
+        <p className="mt-1 text-muted-foreground">
+          Totals by activity for the last 30 days. Practice again opens the setup for a new session.
+        </p>
       </div>
       {history.isError || history.isPaused ? (
         <p role="alert">
@@ -58,12 +60,15 @@ export default function LearningHistory() {
                   const target = activityLink({ type: row.subject, name: "" })
                   return (
                     <tr key={row.subject} className="border-t border-border">
-                      <th scope="row" className="font-semibold">
+                      <th scope="row" className="pt-2 font-semibold">
+                        {target.title}
                         <StudyAction
-                          className="inline-flex min-h-14 items-center gap-2 text-primary hover:underline"
+                          className="flex min-h-11 w-fit items-center gap-1 font-medium text-primary hover:underline"
                           target={target}
                         >
-                          {target.title}
+                          <span>
+                            Practice again<span className="sr-only"> · {target.title}</span>
+                          </span>
                           <ArrowRight className="size-4 shrink-0" aria-hidden />
                         </StudyAction>
                       </th>

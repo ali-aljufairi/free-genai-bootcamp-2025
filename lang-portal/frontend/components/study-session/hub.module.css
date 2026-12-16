@@ -158,6 +158,9 @@
 .control:disabled {
   opacity: 0.48;
 }
+.moveSingle {
+  display: none;
+}
 .activities[data-editing] .row {
   cursor: grab;
 }
@@ -171,6 +174,12 @@
   }
   .row {
     padding-block: 14px;
+  }
+  .moveSingle {
+    display: block;
+  }
+  .moveGrid {
+    display: none;
   }
 }
 @container (max-width:540px) {

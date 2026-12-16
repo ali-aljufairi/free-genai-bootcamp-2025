@@ -509,6 +509,17 @@ async function learningSummary(page) {
   await expect.poll(requests).toBe(1)
   await history.click()
   await expect(page.getByRole("heading", { name: "Learning history" })).toBeVisible()
+  await expect(page.getByText(/Totals by activity for the last 30 days/)).toBeVisible()
+  for (const [title, route] of [
+    ["Clips", "/study/clips"],
+    ["Vocabulary", "/study/words"],
+    ["Grammar", "/study/grammar"],
+  ]) {
+    const row = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: new RegExp(title) }) })
+    await expect(link(row, "Practice again · " + title)).toHaveAttribute("href", route)
+  }
   await expect(page.getByRole("cell", { name: "12 / 18" })).toBeVisible()
   await expect(page.getByText("約束", { exact: true })).toBeVisible()
   assert.equal(await requests(), 1)

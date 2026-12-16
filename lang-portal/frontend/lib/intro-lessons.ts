@@ -14,6 +14,8 @@ export type IntroLesson = {
   words: readonly PracticeWord[]
 }
 
+export const freeLessonHistoryNotice = "Free lesson results don’t count toward saved study history."
+
 export const lessons: IntroLesson[] = [
   {
     slug: "hiragana",
