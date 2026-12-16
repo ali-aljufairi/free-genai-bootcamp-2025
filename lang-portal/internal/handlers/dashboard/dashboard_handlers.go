@@ -304,7 +304,7 @@ func (h *DashboardHandler) reviewQueue(userID int64) (reviewQueue, error) {
 		SELECT
 			COUNT(*) FILTER (WHERE kind = 'word') AS vocabulary,
 			COUNT(*) FILTER (WHERE kind = 'kanji') AS kanji,
-			(SELECT COUNT(*) FROM due JOIN media_clips c ON c.id = due.item_id AND c.user_id = @uid WHERE due.kind = 'clip_question') AS clips,
+			COUNT(*) FILTER (WHERE kind = 'clip_question') AS clips,
 			COUNT(*) FILTER (WHERE kind = 'grammar_question') AS grammar,
 			COUNT(*) FILTER (WHERE kind = 'reading_question') AS reading,
 			(SELECT MIN(next_due) FROM playable WHERE next_due > CURRENT_TIMESTAMP) AS next_due_at,

@@ -275,7 +275,7 @@ func TestDashboardPostgres(t *testing.T) {
 	exec(`
 	SET LOCAL search_path = pg_temp, pg_catalog;
 	SET LOCAL TIME ZONE 'UTC';
-	CREATE TEMP TABLE media_clips (id bigint PRIMARY KEY, user_id bigint);
+	CREATE TEMP TABLE quiz_clips (id bigint PRIMARY KEY, user_id bigint);
  CREATE TEMP TABLE user_settings (user_id BIGINT PRIMARY KEY, timezone TEXT);
 	CREATE TEMP TABLE enhanced_study_sessions (
 		id BIGINT PRIMARY KEY, user_id BIGINT, session_type TEXT, notes JSONB,
@@ -527,7 +527,7 @@ func TestDashboardPostgres(t *testing.T) {
 		t.Fatalf("combined Los Angeles calendar = %+v, want %+v", losAngelesCombined.Calendar, dates)
 	}
 	exec(`
-        INSERT INTO media_clips VALUES(17,21),(18,22);
+        INSERT INTO quiz_clips VALUES(17,21),(18,22);
         INSERT INTO progress VALUES
         (21,'clip_question',17,3,1,now(),now()),
         (21,'clip_question',18,3,1,now(),now()),

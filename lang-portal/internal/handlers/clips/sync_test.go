@@ -36,6 +36,12 @@ func database(t *testing.T) *gorm.DB {
 	}
 	extra, _, _ := strings.Cut(string(transcription), "-- +goose Down")
 	up += extra
+	review, err := os.ReadFile("../../database/migrations/00055_review_clip_transcripts.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra, _, _ = strings.Cut(string(review), "-- +goose Down")
+	up += extra
 	err = db.Exec(`CREATE TABLE users(id BIGINT PRIMARY KEY, clerk_id TEXT NOT NULL UNIQUE);
         INSERT INTO users VALUES (11,'learner1'),(22,'learner2');
         CREATE TYPE review_item_enum AS ENUM ('word');
@@ -60,6 +66,8 @@ func app(db *gorm.DB) *fiber.App {
 		return c.Next()
 	}
 	a.Get("/library", signedIn, h.Library)
+	a.Get("/transcripts", signedIn, h.PendingTranscript)
+	a.Put("/transcripts/:id", signedIn, h.ReviewTranscript)
 	a.Get("/clips/:id/playback", signedIn, h.Playback)
 	a.Get("/links", signedIn, h.Links)
 	a.Post("/links", signedIn, h.CreateLink)

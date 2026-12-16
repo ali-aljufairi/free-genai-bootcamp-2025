@@ -202,7 +202,33 @@ async function clipPlayback(page) {
   await expect(page.locator("main h1 rt")).toHaveText("がっこう")
 }
 
+async function checkTranscript(page) {
+  await visit(page, "/study/clips")
+  await expect(page.getByText("1 transcript needs checking")).toBeVisible()
+  await expect(button(page, "Start clips")).toHaveCount(0)
+  await expect(page.locator("main video")).toHaveCount(0)
+  await button(page, "Check transcripts").press("Enter")
+  const confirm = button(page, "Confirm for quizzes")
+  await expect(confirm).toBeDisabled()
+  await button(page, "Play clip").press("Enter")
+  await page.getByLabel("Japanese transcript").fill("学校へ行く。")
+  await page.getByLabel("English meaning (optional)").clear()
+  await expect(confirm).toBeEnabled()
+  await inspect(page)
+  await confirm.press("Enter")
+  await expect(page.getByText("All transcripts checked.")).toBeVisible()
+  await expect(button(page, "Start clips")).toBeEnabled()
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.filter((c) => c.method === "put").map((c) => c.patch)),
+    [{ japanese: "学校へ行く。", english: null, updated_at: "2026-05-01T00:00:00Z" }],
+  )
+  await page.evaluate(() => window.selectFixtureAccount("alternate"))
+  await expect(page.getByRole("heading", { name: "No clips synced yet" })).toBeVisible()
+  await expect(page.getByText("All transcripts checked.")).toHaveCount(0)
+}
+
 export const clipCases = [
+  ["clip transcript review before practice", { plan: "free", pendingClip: true }, checkTranscript],
   [
     "switching accounts clears study setup data before the first clip opens",
     { plan: "pro" },

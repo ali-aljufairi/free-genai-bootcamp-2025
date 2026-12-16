@@ -387,7 +387,20 @@ export interface ClipQuizSession {
   total: number
 }
 
+export interface ClipTranscript {
+  id: number
+  series: string
+  title: string
+  season: number | null
+  episode: number | null
+  duration_ms: number
+  japanese: string
+  english: string | null
+  updated_at: string
+}
+
 export interface ClipLibrary {
+  pending?: number
   series: { title: string; clips: number; due: number }[]
   total: number
   due: number

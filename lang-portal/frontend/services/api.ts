@@ -19,6 +19,7 @@ import type {
   ReadingSubmission,
   ReadingResult,
   ClipLibrary,
+  ClipTranscript,
   MediaLinks,
   NewMediaLink,
   NewYouTubeMoment,
@@ -107,6 +108,10 @@ export function createApiService(client: ApiClient) {
     playback: (id: number) =>
       client.get<{ url: string; poster_url?: string }>(endpoint("/clips/" + id + "/playback")),
     library: () => client.get<ClipLibrary>(endpoint("/clips/library")),
+    transcript: (after: number) =>
+      client.get<{ line: ClipTranscript | null }>(endpoint("/clips/transcripts?after=" + after)),
+    review: (id: number, line: Pick<ClipTranscript, "japanese" | "english" | "updated_at">) =>
+      client.put<{ saved: boolean }>(endpoint("/clips/transcripts/" + id), line),
     start: (config: ClipQuizConfig) => client.post<ClipQuizSession>(endpoint("/clips/start"), config),
     submit: (submission: GrammarSubmission) =>
       client.post<GrammarResult>(endpoint("/clips/submit"), submission),

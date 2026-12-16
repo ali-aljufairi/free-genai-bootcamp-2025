@@ -14,6 +14,7 @@ func TestPostgresClipQuiz(t *testing.T) {
 	db := postgresFixture(t)
 	applyMigration(t, db, "00045_media_clips")
 	applyMigration(t, db, "00046_clip_transcription")
+	applyMigration(t, db, "00055_review_clip_transcripts")
 	sql(t, db, `
         INSERT INTO media_links(user_id,name,token_hash) VALUES (1,'Home',sha256('one')),(2,'Theirs',sha256('two'));
         INSERT INTO media_clips(user_id,link_id,source,external_id,source_item_id,series_title,item_title,season_number,episode_number,start_ms,end_ms,japanese_text,english_text,media_url)
@@ -24,6 +25,8 @@ func TestPostgresClipQuiz(t *testing.T) {
                (1,1,'jellyfin','aaaaaaaaaaaaaaa5','item2','Frieren','Episode 1',1,1,3000,5000,'エルフの寿命は長い。','Elves live a long time.','https://clips.example.test/5.mp4'),
                (2,2,'jellyfin','bbbbbbbbbbbbbbb1','item9','Private Show','Episode 9',1,9,0,2000,'他の人のセリフです。','Someone else''s line.','https://clips.example.test/9.mp4');
     `)
+	sql(t, db, `INSERT INTO media_clips(user_id,link_id,source,external_id,source_item_id,series_title,item_title,start_ms,end_ms,japanese_text,english_text,transcribed,media_url)
+		VALUES (1,1,'jellyfin','aaaaaaaaaaaaaaa6','item3','Unchecked','Episode 2',1000,3000,'未確認です。','Unverified.',true,'https://clips.example.test/6.mp4')`)
 	var others []int64
 	if err := db.Raw("SELECT id FROM media_clips WHERE user_id = 2").Scan(&others).Error; err != nil || len(others) != 1 {
 		t.Fatal(err)
@@ -38,7 +41,7 @@ func TestPostgresClipQuiz(t *testing.T) {
 	}
 	submission := Submission{SessionID: issued.ID}
 	for _, q := range issued.Questions {
-		if q.ID == others[0] || q.Clip == nil || q.Clip.ID != q.ID || q.Clip.URL != "" || slices.Contains(q.Answers, "他の人のセリフです。") {
+		if q.ID == others[0] || q.Clip == nil || q.Clip.ID != q.ID || q.Clip.URL != "" || slices.Contains(q.Answers, "他の人のセリフです。") || slices.Contains(q.Answers, "未確認です。") || slices.Contains(q.Answers, "Unverified.") {
 			t.Fatalf("clip set leaked another learner's clip or lost its media: %+v", q)
 		}
 		submission.Answers = append(submission.Answers, choice(q.ID, q.CorrectIndex))
@@ -90,6 +93,15 @@ func TestPostgresClipQuiz(t *testing.T) {
 		t.Fatalf("clip sets must not show in grammar history: %d %v", total, err)
 	}
 
+	sql(t, db, "UPDATE media_clips SET transcribed = TRUE WHERE id = (SELECT min(id) FROM media_clips)")
+	if due, err = questions(db, Clips, 1, Config{QuestionType: ClipListening, QuestionCount: 10, UseSRS: true}); err != nil || len(due) != 0 {
+		t.Fatalf("unreviewed clip was due: %+v %v", due, err)
+	}
+	sql(t, db, "UPDATE media_clips SET reviewed_japanese = '学校に行く。', reviewed_english = 'Go to school.' WHERE id = (SELECT min(id) FROM media_clips)")
+	if due, err = questions(db, Clips, 1, Config{QuestionType: ClipMeaning, QuestionCount: 10, UseSRS: true}); err != nil || len(due) != 1 || due[0].QuestionText != "学校に行く。" || due[0].Answers[due[0].CorrectIndex] != "Go to school." {
+		t.Fatalf("corrected line missing: %+v %v", due, err)
+	}
+
 	// A saved YouTube moment is quizzed like any clip and plays between its saved times.
 	sql(t, db, `INSERT INTO media_clips(user_id,source,external_id,source_item_id,series_title,item_title,start_ms,end_ms,japanese_text,media_url)
         VALUES (1,'youtube','cccccccccccccccc1','dQw4w9WgXcQ','YouTube','From 1:01',61000,63500,'行ってきます。','https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')`)
@@ -106,6 +118,7 @@ func TestPostgresClipVocabularyUsesOnlyThisLearnersProgress(t *testing.T) {
 	db := postgresFixture(t)
 	applyMigration(t, db, "00045_media_clips")
 	applyMigration(t, db, "00046_clip_transcription")
+	applyMigration(t, db, "00055_review_clip_transcripts")
 	sql(t, db, `
         INSERT INTO words(id,kanji,kana,english) VALUES
             (101,'学校','がっこう','school'),(102,'世界','せかい','world'),
@@ -120,6 +133,10 @@ func TestPostgresClipVocabularyUsesOnlyThisLearnersProgress(t *testing.T) {
                (2,2,'jellyfin','bbbbbbbbbbbbbbb1','item3','Other','Third',100,3500,'世界は広い',true,'https://clips.example.test/3.mp4');
     `)
 	set := Config{QuestionType: ClipFamiliar, QuestionCount: 10}
+	if qs, err := questions(db, Clips, 1, set); err != nil || len(qs) != 0 {
+		t.Fatalf("unreviewed speech in vocabulary: %+v %v", qs, err)
+	}
+	sql(t, db, "UPDATE media_clips SET reviewed_japanese = japanese_text")
 	a, err := start(db, Clips, 1, set)
 	if err != nil || len(a.Questions) != 1 || a.Questions[0].Clip.Series != "One" {
 		t.Fatalf("learner 1: %+v %v", a, err)

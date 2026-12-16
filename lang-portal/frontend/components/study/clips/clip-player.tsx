@@ -9,7 +9,17 @@ import type { ClipMedia } from "@/types/api"
 import { embedSource } from "./youtube"
 import { StudyVideo } from "./video-player"
 
-function JellyfinPlayer({ id, label, autoplay }: { id: number; label: string; autoplay?: boolean }) {
+function JellyfinPlayer({
+  id,
+  label,
+  autoplay,
+  onEnded,
+}: {
+  id: number
+  label: string
+  autoplay?: boolean
+  onEnded?: () => void
+}) {
   const { userId } = useAuth()
   const api = createApiService(useApiClient())
   const [failed, setFailed] = useState(false)
@@ -57,11 +67,20 @@ function JellyfinPlayer({ id, label, autoplay }: { id: number; label: string; au
       poster={playback.data.poster_url}
       autoplay={autoplay}
       onError={() => setFailed(true)}
+      onEnded={onEnded}
     />
   )
 }
 
-export function ClipPlayer({ clip, autoplay }: { clip: ClipMedia; autoplay?: boolean }) {
+export function ClipPlayer({
+  clip,
+  autoplay,
+  onEnded,
+}: {
+  clip: ClipMedia
+  autoplay?: boolean
+  onEnded?: () => void
+}) {
   const [playOnOpen] = useState(autoplay)
   const seconds = Math.max(1, Math.round(clip.duration_ms / 1000))
   const label = `Clip from ${clip.series}, ${seconds} seconds`
@@ -69,7 +88,13 @@ export function ClipPlayer({ clip, autoplay }: { clip: ClipMedia; autoplay?: boo
   return (
     <figure lang="en" className="min-w-0 space-y-3">
       {clip.kind === "video" ? (
-        <JellyfinPlayer key={clip.clip_id} id={clip.clip_id} label={label} autoplay={autoplay} />
+        <JellyfinPlayer
+          key={clip.clip_id}
+          id={clip.clip_id}
+          label={label}
+          autoplay={autoplay}
+          onEnded={onEnded}
+        />
       ) : youtube ? (
         <iframe
           key={youtube}

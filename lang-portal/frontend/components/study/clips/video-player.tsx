@@ -16,9 +16,10 @@ interface VideoProps {
   label: string
   autoplay?: boolean
   onError: () => void
+  onEnded?: () => void
 }
 
-export function StudyVideo({ src, poster, label, autoplay, onError }: VideoProps) {
+export function StudyVideo({ src, poster, label, autoplay, onError, onEnded }: VideoProps) {
   const video = useRef<HTMLVideoElement>(null)
   const theater = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
@@ -119,6 +120,7 @@ export function StudyVideo({ src, poster, label, autoplay, onError }: VideoProps
         onEnded={() => {
           setPlaying(false)
           setEnded(true)
+          onEnded?.()
         }}
       />
       <button

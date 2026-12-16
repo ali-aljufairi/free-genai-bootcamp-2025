@@ -77,12 +77,25 @@ func save(db *gorm.DB, link linkRef, origin, source string, clips []Clip, comple
 			})
 		}
 		if len(rows) > 0 {
+			updates := clause.AssignmentColumns([]string{
+				"source_item_id", "series_title", "item_title", "season_number", "episode_number",
+				"start_ms", "end_ms", "transcribed", "japanese_text", "english_text", "media_url", "poster_url", "updated_at",
+			})
+			// A routine sync must preserve corrections, but never transfer them to changed audio or text.
+			const unchanged = `CASE WHEN
+				(media_clips.source_item_id, media_clips.start_ms, media_clips.end_ms, media_clips.media_url,
+				 media_clips.transcribed, media_clips.japanese_text, media_clips.english_text)
+				IS NOT DISTINCT FROM
+				(excluded.source_item_id, excluded.start_ms, excluded.end_ms, excluded.media_url,
+				 excluded.transcribed, excluded.japanese_text, excluded.english_text)
+				THEN media_clips.`
+			updates = append(updates, clause.Assignments(map[string]any{
+				"reviewed_japanese": gorm.Expr(unchanged + "reviewed_japanese END"),
+				"reviewed_english":  gorm.Expr(unchanged + "reviewed_english END"),
+			})...)
 			err := tx.Clauses(clause.OnConflict{
-				Columns: []clause.Column{{Name: "link_id"}, {Name: "external_id"}},
-				DoUpdates: clause.AssignmentColumns([]string{
-					"source_item_id", "series_title", "item_title", "season_number", "episode_number",
-					"start_ms", "end_ms", "transcribed", "japanese_text", "english_text", "media_url", "poster_url", "updated_at",
-				}),
+				Columns:   []clause.Column{{Name: "link_id"}, {Name: "external_id"}},
+				DoUpdates: updates,
 			}).CreateInBatches(rows, 500).Error
 			if err != nil {
 				return err
@@ -142,9 +155,10 @@ func (h *Handler) Sync(c *fiber.Ctx) error {
 }
 
 type Series struct {
-	Title string `json:"title"`
-	Clips int    `json:"clips"`
-	Due   int    `json:"due"`
+	Title   string `json:"title"`
+	Clips   int    `json:"clips"`
+	Due     int    `json:"due"`
+	Pending int    `json:"-"`
 }
 
 // Library lists the learner's synced series with clip and review counts.
@@ -153,23 +167,30 @@ func (h *Handler) Library(c *fiber.Ctx) error {
 	if userID <= 0 {
 		return fail(c, fiber.StatusUnauthorized, "User not authenticated")
 	}
-	series := []Series{}
+	var rows []Series
 	err := h.db.WithContext(c.UserContext()).Raw(`
-        SELECT c.series_title AS title, COUNT(*) AS clips,
-            COUNT(*) FILTER (WHERE p.next_due <= NOW()) AS due
+        SELECT c.series_title AS title, COUNT(*) FILTER (WHERE NOT c.transcribed OR c.reviewed_japanese IS NOT NULL) AS clips,
+            COUNT(*) FILTER (WHERE c.transcribed AND c.reviewed_japanese IS NULL) AS pending,
+            COUNT(*) FILTER (WHERE p.next_due <= NOW() AND (NOT c.transcribed OR c.reviewed_japanese IS NOT NULL)) AS due
         FROM media_clips c
         LEFT JOIN progress p ON p.user_id = c.user_id AND p.item_type = 'clip_question' AND p.item_id = c.id
         WHERE c.user_id = ?
         GROUP BY c.series_title
-        ORDER BY c.series_title`, userID).Scan(&series).Error
+        ORDER BY c.series_title`, userID).Scan(&rows).Error
 	if err != nil {
 		return fail(c, fiber.StatusInternalServerError, "Failed to load your clips")
 	}
-	total, due := 0, 0
-	for _, s := range series {
+	series := []Series{}
+	total, due, pending := 0, 0, 0
+	for _, s := range rows {
+		pending += s.Pending
+		if s.Clips == 0 {
+			continue
+		}
+		series = append(series, s)
 		total += s.Clips
 		due += s.Due
 	}
 	c.Set(fiber.HeaderCacheControl, "private, no-store")
-	return c.JSON(fiber.Map{"series": series, "total": total, "due": due})
+	return c.JSON(fiber.Map{"series": series, "total": total, "due": due, "pending": pending})
 }

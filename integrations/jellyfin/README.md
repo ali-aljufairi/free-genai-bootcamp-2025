@@ -71,6 +71,14 @@ A pass transcribes at most three new items, using up to one 30-second sample per
 requested clip spread across each video. This generates selected quiz lines.
 Silent samples may yield no questions. Automatic transcripts can contain errors.
 Check the audio language, service key and permissions if the task fails.
+
+In **Study → Clips → Check transcripts**, play each automatic transcript to
+the end. Correct the Japanese and, if needed, edit or clear the English subtitle.
+Choose **Confirm for quizzes** only when you’re sure. Unchecked lines stay out
+of quizzes and reviews, including wrong-answer choices. Regular syncs preserve
+your corrections. A change to the source, timing or synced text requires a new
+check.
+
 Without English subtitles, you can still practice listening, missing words,
 word meanings in English and kanji readings. Sorami looks for unambiguous
 dictionary matches in the Japanese line. **Words I’ve practiced** uses words

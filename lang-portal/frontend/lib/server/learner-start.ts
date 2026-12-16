@@ -39,6 +39,7 @@ const plan = z.object({
 
 const count = z.int().nonnegative()
 const library = z.object({
+  pending: count.optional(),
   series: z.array(z.object({ title: z.string(), clips: count, due: count })),
   total: count,
   due: count,

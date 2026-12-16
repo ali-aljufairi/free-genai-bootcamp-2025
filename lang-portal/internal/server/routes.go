@@ -160,6 +160,8 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 
 	clipQuizHandler := quiz.New(s.postgresDB, quiz.Clips)
 	s.App.Get("/api/langportal/clips/library", clipHandler.Library)
+	s.App.Get("/api/langportal/clips/transcripts", clipHandler.PendingTranscript)
+	s.App.Put("/api/langportal/clips/transcripts/:id", clipHandler.ReviewTranscript)
 	s.App.Post("/api/langportal/furigana", limiter.New(limiter.Config{
 		Max: 90, Expiration: time.Minute,
 		KeyGenerator: func(c *fiber.Ctx) string {
