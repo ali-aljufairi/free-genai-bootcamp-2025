@@ -5,12 +5,19 @@ import { useSyncExternalStore } from "react"
 import { getLesson } from "@/lib/intro-lessons"
 
 const pending = "sorami:intro:signup"
+const changed = "sorami:intro:completed"
 const key = (userId: string) => "sorami:intro:last:" + userId
+
+export const localCompletionLabel = "Last completed on this device"
 
 export function recordLesson(slug: string, userId: string | null | undefined) {
   try {
-    if (userId) localStorage.setItem(key(userId), slug)
-    else sessionStorage.setItem(pending, slug)
+    if (userId) {
+      localStorage.setItem(key(userId), slug)
+      window.dispatchEvent(new Event(changed))
+    } else {
+      sessionStorage.setItem(pending, slug)
+    }
   } catch {}
 }
 
@@ -24,7 +31,11 @@ export function finishSignup(slug: string, userId: string) {
 
 function subscribe(change: () => void) {
   window.addEventListener("storage", change)
-  return () => window.removeEventListener("storage", change)
+  window.addEventListener(changed, change)
+  return () => {
+    window.removeEventListener("storage", change)
+    window.removeEventListener(changed, change)
+  }
 }
 
 export function useLastIntroduction() {

@@ -119,6 +119,7 @@ const api = {
               activity: [
                 { subject: "clips", sessions: 4, correct: 12, answers: 18 },
                 { subject: "flashcards", sessions: 3, correct: 17, answers: 20 },
+                { subject: "quiz", sessions: 2, correct: 7, answers: 10 },
                 { subject: "chat", sessions: 1, correct: 0, answers: 0 },
               ],
               furigana: path.endsWith("?furigana=1")
