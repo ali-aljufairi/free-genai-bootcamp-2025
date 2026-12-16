@@ -25,6 +25,7 @@ import { useDashboardName, useUserSettings } from "@/hooks/api/useUserSettings"
 import { activityLimit } from "@/lib/learner-start"
 import { useLastIntroduction } from "@/components/learn/completion"
 import { lessons } from "@/lib/intro-lessons"
+import { DailyProgress } from "./daily-progress"
 import { ActivityFeed } from "./activity-feed"
 import {
   activityResult,
@@ -81,6 +82,9 @@ function Overview({ name }: { name: string | null }) {
   const sessions = stats.data?.total_study_sessions
   const level = settings.data?.current_jlpt_level
   const target = settings.data?.daily_review_target
+  const recorded = reviews?.reviews_completed_today
+  const count = reviews?.daily_review_progress
+  const day = reviews?.calendar?.today
   const last = items?.[0]
   const firstVisit =
     words === 0 &&
@@ -167,7 +171,7 @@ function Overview({ name }: { name: string | null }) {
       <div className={styles.sections}>
         <section className={styles.plan} aria-labelledby="study-plan">
           <h2 id="study-plan">Your study plan</h2>
-          <StudyLink className={styles.row} href="/onboarding">
+          <div className={styles.row}>
             <SlidersHorizontal aria-hidden="true" />
             <span>
               <strong>
@@ -179,12 +183,18 @@ function Overview({ name }: { name: string | null }) {
                   </>
                 ) : null}
               </strong>
-              <span>{dailyReviewGoal(target, reviews?.reviews_completed_today)}</span>
+              <span className="block">
+                {dailyReviewGoal(target, count ?? recorded)}
+                {count !== undefined && count !== recorded && " · Adjusted"}
+              </span>
+              {day && isCount(recorded) && isCount(count) && (
+                <DailyProgress key={day + "/" + recorded} day={day} recorded={recorded} count={count} />
+              )}
             </span>
-            <span className={styles.rowLink}>
+            <StudyLink className={styles.rowLink} href="/onboarding" aria-label="Edit daily review goal">
               Edit <ArrowRight aria-hidden="true" />
-            </span>
-          </StudyLink>
+            </StudyLink>
+          </div>
           <StudyLink
             eager
             className={styles.row}

@@ -62,6 +62,7 @@ type QuickStats struct {
 	TotalActiveGroups      int64        `json:"total_active_groups"`
 	StudyStreakDays        int          `json:"study_streak_days"`
 	TotalSessionsCompleted int64        `json:"total_sessions_completed"`
+	DailyReviewProgress    int64        `json:"daily_review_progress"`
 	ReviewsCompletedToday  int64        `json:"reviews_completed_today"`
 	ItemsInReview          int64        `json:"items_in_review"`
 	NextDueAt              *time.Time   `json:"next_due_at"`
@@ -214,6 +215,64 @@ const learnerClockSQL = `
 		SELECT CAST(@zone AS text) AS zone, DATE(CURRENT_TIMESTAMP AT TIME ZONE @zone) AS today
 	)`
 
+const reviewTotalsSQL = learnerClockSQL + `, totals AS (
+		SELECT COUNT(*) AS total_study_sessions, COUNT(ended_at) AS total_sessions_completed,
+			COALESCE(SUM(COALESCE(total_correct, 0) + COALESCE(total_incorrect, 0)) FILTER (
+				WHERE DATE(ended_at AT TIME ZONE zone) = today AND (
+					(session_type IN ('vocabulary_review', 'kanji_study')
+						AND notes @> '{"flashcard_config":{"content_source":"srs"}}')
+					OR (session_type = 'mixed' AND notes @> '{"clip_config":{"use_srs":true}}')
+					OR (session_type IN ('jlpt_practice', 'vocabulary_review') AND (
+						notes @> '{"grammar_config":{"use_srs":true}}'
+						OR notes @> '{"reading_config":{"use_srs":true}}'
+					))
+				)
+			), 0) AS reviews_completed_today
+		FROM enhanced_study_sessions CROSS JOIN clock
+		WHERE user_id = @uid
+	)`
+
+// Save the difference from the graded total so later reviews still count.
+// A stale tab must not overwrite a new day's progress or hide new answers.
+func (h *DashboardHandler) SetDailyProgress(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID <= 0 {
+		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
+	}
+	var input struct {
+		Day      string `json:"day"`
+		Recorded *int64 `json:"recorded"`
+		Count    *int64 `json:"count"`
+	}
+	if c.BodyParser(&input) != nil || input.Recorded == nil || input.Count == nil ||
+		*input.Recorded < 0 || *input.Count < 0 || *input.Count > 99999 {
+		return c.Status(400).JSON(fiber.Map{"error": "Enter a review count from 0 to 99,999"})
+	}
+	if _, err := time.Parse(time.DateOnly, input.Day); err != nil {
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid review day"})
+	}
+	zone, err := h.learnerZone(userID)
+	if err != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
+	result := h.DB.Exec(reviewTotalsSQL+`
+		INSERT INTO daily_review_adjustment (user_id, review_day, zone, adjustment)
+		SELECT @uid, today, zone, @count - reviews_completed_today
+		FROM totals CROSS JOIN clock
+		WHERE today = CAST(@day AS date) AND reviews_completed_today = @recorded
+		ON CONFLICT (user_id) DO UPDATE SET
+			review_day = EXCLUDED.review_day, zone = EXCLUDED.zone, adjustment = EXCLUDED.adjustment`,
+		sql.Named("uid", userID), sql.Named("zone", zone), sql.Named("day", input.Day),
+		sql.Named("recorded", *input.Recorded), sql.Named("count", *input.Count))
+	if result.Error != nil {
+		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
+	}
+	if result.RowsAffected == 0 {
+		return c.Status(409).JSON(fiber.Map{"error": "Today's reviews changed. Refresh your progress and try again."})
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
 func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	userID, ok := c.Locals("user_id").(int64)
 	if !ok || userID <= 0 {
@@ -228,21 +287,10 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
 	var stats QuickStats
-	err = h.DB.Raw(learnerClockSQL+`
-		SELECT COUNT(*) AS total_study_sessions, COUNT(ended_at) AS total_sessions_completed,
-			COALESCE(SUM(COALESCE(total_correct, 0) + COALESCE(total_incorrect, 0)) FILTER (
-				WHERE DATE(ended_at AT TIME ZONE zone) = today AND (
-					(session_type IN ('vocabulary_review', 'kanji_study')
-						AND notes @> '{"flashcard_config":{"content_source":"srs"}}')
-					OR (session_type = 'mixed' AND notes @> '{"clip_config":{"use_srs":true}}')
-					OR (session_type IN ('jlpt_practice', 'vocabulary_review') AND (
-						notes @> '{"grammar_config":{"use_srs":true}}'
-						OR notes @> '{"reading_config":{"use_srs":true}}'
-					))
-				)
-			), 0) AS reviews_completed_today
-		FROM enhanced_study_sessions CROSS JOIN clock
-		WHERE user_id = @uid`, sql.Named("uid", userID), sql.Named("zone", zone)).Scan(&stats).Error
+	err = h.DB.Raw(reviewTotalsSQL+`
+		SELECT totals.*, GREATEST(0, reviews_completed_today + COALESCE(a.adjustment, 0)) AS daily_review_progress
+		FROM totals CROSS JOIN clock
+		LEFT JOIN daily_review_adjustment a ON a.user_id = @uid AND a.review_day = clock.today AND a.zone = clock.zone`, sql.Named("uid", userID), sql.Named("zone", zone)).Scan(&stats).Error
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}

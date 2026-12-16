@@ -90,6 +90,7 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	s.App.Get("/api/langportal/dashboard/study_progress", dashboardHandler.GetStudyProgress)
 	s.App.Get("/api/langportal/dashboard/learning", dashboardHandler.GetLearning)
 	s.App.Get("/api/langportal/dashboard/quick-stats", dashboardHandler.GetQuickStats)
+	s.App.Put("/api/langportal/dashboard/daily-progress", dashboardHandler.SetDailyProgress)
 	s.App.Get("/api/langportal/dashboard/activity_dates", dashboardHandler.GetActivityDates)
 	s.App.Get("/api/langportal/dashboard/recent_activities", dashboardHandler.GetRecentActivities)
 

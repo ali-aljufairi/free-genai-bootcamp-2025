@@ -35,6 +35,7 @@ const alternate = {
 }
 const calls = (window.calls = [])
 const outfits = new Map()
+const adjustments = new Map()
 let cloudTranscription = false
 let transcriptChecked = false
 const items = [
@@ -168,6 +169,7 @@ const api = {
               ? { dates: firstVisit ? [] : [date] }
               : undefined,
           reviews_completed_today: window.scenario.reviewsToday,
+          daily_review_progress: adjustments.get(window.scenario.userId) ?? window.scenario.reviewsToday,
           items_in_review: firstVisit ? 0 : due,
           study_streak_days: firstVisit ? 0 : 1,
           total_study_sessions: history.length,
@@ -194,6 +196,14 @@ const api = {
     if (path === "/api/langportal/clips/links/7/transcription") {
       cloudTranscription = true
       return { cloud_transcription: true }
+    }
+    if (path === "/api/langportal/dashboard/daily-progress") {
+      if (window.scenario.failCorrection && !window.failedCorrection) {
+        window.failedCorrection = true
+        throw Error("Offline")
+      }
+      adjustments.set(window.scenario.userId, patch.count)
+      return
     }
     if (path === "/api/langportal/mochi") return mochi(patch)
     if (path === "/api/langportal/users/me/settings") {

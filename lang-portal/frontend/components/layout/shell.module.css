@@ -698,3 +698,9 @@
     --dock-height: calc(47px + env(safe-area-inset-bottom));
   }
 }
+
+@media (max-width: 379px) {
+  .header[data-member] .brand > span {
+    display: none;
+  }
+}

@@ -98,6 +98,43 @@ async function dashboard(page) {
   )
 }
 
+async function dailyUpdates(page) {
+  await visit(page, "/dashboard")
+  const bell = button(page, "Notifications")
+  const dialog = page.getByRole("dialog")
+  await bell.press("Enter")
+  await expect(dialog).toContainText("3 reviews are due")
+  await expect(dialog).not.toContainText("Daily review goal reached")
+  await inspect(page, '[role="dialog"]')
+  await page.keyboard.press("Escape")
+  await expect(bell).toBeFocused()
+  const edit = button(page, "Adjust today’s count")
+  await edit.click()
+  const count = page.getByRole("spinbutton", { name: "Reviews today" })
+  await expect(count).toHaveValue("7")
+  await count.fill("16")
+  await button(page, "Save count").click()
+  await expect(dialog.getByRole("alert")).toBeVisible()
+  await expect(count).toHaveValue("16")
+  await button(page, "Save count").click()
+  await expect(page.getByText("16 reviews today · Goal 15 · Adjusted")).toBeVisible()
+  await switchToDark(page)
+  await bell.click()
+  await expect(dialog).toContainText("Daily review goal reached")
+  await inspect(page, '[role="dialog"]')
+  await page.keyboard.press("Escape")
+  await edit.click()
+  await button(page, "Use recorded count").click()
+  await expect(count).toHaveValue("7")
+  await inspect(page, '[role="dialog"]')
+  await button(page, "Save count").click()
+  await expect(page.getByText("7 of 15 reviews today")).toBeVisible()
+  await bell.click()
+  await dialog.getByRole("link", { name: /Open review/ }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(origin + "/srs-review")
+}
+
 async function study(page, scenario) {
   await visit(page, "/study")
   await expect(link(page, "Review now")).toBeVisible()
@@ -772,6 +809,18 @@ test("offline signed-in components", async (t) => {
         )
       },
     ],
+    ["daily corrections and notifications", { reviewsToday: 7, failCorrection: true }, dailyUpdates],
+    [
+      "empty notifications and account change",
+      { firstVisit: true },
+      async (page) => {
+        await visit(page, "/dashboard")
+        await button(page, "Notifications").click()
+        await expect(page.getByRole("dialog")).toContainText("No notifications right now")
+        await page.evaluate(() => window.selectFixtureAccount("alternate"))
+        await expect(page.getByRole("dialog")).toHaveCount(0)
+      },
+    ],
     ["dashboard, keyboard skip and calendar", { reviewsToday: 7 }, dashboard],
     [
       "a prepared dashboard needs no browser reads and is discarded on account change",
@@ -956,6 +1005,7 @@ test("offline signed-in components", async (t) => {
       if (
         width === 320 &&
         ![
+          "daily corrections and notifications",
           "study filters, reorder and session links",
           "learning history, optional summary sharing and account change",
           "first hiragana lesson through dashboard",

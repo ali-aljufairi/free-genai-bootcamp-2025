@@ -41,6 +41,7 @@ export function normalizeStats(stats: QuickStats) {
     !isCount(stats.study_streak_days) ||
     !isCount(total) ||
     (stats.reviews_completed_today !== undefined && !isCount(stats.reviews_completed_today)) ||
+    (stats.daily_review_progress !== undefined && !isCount(stats.daily_review_progress)) ||
     (completed !== undefined && (!isCount(completed) || completed > total))
   ) {
     throw new Error("Invalid study statistics")

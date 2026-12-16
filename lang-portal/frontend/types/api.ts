@@ -37,6 +37,7 @@ export interface QuickStats {
   study_streak_days: number
   total_sessions_completed?: number
   reviews_completed_today?: number
+  daily_review_progress?: number
   items_in_review?: number
   next_due_at?: string | null
   items_due_within_24_hours?: number
