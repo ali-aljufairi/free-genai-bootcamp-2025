@@ -17,12 +17,12 @@ export function CompanionStudy({ sessionId, onComplete, usageInline }: Companion
   const call = useCompanionCallSession({ sessionId, onComplete })
   const idle = call.callStatus === "idle"
   useLessonTopic(idle ? assistant.name + " · " + assistant.example : undefined)
-  const backClass = "grid size-11 place-items-center text-primary hover:bg-muted"
+  const backClass = "grid size-11 shrink-0 place-items-center text-primary hover:bg-muted"
 
   return (
     <section className="mx-auto max-w-5xl">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           {idle || call.callStatus === "ended" ? (
             <Link href="/study" aria-label="Study activities" className={backClass}>
               <ArrowLeft className="size-5" />
@@ -38,7 +38,9 @@ export function CompanionStudy({ sessionId, onComplete, usageInline }: Companion
               <ArrowLeft className="size-5" />
             </button>
           )}
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Conversation</h1>
+          <h1 className="min-w-0 text-2xl font-bold tracking-tight wrap-anywhere sm:text-3xl">
+            Conversation
+          </h1>
         </div>
         {usageInline}
       </header>

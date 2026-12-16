@@ -23,9 +23,9 @@ export function IdlePanel({
   onStartCall,
 }: IdlePanelProps) {
   return (
-    <div className="grid gap-5 border-y border-border md:grid-cols-[43%_1fr] md:gap-10">
+    <div className="grid grid-cols-1 gap-5 border-y border-border md:grid-cols-[43%_1fr] md:gap-10">
       <div className="flex min-w-0 items-center justify-between gap-2 bg-[var(--blue)] px-4 py-5 text-[var(--paper)] sm:px-7 md:flex-col-reverse md:justify-center md:gap-6 md:py-9 md:text-center">
-        <div className="min-w-0" aria-live="polite">
+        <div className="min-w-0 flex-1 wrap-anywhere md:flex-none" aria-live="polite">
           <p className="text-sm font-semibold text-[var(--sun)] sm:text-base">Try saying</p>
           <p
             className="my-2 text-xl leading-relaxed font-semibold text-pretty sm:text-2xl lg:text-3xl [&_rt]:text-[length:max(0.75rem,0.53em)] [&_rt]:text-[var(--paper)]"
