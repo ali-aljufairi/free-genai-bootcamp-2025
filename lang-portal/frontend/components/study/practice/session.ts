@@ -32,8 +32,17 @@ export type Prompt = {
   audio?: { text: string; path?: string | null }
   passage?: string | null
   explanation?: string | null
+  feedback?: QuizFeedback
+  quizQuestionType?: string
   clip?: ClipMedia
   clipType?: string
+}
+type QuizFeedback = {
+  translation?: string
+  glosses?: string[]
+  explanation?: string
+  structure?: string
+  grammar_point_id?: number
 }
 export type Session = {
   id: number
@@ -57,14 +66,18 @@ function plainText(content?: string | null) {
     .trim()
 }
 
-function quizPrompt(question: GrammarQuestion): Prompt {
+function quizPrompt(question: GrammarQuestion & { feedback?: QuizFeedback }): Prompt {
+  const feedback = question.feedback
+  const explanation = feedback ? feedback.explanation : plainText(question.explanation)
   return {
     id: question.id,
     prompt: [plainText(question.question_text)],
     options: question.answers.map(plainText),
     correct: question.correct_index,
     passage: plainText(question.passage),
-    explanation: plainText(question.explanation),
+    explanation,
+    feedback: feedback ?? { explanation },
+    quizQuestionType: question.question_type,
   }
 }
 

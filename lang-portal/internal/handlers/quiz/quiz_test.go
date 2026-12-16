@@ -3,6 +3,7 @@ package quiz
 import (
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -59,7 +60,7 @@ func TestInvalidSubmissions(t *testing.T) {
 func TestQuestionShufflingPreservesCorrectOption(t *testing.T) {
 	q := Question{ID: 417, QuestionID: 32, Answers: []string{"A", "B", "C", "D"}, CorrectIndex: 2}
 	for i := 0; i < 30; i++ {
-		q.shuffle()
+		q.shuffle(rand.Shuffle)
 		if q.ID != 417 || q.QuestionID != 32 || q.Answers[q.CorrectIndex] != "C" {
 			t.Fatalf("lost answer key: %+v", q)
 		}

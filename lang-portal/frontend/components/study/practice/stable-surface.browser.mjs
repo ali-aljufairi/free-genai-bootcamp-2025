@@ -40,10 +40,17 @@ const passage = [
 ].join("<br><br>")
 const quiz = {
   id: 724,
+  question_type: "grammar_choice",
   question_text: stem,
   answers: ["が", "を", "に", "へ"],
   correct_index: 0,
-  explanation: "が marks the subject.",
+  feedback: {
+    translation: "The sky is blue.",
+    glosses: ["subject marker", "direct object marker", "destination or time marker", "direction marker"],
+    explanation:
+      "が marks the subject. 空 is what the sentence describes, and 青い tells us that the sky is blue.",
+    structure: "Noun + が + adjective",
+  },
 }
 const numbered = {
   ...quiz,
@@ -51,6 +58,7 @@ const numbered = {
   question_type: "passage_grammar",
   question_text: "[4]",
   answers: ["それで", "それでも", "ところが", "たとえば"],
+  feedback: undefined,
   explanation: "それで links this decision to the previous sentence.",
 }
 const scenarios = [
@@ -67,7 +75,19 @@ const scenarios = [
   {
     name: "grammar",
     path: "grammar",
-    questions: [quiz, { ...quiz, id: 725, question_text: "山（　）高いです。" }],
+    questions: [
+      quiz,
+      {
+        ...quiz,
+        id: 725,
+        question_text: "山（　）高いです。",
+        feedback: {
+          ...quiz.feedback,
+          translation: "The mountain is tall.",
+          explanation: "が marks 山 as the subject.",
+        },
+      },
+    ],
   },
   {
     name: "passage",
@@ -78,8 +98,20 @@ const scenarios = [
     name: "reading",
     path: "reading",
     questions: [
-      { ...quiz, passage: "<p>今日は晴れです。<br>空が青いです。</p>" },
-      { ...quiz, id: 725, passage: "<p>明日は雨です。</p>", question_text: "明日（　）雨です。" },
+      { ...quiz, question_type: "short_passage", passage: "<p>今日は晴れです。<br>空が青いです。</p>" },
+      {
+        ...quiz,
+        id: 725,
+        question_type: "short_passage",
+        passage: "<p>明日は雨です。</p>",
+        question_text: "雨（　）降ります。",
+        feedback: {
+          ...quiz.feedback,
+          translation: "It rains.",
+          explanation: "が marks 雨 as the subject of 降ります.",
+          structure: "Noun + が + verb",
+        },
+      },
     ],
   },
 ]
@@ -215,6 +247,42 @@ export async function stablePracticeChecks(t, browser, assets) {
                 }
                 if (scenario.name === "kanji")
                   await expect(reveal).toContainText("On’yomi reading モク、ボク · Kun’yomi reading き、こ")
+                if (scenario.questions) {
+                  const feedback = page.getByRole("region", { name: "Answer feedback" })
+                  const question = scenario.questions[pick === 1 ? 0 : 1]
+                  const status = feedback.getByRole("status")
+                  await expect(status).toHaveCount(1)
+                  await expect(status).toHaveAttribute("aria-atomic", "true")
+                  await expect(status).toContainText(pick === 0 ? "Correct!" : "The answer is")
+                  await expect(status).toContainText(question.feedback?.explanation ?? question.explanation)
+                  const actionBounds = await actionAfter.boundingBox()
+                  assert.ok((await feedback.boundingBox()).y >= actionBounds.y + actionBounds.height)
+                  assert.equal(
+                    await feedback.evaluate((element) => element.scrollHeight <= element.clientHeight),
+                    true,
+                  )
+                  if (question.feedback && pick === 0) {
+                    const report = feedback.getByRole("link", { name: "Report this question" })
+                    const main = page.getByRole("main")
+                    const beforeScroll = await main.evaluate((element) => element.scrollTop)
+                    await main.evaluate((element) =>
+                      element.scrollTo({ top: element.scrollHeight, behavior: "instant" }),
+                    )
+                    await expect
+                      .poll(() => main.evaluate((element) => element.scrollTop))
+                      .toBeGreaterThan(beforeScroll)
+                    await expect(report).toBeInViewport({ ratio: 1 })
+                    assert.equal(
+                      await report.evaluate((element) => {
+                        const box = element.getBoundingClientRect()
+                        return element.contains(
+                          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+                        )
+                      }),
+                      true,
+                    )
+                  }
+                }
                 if (screenshots && pick === 1) {
                   await page.screenshot({
                     path: join(screenshots, `after-${scenario.name}-${width}-${theme}.png`),

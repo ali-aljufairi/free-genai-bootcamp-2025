@@ -29,6 +29,9 @@
   grid-area: 1/1;
   position: relative;
 }
+.scroll:has([data-quiz-surface]) {
+  scrollbar-gutter: stable;
+}
 .content {
   padding: clamp(20px, 3vw, 36px);
   max-width: var(--page-width);

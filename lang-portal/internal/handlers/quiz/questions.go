@@ -34,7 +34,8 @@ func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question,
 		Select(`
             q.id, q.question_id, q.question_type, q.question_text, q.answers,
             q.correct_answer_index AS correct_index, j.level,
-            COALESCE(NULLIF(q.explanations->>'en', ''), q.explanation) AS explanation,
+            COALESCE(NULLIF(TRIM(q.explanations->>'en'), ''), q.explanation) AS explanation,
+            q.explanations->>'grammar_point' AS grammar_key,
             `+passage+" AS passage").
 		Joins("JOIN jlpt_questions j ON q.question_id = j.id").
 		Joins("LEFT JOIN progress p ON p.user_id = ? AND p.item_type = ? AND p.item_id = q.id", userID, kind.progressType()).
@@ -62,17 +63,39 @@ func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question,
 	if err := query.Limit(config.QuestionCount).Find(&picks).Error; err != nil {
 		return nil, err
 	}
-	if config.ShuffleOptions {
+	var grammarKeys []string
+	for i := range picks {
+		picks[i].prepare(config.ShuffleOptions, rand.Shuffle)
+		if kind == Grammar && (picks[i].GrammarKey != "" || picks[i].Feedback.Explanation == "") {
+			grammarKeys = append(grammarKeys, picks[i].referenceKeys()...)
+		}
+	}
+	if len(grammarKeys) != 0 {
+		var points []grammarPoint
+		if err := db.Table("grammar_points").Select("id, base_form, level").
+			Where("base_form IN ?", grammarKeys).Find(&points).Error; err != nil {
+			return nil, err
+		}
 		for i := range picks {
-			picks[i].shuffle()
+			picks[i].linkGrammarPoint(points)
 		}
 	}
 	return picks, nil
 }
 
-func (q *Question) shuffle() {
-	rand.Shuffle(len(q.Answers), func(i, j int) {
+func (q *Question) prepare(shuffle bool, permute func(int, func(int, int))) {
+	q.Feedback = parseFeedback(q.Explanation, len(q.Answers))
+	if shuffle {
+		q.shuffle(permute)
+	}
+}
+
+func (q *Question) shuffle(permute func(int, func(int, int))) {
+	permute(len(q.Answers), func(i, j int) {
 		q.Answers[i], q.Answers[j] = q.Answers[j], q.Answers[i]
+		if q.Feedback != nil && len(q.Feedback.Glosses) != 0 {
+			q.Feedback.Glosses[i], q.Feedback.Glosses[j] = q.Feedback.Glosses[j], q.Feedback.Glosses[i]
+		}
 		switch q.CorrectIndex {
 		case i:
 			q.CorrectIndex = j

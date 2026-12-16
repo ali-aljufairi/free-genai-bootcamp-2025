@@ -5,6 +5,7 @@ package quiz
 import (
 	"crypto/rand"
 	"errors"
+	randv2 "math/rand/v2"
 	"os"
 	"os/exec"
 	"reflect"
@@ -57,7 +58,7 @@ func postgresFixture(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { pool.Close() })
-	sql(t, db, "CREATE TABLE units(id int PRIMARY KEY); CREATE TABLE kanji(id int PRIMARY KEY); CREATE TABLE words(id int PRIMARY KEY, kanji text, kana text, english text);")
+	sql(t, db, "CREATE TABLE units(id int PRIMARY KEY); CREATE TABLE kanji(id int PRIMARY KEY); CREATE TABLE words(id int PRIMARY KEY, kanji text, kana text, english text); CREATE TABLE grammar_points(id int PRIMARY KEY, base_form text, level text);")
 	for _, name := range []string{"00002_enums", "00003_users_rbac", "00005_jlpt_system", "00006_learning_progress", "00008_core_functions", "00035_add_reading_to_review_item_enum", "00037_quiz_question_progress"} {
 		applyMigration(t, db, name)
 	}
@@ -106,6 +107,77 @@ func checkCount(t *testing.T, db *gorm.DB, want int, query string, args ...any) 
 	}
 	if got != want {
 		t.Fatalf("%s returned %d, want %d", query, got, want)
+	}
+}
+
+func TestEditorialMigrationsAndIssuedFeedback(t *testing.T) {
+	db := postgresFixture(t)
+	sql(t, db, `
+        INSERT INTO jlpt_questions (id, original_id, title, level, tag, kind, correct_answers, raw_data) VALUES
+            (30, 6945, 'Price', 2, 'grammar', 'grammar_choice', ARRAY[1], '{}'),
+            (31, 6584, 'Leave', 2, 'grammar', 'grammar_choice', ARRAY[3], '{}'),
+            (32, 6644, 'Think', 2, 'grammar', 'grammar_choice', ARRAY[0], '{}'),
+            (33, 16397, 'Plants', 3, 'read', 'medium_passage', ARRAY[0,0,0],
+             jsonb_build_object('general', jsonb_build_object('txt_read',
+             '<p>わたしたちは、むかしから、①植物(しょくぶつ)のかおりを楽しんできました。たとえば、ネギやシソなどかおりの強い葉を、料理のやくみとして使います。おかしのかおりづけや、香水の原料(げんりょう)としても、植物を使ってきました。</p><p>②これらの成分を③たくみに利用してきました。</p>'))),
+            (34, 16364, 'Notice', 3, 'read', 'short_passage', ARRAY[2],
+             '{"general":{"txt_read":"<p>旧正月（テト)のVIETJOベトナムニュース休業日のお知らせ</p><p>2018年2月9日（土）～ 2018年2月17日（日）</p>"}}'),
+            (35, 9999, 'Different price question', 2, 'grammar', 'grammar_choice', ARRAY[1], '{}');
+        INSERT INTO jlpt_grammar_questions (id, question_id, question_type, question_text, answers, correct_answer_index) VALUES
+            (30, 30, 'grammar_choice', ' どれも同じ品質だというなら ＿ にこしたことはない。', '["価格","安全性","大きさ","安い"]', 1),
+            (31, 31, 'grammar_choice', ' 早く帰れと言わんばかりの顔をされては、 ＿ 。', '["帰らないようだ","帰ることはない","帰るまでもない","帰らざるをえない"]', 3),
+            (32, 32, 'grammar_choice', ' どんな学生生活を送るかはじっくり ＿ に足る問題だ。', '["考える","考えて","考えた","考えよう"]', 0),
+            (35, 35, 'grammar_choice', ' どれも同じ品質だというなら ＿ にこしたことはない。', '["価格","安全性","大きさ","安い"]', 1);
+        INSERT INTO jlpt_reading_questions (id, question_id, question_type, question_text, passage, answers, correct_answer_index) VALUES
+            (33, 33, 'medium_passage', '「①植物のかおりを楽しんできました」とあるが、その楽しみかたはどれか。', 'Old plants passage',
+             '["料理のやくみとして使う","おかしのあじつけに使う","香水の成分にする","ネギやシソの料理のやくみとして使う"]', 0),
+            (34, 34, 'short_passage', 'このメールからわかることは何か。', 'Old notice',
+             '["ベトナムの旧正月の始まりと終わり。","VIETJTOの営業時間。","旧正月の時に返信方法のお知らせ。","VIETJTOは日越の会社だ。"]', 2);
+        INSERT INTO grammar_points (id, base_form, level) VALUES (1, 'ざるを得ない', 'N2'), (2, 'に足る', 'N1');
+    `)
+	for _, name := range []string{"00050_correct_n2_grammar_key", "00051_explain_two_n2_grammar_items", "00052_clarify_two_n3_reading_items"} {
+		applyMigration(t, db, name)
+		applyMigration(t, db, name)
+	}
+	checkCount(t, db, 1, "SELECT count(*) FROM jlpt_questions WHERE id=30 AND correct_answers=ARRAY[3]")
+	checkCount(t, db, 1, "SELECT count(*) FROM jlpt_questions WHERE id=34 AND correct_answers=ARRAY[0]")
+
+	picks, err := questions(db, Grammar, 1, Config{Level: 2, QuestionType: "all", QuestionCount: 10})
+	if err != nil || len(picks) != 4 {
+		t.Fatalf("got %d grammar questions: %v", len(picks), err)
+	}
+	permute := randv2.New(randv2.NewPCG(1, 2)).Shuffle
+	want := map[int64]string{30: "安い", 31: "帰らざるをえない", 32: "考える", 35: "安全性"}
+	for _, q := range picks {
+		for i := 0; i < 10; i++ {
+			q.shuffle(permute)
+			if q.Answers[q.CorrectIndex] != want[q.ID] {
+				t.Fatalf("question %d lost the answer key: %v", q.ID, q.Answers)
+			}
+		}
+		if q.ID == 31 || q.ID == 32 {
+			if q.Feedback.GrammarPointID != q.ID-30 || q.Feedback.Translation == "" ||
+				q.Feedback.Explanation == "" || q.Feedback.Structure == "" {
+				t.Fatalf("question %d has incomplete feedback: %+v", q.ID, q.Feedback)
+			}
+		}
+	}
+	picks, err = questions(db, Reading, 1, Config{Level: 3, QuestionType: "all", QuestionCount: 10, ShuffleOptions: true})
+	if err != nil || len(picks) != 2 {
+		t.Fatalf("got %d reading questions: %v", len(picks), err)
+	}
+	want = map[int64]string{33: "やくみとして使う", 34: "2月21日（水）から"}
+	for _, q := range picks {
+		if q.Answers[q.CorrectIndex] != want[q.ID] || len(q.Feedback.Glosses) != 4 {
+			t.Fatalf("question %d has incorrect choices or glosses: %v, %+v", q.ID, q.Answers, q.Feedback)
+		}
+		if q.ID == 33 && (!strings.Contains(*q.Passage, "料理にかおりを加えるために") || !strings.Contains(*q.Passage, "②これらの成分")) {
+			t.Fatalf("plant passage has incorrect context: %s", *q.Passage)
+		}
+		if q.ID == 34 && (!strings.Contains(*q.Passage, "2月14日（水）から2月20日（火）まで") ||
+			!strings.Contains(*q.Passage, "2月21日（水）に営業を再開") || strings.Contains(*q.Passage, "2月9日")) {
+			t.Fatalf("holiday passage has incorrect dates: %s", *q.Passage)
+		}
 	}
 }
 

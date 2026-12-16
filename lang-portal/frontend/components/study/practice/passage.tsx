@@ -81,7 +81,7 @@ export function PassageQuestion({
         role="region"
         aria-label="Passage"
         tabIndex={0}
-        className="max-h-[min(10rem,24dvh)] min-w-0 overflow-auto overscroll-contain border border-border px-3 py-2 lg:col-start-1 lg:row-span-4 lg:row-start-1 lg:max-h-[max(14rem,calc(100dvh-18rem))] lg:self-start lg:px-5 lg:py-3"
+        className="max-h-[min(10rem,24dvh)] min-w-0 overflow-auto overscroll-contain border border-border px-3 py-2 lg:sticky lg:top-4 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:max-h-[max(14rem,calc(100dvh-18rem))] lg:self-start lg:px-5 lg:py-3"
       >
         <p className="leading-[2] wrap-anywhere whitespace-pre-line sm:text-lg" lang="ja">
           {target ? (

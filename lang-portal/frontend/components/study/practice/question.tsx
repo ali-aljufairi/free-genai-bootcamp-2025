@@ -6,6 +6,7 @@ import { ArrowRight, Check, Clock3, SlidersHorizontal, X } from "lucide-react"
 import { AudioPlayer } from "@/components/vocabulary/audio-player"
 import { ClipQuestionView } from "@/components/study/clips/clip-question"
 import { ReadingText } from "@/components/study/furigana"
+import { Feedback } from "./feedback"
 import { PassageQuestion } from "./passage"
 import type { Prompt } from "./session"
 
@@ -205,8 +206,36 @@ export function Question({
       />
     )
 
+  const feedback = (
+    <div
+      className={
+        cards
+          ? "min-h-12 min-w-0 wrap-anywhere md:col-start-2 md:pr-6"
+          : `min-w-0 wrap-anywhere ${answered ? (hasPassage ? "pb-14 lg:pb-3" : "pb-14 md:pb-3") : ""}`
+      }
+      role={!cards && answered ? "region" : undefined}
+      aria-label={!cards && answered ? "Answer feedback" : undefined}
+    >
+      <div role="status" aria-atomic="true">
+        {answered && (
+          <>
+            <strong className={success ? "text-[var(--success)]" : "text-destructive"}>
+              {success ? "Correct!" : `The answer is ${prompt.options[prompt.correct]}.`}
+            </strong>
+            {prompt.reveal && (
+              <div className="sr-only">
+                <CardReveal reveal={prompt.reveal} answer={answer} success={success} />
+              </div>
+            )}
+            <Feedback prompt={prompt} />
+          </>
+        )}
+      </div>
+    </div>
+  )
+
   return (
-    <section className="isolate min-w-0">
+    <section className="isolate min-w-0" data-quiz-surface={!cards || undefined}>
       <div className="mb-3 flex items-center gap-4 text-sm font-medium tabular-nums sm:mb-4">
         <span>
           {index + 1} of {total}
@@ -235,7 +264,7 @@ export function Question({
           cards
             ? "grid min-w-0 items-start gap-3 border-y border-border md:grid-cols-[43%_minmax(0,1fr)] md:gap-x-8"
             : hasPassage
-              ? "grid min-w-0 items-start gap-3 border-y border-border pt-3 lg:sticky lg:top-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr] lg:gap-x-8 lg:gap-y-2"
+              ? "grid min-w-0 items-start gap-3 border-y border-border pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-8 lg:gap-y-2"
               : "grid min-w-0 items-start gap-3 border-y border-border pt-3 md:grid-cols-2 md:gap-x-10"
         }
       >
@@ -306,7 +335,7 @@ export function Question({
             ref={title}
             tabIndex={-1}
             lang="ja"
-            className="min-w-0 text-xl leading-relaxed font-semibold wrap-anywhere whitespace-pre-line outline-none sm:text-2xl md:row-span-3"
+            className="min-w-0 text-xl leading-relaxed font-semibold wrap-anywhere whitespace-pre-line outline-none sm:text-2xl"
           >
             <ReadingText text={prompt.prompt[0]} />
           </h2>
@@ -314,96 +343,73 @@ export function Question({
         <div
           className={
             cards
-              ? "min-w-0 md:col-start-2 md:pt-4 md:pr-6"
+              ? "contents"
               : hasPassage
-                ? "min-w-0 lg:col-start-2"
-                : "min-w-0 md:col-start-2"
+                ? "contents lg:col-start-2 lg:row-start-2 lg:grid lg:min-w-0 lg:gap-2"
+                : "contents md:col-start-2 md:grid md:min-w-0 md:gap-3"
           }
         >
-          {cards && (
-            <h2 className="mb-2 text-lg font-semibold tracking-tight md:text-2xl">Choose the match</h2>
-          )}
-          <ol aria-label="Answer choices" className="border-b border-border">
-            {prompt.options.map((option, i) => {
-              const match = answered && prompt.correct === i
-              const missed = answered && answer === i && !success
-              const Icon = match ? Check : missed ? X : ArrowRight
-              return (
-                <li key={i} className="border-t border-border">
-                  <button
-                    type="button"
-                    className={`flex min-h-12 w-full scroll-mb-16 items-center gap-3 px-0.5 py-2 text-left text-lg sm:gap-5 lg:scroll-mb-0 ${match ? "text-[var(--success)]" : missed ? "text-destructive" : !answered ? "hover:text-primary" : ""}`}
-                    aria-disabled={answered || undefined}
-                    onClick={() => pick(i)}
-                  >
-                    <span className="text-sm font-medium tabular-nums text-muted-foreground">{i + 1}</span>
-                    <span
-                      className="min-w-0 flex-1 wrap-anywhere"
-                      lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(option) ? "ja" : "en"}
-                    >
-                      <ReadingText text={option} hidden={cards} />
-                    </span>
-                    <Icon
-                      className={`size-5 shrink-0 ${answered && !match && !missed ? "invisible" : ""}`}
-                      aria-hidden
-                    />
-                    {match ? (
-                      <span className="sr-only">Correct answer</span>
-                    ) : missed ? (
-                      <span className="sr-only">Your answer</span>
-                    ) : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-        </div>
-        <div
-          className={`min-w-0 overflow-auto overscroll-contain wrap-anywhere ${cards ? "h-12 md:col-start-2 md:pr-6" : hasPassage ? "h-20 lg:col-start-2" : "h-20 md:col-start-2"}`}
-          tabIndex={answered && prompt.explanation ? 0 : undefined}
-          role={answered && prompt.explanation ? "region" : undefined}
-          aria-label={answered && prompt.explanation ? "Answer feedback" : undefined}
-        >
-          <div role="status" aria-atomic="true">
-            {answered && (
-              <>
-                <strong className={success ? "text-[var(--success)]" : "text-destructive"}>
-                  {success ? "Correct!" : `The answer is ${prompt.options[prompt.correct]}.`}
-                </strong>
-                {prompt.reveal && (
-                  <div className="sr-only">
-                    <CardReveal reveal={prompt.reveal} answer={answer} success={success} />
-                  </div>
-                )}
-                {/* Explanation slot */}
-                {prompt.explanation && (
-                  <p className="mt-2 leading-relaxed whitespace-pre-line">
-                    <ReadingText text={prompt.explanation} />
-                  </p>
-                )}
-              </>
+          <div className={cards ? "min-w-0 md:col-start-2 md:pt-4 md:pr-6" : "min-w-0"}>
+            {cards && (
+              <h2 className="mb-2 text-lg font-semibold tracking-tight md:text-2xl">Choose the match</h2>
             )}
+            <ol aria-label="Answer choices" className="border-b border-border">
+              {prompt.options.map((option, i) => {
+                const match = answered && prompt.correct === i
+                const missed = answered && answer === i && !success
+                const Icon = match ? Check : missed ? X : ArrowRight
+                return (
+                  <li key={i} className="border-t border-border">
+                    <button
+                      type="button"
+                      className={`flex min-h-12 w-full scroll-mb-16 items-center gap-3 px-0.5 py-2 text-left text-lg sm:gap-5 lg:scroll-mb-0 ${match ? "text-[var(--success)]" : missed ? "text-destructive" : !answered ? "hover:text-primary" : ""}`}
+                      aria-disabled={answered || undefined}
+                      onClick={() => pick(i)}
+                    >
+                      <span className="text-sm font-medium tabular-nums text-muted-foreground">{i + 1}</span>
+                      <span
+                        className="min-w-0 flex-1 wrap-anywhere"
+                        lang={/[\u3040-\u30ff\u3400-\u9fff]/.test(option) ? "ja" : "en"}
+                      >
+                        <ReadingText text={option} hidden={cards} />
+                      </span>
+                      <Icon
+                        className={`size-5 shrink-0 ${answered && !match && !missed ? "invisible" : ""}`}
+                        aria-hidden
+                      />
+                      {match ? (
+                        <span className="sr-only">Correct answer</span>
+                      ) : missed ? (
+                        <span className="sr-only">Your answer</span>
+                      ) : null}
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
           </div>
-        </div>
-        <div
-          className={`sticky bottom-0 z-10 min-w-0 bg-background pb-2 ${hasPassage ? "lg:static lg:col-start-2" : "md:static md:col-start-2"}`}
-        >
-          <button
-            type="button"
-            ref={next}
-            className="inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-sm bg-primary px-4 py-2 text-left font-semibold text-primary-foreground hover:enabled:bg-primary/90 disabled:opacity-60 min-[640px]:w-52"
-            disabled={!answered}
-            onClick={onNext}
+          {cards && feedback}
+          <div
+            className={`sticky bottom-0 z-10 min-w-0 bg-background pb-2 ${hasPassage ? "lg:static" : "md:static"} ${cards ? "md:col-start-2" : ""}`}
           >
-            {!answered
-              ? "Choose an answer"
-              : index === total - 1
-                ? finishLabel
-                : cards
-                  ? "Next card"
-                  : "Next question"}
-            <ArrowRight className="size-5 shrink-0" aria-hidden />
-          </button>
+            <button
+              type="button"
+              ref={next}
+              className="inline-flex min-h-12 w-full items-center justify-between gap-3 rounded-sm bg-primary px-4 py-2 text-left font-semibold text-primary-foreground hover:enabled:bg-primary/90 disabled:opacity-60 min-[640px]:w-52"
+              disabled={!answered}
+              onClick={onNext}
+            >
+              {!answered
+                ? "Choose an answer"
+                : index === total - 1
+                  ? finishLabel
+                  : cards
+                    ? "Next card"
+                    : "Next question"}
+              <ArrowRight className="size-5 shrink-0" aria-hidden />
+            </button>
+          </div>
+          {!cards && feedback}
         </div>
       </div>
     </section>
