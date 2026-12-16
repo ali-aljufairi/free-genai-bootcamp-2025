@@ -113,7 +113,7 @@ export function VocabularyBrowser() {
           ) : (
             <p>Try a different search, level or vocabulary type.</p>
           )}
-          <button className={styles.action} type="button" onClick={browser.clearFilters}>
+          <button className={styles.action} type="button" onClick={browser.browseAllWords}>
             Browse all words
           </button>
         </LibraryState>

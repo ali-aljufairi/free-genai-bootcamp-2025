@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +41,113 @@ func TestFlashcardContentPostgres(t *testing.T) {
 		return gorm.ErrInvalidTransaction // Roll back the disposable fixture schema.
 	}); err != gorm.ErrInvalidTransaction {
 		t.Fatal(err)
+	}
+}
+
+func TestWordKanjiFilterPostgres(t *testing.T) {
+	db := testdb.Open(t, `
+		CREATE TEMP TABLE words (
+		    id INT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT,
+		    part_of_speech TEXT, jlpt INT, level INT, audio_path TEXT
+		);
+		CREATE TEMP TABLE word_practice_senses (
+		    headword TEXT, kana TEXT, english TEXT, part_of_speech TEXT, preference INT
+		);
+		CREATE TEMP TABLE vocabulary_library_equivalents (canonical_id INT, duplicate_id INT);
+		CREATE TEMP TABLE progress (user_id INT, item_type TEXT, item_id INT, correct_cnt INT);
+		CREATE TEMP TABLE groups (id INT PRIMARY KEY, user_id INT);
+		CREATE TEMP TABLE word_groups (word_id INT, group_id INT);
+		INSERT INTO words (id, kana, kanji, english) VALUES
+		    (1, 'しゃつ', 'シャツ', 'shirt'),
+		    (2, 'ありがとうございました', 'ありがとうございました', 'thank you'),
+		    (3, 'たべる', '食べる', 'to eat, eat'),
+		    (4, 'いろいろ', 'いろ々', 'various'),
+		    (5, 'よし', '𠮷', 'good fortune'),
+		    (6, 'さき', '﨑', 'cape'),
+		    (7, 'きゅう', '㐀', 'hill'),
+		    (8, 'あっ', '「あっ！」', 'oh'),
+		    (9, 'いぬ', NULL, 'dog'),
+		    (10, 'ねこ', '', 'cat');
+		INSERT INTO groups VALUES (100, 1), (200, 2);
+		INSERT INTO word_groups VALUES (1, 100), (3, 100), (2, 200), (5, 200);
+	`)
+	yes, no := true, false
+	present := []int64{3, 4, 5, 6, 7}
+	absent := []int64{1, 2, 8, 9, 10}
+	all := []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+	h := NewFlashcardHandler(db)
+	store := repositories.NewWordsStore(db)
+	for _, tc := range []struct {
+		name   string
+		filter *bool
+		want   []int64
+	}{
+		{"contains kanji", &yes, present},
+		{"no kanji", &no, absent},
+		{"unfiltered", nil, all},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			limit := 2
+			for offset := 0; offset <= len(tc.want)+1; offset += limit {
+				rows, total, err := store.Search(repositories.SearchWordsParams{
+					UserID: 1, HasKanji: tc.filter, Limit: &limit, Offset: &offset,
+				})
+				var ids []int64
+				for _, word := range rows {
+					ids = append(ids, word.ID)
+				}
+				want := tc.want[min(offset, len(tc.want)):min(offset+limit, len(tc.want))]
+				if err != nil || total != int64(len(tc.want)) || !slices.Equal(ids, want) {
+					t.Fatalf("search offset %d got IDs %v, total %d, error %v; want %v of %d", offset, ids, total, err, want, len(tc.want))
+				}
+			}
+			cfg := &FlashcardConfig{
+				FlashcardType: FlashcardTypeWord, ContentSource: ContentSourceJLPT, CardCount: 10,
+				WordOptions: &WordPracticeOptions{ShowKana: true, AskForEnglish: true},
+			}
+			cfg.Filters.HasKanji = tc.filter
+			query, err := h.candidateQuery(1, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rows []flashcardCandidate
+			if err := query.Find(&rows).Error; err != nil {
+				t.Fatal(err)
+			}
+			var ids []int64
+			for _, row := range rows {
+				ids = append(ids, row.ID)
+			}
+			slices.Sort(ids)
+			if !slices.Equal(ids, tc.want) {
+				t.Fatalf("flashcard candidates %v, want %v", ids, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		user, group int64
+		filter      *bool
+		want        int64
+	}{
+		{1, 100, &yes, 3}, {1, 100, &no, 1},
+		{2, 200, &yes, 5}, {2, 200, &no, 2},
+		{1, 200, &yes, 0}, {1, 200, &no, 0},
+		{2, 100, &yes, 0}, {2, 100, &no, 0},
+	} {
+		rows, total, err := store.Search(repositories.SearchWordsParams{
+			UserID: tc.user, GroupID: []int64{tc.group}, HasKanji: tc.filter,
+		})
+		var ids []int64
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		var want []int64
+		if tc.want != 0 {
+			want = []int64{tc.want}
+		}
+		if err != nil || total != int64(len(want)) || !slices.Equal(ids, want) {
+			t.Errorf("learner %d group %d has kanji %t: got %v of %d (%v), want %v", tc.user, tc.group, *tc.filter, ids, total, err, want)
+		}
 	}
 }
 

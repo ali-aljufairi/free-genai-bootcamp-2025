@@ -6,6 +6,7 @@ import type { ContentType, VocabularyBrowserFilters } from "./api/useVocabularyB
 
 const wordParams = { pos: null, script: null, correct: null }
 const kanjiParams = { on: null, kun: null, sort: null }
+const filterParams = { ...wordParams, ...kanjiParams, group: null, jlpt: null }
 
 export function useVocabularyBrowserState() {
   const { params, page } = useLibraryPage()
@@ -47,7 +48,11 @@ export function useVocabularyBrowserState() {
   }
 
   function clearFilters() {
-    changeFilters({ ...wordParams, ...kanjiParams, type: null, q: null, group: null, jlpt: null })
+    changeFilters({ ...filterParams, ...(contentType === "both" ? { type: "both" } : {}) })
+  }
+
+  function browseAllWords() {
+    changeFilters({ ...filterParams, type: null, q: null, addTo: null })
   }
 
   return {
@@ -58,5 +63,6 @@ export function useVocabularyBrowserState() {
     setType,
     setGroups,
     clearFilters,
+    browseAllWords,
   }
 }
