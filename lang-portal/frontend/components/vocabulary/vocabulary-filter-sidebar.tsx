@@ -232,7 +232,7 @@ export function VocabularyFilters({
           )}
         </div>
       </div>
-      {(labels.length > 0 || search || jlpt || browser.invalidGroup) && (
+      {(labels.length > 0 || jlpt || browser.invalidGroup) && (
         <div className={styles.actions}>
           {labels.map(({ name, clear }, index) => (
             <button

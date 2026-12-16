@@ -146,6 +146,64 @@ async function storedMemberships(page) {
   assert.ok((await calls(page)).every((row) => row.method === "get"))
 }
 
+async function resetVocabularyFilters(page, { theme }) {
+  await page.addInitScript((theme) => localStorage.setItem("theme", theme), theme)
+  await visit(page, "/vocabulary?type=kanji&q=峠&kun=1&sort=frequency&page=2&addTo=111")
+  await expect(heading(page, "峠")).toBeVisible()
+  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`))
+  const filteredUrl = page.url()
+  const params = () => Object.fromEntries(new URL(page.url()).searchParams)
+  const search = page.getByRole("searchbox", { name: "Search Japanese or English" })
+  const types = page.getByRole("group", { name: "Vocabulary type" })
+  const kanji = types.getByRole("button", { name: /^kanji$/i })
+  await button(page, "Filters (2)").press("Enter")
+  const kunyomi = page.getByRole("checkbox", { name: "Kun’yomi", exact: true })
+  const sort = page.getByLabel("Sort kanji")
+  await expect(kunyomi).toBeChecked()
+  await expect(sort).toHaveValue("frequency")
+  await inspect(page)
+  const viewport = page.viewportSize()
+  if (viewport.width === 390) {
+    await page.setViewportSize({ ...viewport, width: 320 })
+    await inspect(page)
+    await page.setViewportSize(viewport)
+  }
+
+  const clear = button(page, "Clear filters")
+  await button(page, "Remove filter Kanji frequency").focus()
+  await page.keyboard.press("Tab")
+  await expect(clear).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(heading(page, "峠")).toBeVisible()
+  await expect(kanji).toHaveAttribute("aria-pressed", "true")
+  await expect(search).toHaveValue("峠")
+  await expect(kunyomi).not.toBeChecked()
+  await expect(sort).toHaveValue("")
+  await expect(clear).toHaveCount(0)
+  assert.deepEqual(params(), { type: "kanji", q: "峠", addTo: "111" })
+  await expect(link(page, "Done")).toHaveAttribute("href", "/groups?group=111")
+
+  await page.goBack()
+  await expect(page).toHaveURL(filteredUrl)
+  await expect(kunyomi).toBeChecked()
+  await expect(sort).toHaveValue("frequency")
+
+  await search.fill("empty")
+  await expect(heading(page, "No matching entries")).toBeVisible()
+  await button(page, "Browse all words").press("Enter")
+  await expect(types.getByRole("button", { name: /^words$/i })).toHaveAttribute("aria-pressed", "true")
+  await expect(search).toHaveValue("")
+  await expect(page.getByText("Sky", { exact: true })).toBeVisible()
+  assert.deepEqual(params(), {})
+
+  await visit(page, "/vocabulary?group=111")
+  const both = types.getByRole("button", { name: /^both$/i })
+  await expect(both).toHaveAttribute("aria-pressed", "true")
+  await clear.press("Enter")
+  await expect(both).toHaveAttribute("aria-pressed", "true")
+  assert.deepEqual(params(), { type: "both" })
+}
+
 async function unavailable(page) {
   await visit(page, "/groups?group=222")
   await expect(heading(page, "Group unavailable")).toBeVisible()
@@ -373,6 +431,11 @@ export const libraryCases = [
     groupEditor,
   ],
   ["word and kanji group membership after reload", {}, storedMemberships],
+  ...["light", "dark"].map((theme) => [
+    "vocabulary filter reset and history in " + theme + " mode",
+    { theme },
+    resetVocabularyFilters,
+  ]),
   [
     "automatic Favorites group and failed first save",
     {

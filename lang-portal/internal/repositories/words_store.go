@@ -50,6 +50,20 @@ func wordMatch(pattern string) clause.Expr {
 		pattern, pattern, pattern, pattern)
 }
 
+// Match the ideographic iteration mark, ideographic zero, and the unified
+// and compatibility ideograph blocks, including supplementary planes.
+const wordKanjiPattern = "[々〇\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF" +
+	"\U00020000-\U0002A6DF\U0002A700-\U0002EE5F\U0002F800-\U0002FA1F\U00030000-\U0003347F]"
+
+// FilterWordKanji leaves the query unrestricted for nil. Missing spellings
+// belong to the false case, along with spellings made entirely of non-Han text.
+func FilterWordKanji(query *gorm.DB, spelling clause.Column, hasKanji *bool) *gorm.DB {
+	if hasKanji == nil {
+		return query
+	}
+	return query.Where(`(COALESCE(?, '') COLLATE "C" ~ ?) = ?`, spelling, wordKanjiPattern, *hasKanji)
+}
+
 type SavedWord struct {
 	Kana         string  `json:"kana"`
 	Kanji        *string `json:"kanji"`
@@ -136,13 +150,7 @@ func (s *WordsStore) Search(params SearchWordsParams) ([]models.Word, int64, err
 		}
 	}
 
-	if params.HasKanji != nil {
-		if *params.HasKanji {
-			query = query.Where("kanji IS NOT NULL AND kanji != ''")
-		} else {
-			query = query.Where("kanji IS NULL OR kanji = ''")
-		}
-	}
+	query = FilterWordKanji(query, clause.Column{Table: "words", Name: "kanji"}, params.HasKanji)
 
 	if len(params.GroupID) > 0 {
 		members := groupItemIDs(s.DB, "word_groups", "word_id", params.UserID, params.GroupID)

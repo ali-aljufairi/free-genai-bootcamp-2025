@@ -10,6 +10,13 @@ const words = {
   part_of_speech: "noun",
 }
 const kanji = { id: 36, character: "山", meanings: ["Mountain"], jlpt: 5, onyomi: "サン", kunyomi: "やま" }
+const mountainPass = {
+  id: 37,
+  character: "峠",
+  meanings: ["Mountain pass"],
+  kunyomi: "とうげ",
+  frequency: 1839,
+}
 
 export function library(user, created_at) {
   const { noGroups, failOnce, missingStatus } = window.scenario
@@ -87,9 +94,13 @@ export function library(user, created_at) {
       const ids = searchParams.get("group_id")?.split(",") ?? []
       const matches = ids.every((id) => groups.find((group) => group.id === Number(id))?.[field])
       const group_ids = groups.filter((group) => group[field]).map((group) => group.id)
-      const items =
-        matches && searchParams.get("q") !== "empty" ? [{ ...(isWord ? words : kanji), group_ids }] : []
-      const result = { items: structuredClone(items), total: items.length }
+      const q = searchParams.get("q")
+      const entry = q === "峠" ? (isWord ? null : mountainPass) : isWord ? words : kanji
+      const items = matches && q !== "empty" && entry ? [{ ...entry, group_ids }] : []
+      const result = {
+        items: structuredClone(items),
+        total: items.length > 0 && q === "峠" ? 21 : items.length,
+      }
       return isWord
         ? result
         : {

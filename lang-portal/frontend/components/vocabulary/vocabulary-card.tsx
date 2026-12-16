@@ -5,7 +5,9 @@ import { ReadingText } from "@/components/study/furigana"
 import type { ReactNode } from "react"
 import { ArrowUpRight } from "lucide-react"
 import { type UnifiedItem, entryTerm } from "@/hooks/api/useVocabularyBrowser"
+import { PartOfSpeech } from "@/types/pos-enum"
 import { AudioPlayer } from "./audio-player"
+import { formatVerbGloss } from "./verb-gloss"
 import styles from "./library.module.css"
 import rows from "./vocabulary.module.css"
 
@@ -13,11 +15,12 @@ export function VocabularyCard({ entry, children }: { entry: UnifiedItem; childr
   const term = entryTerm(entry)
   const word = entry.kind === "word" ? entry.item : null
   const kanji = entry.kind === "kanji" ? entry.item : null
+  const part = word?.part_of_speech || word?.parts?.type
+  const english = word?.english
   const meaning =
-    word?.english ||
+    (english && part === PartOfSpeech.VERB ? formatVerbGloss(english) : english) ||
     (Array.isArray(kanji?.meanings) ? kanji.meanings.join(", ") : kanji?.meanings) ||
     kanji?.heisig_en
-  const part = word?.part_of_speech || word?.parts?.type
   return (
     <li className={rows.entry}>
       <div className={rows.term}>
