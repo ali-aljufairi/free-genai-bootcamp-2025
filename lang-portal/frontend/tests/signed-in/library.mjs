@@ -220,6 +220,64 @@ async function storedMemberships(page) {
   assert.ok((await calls(page)).every((row) => row.method === "get"))
 }
 
+async function resetVocabularyFilters(page, { theme }) {
+  await page.addInitScript((theme) => localStorage.setItem("theme", theme), theme)
+  await visit(page, "/vocabulary?type=kanji&q=峠&kun=1&sort=frequency&page=2&addTo=111")
+  await expect(heading(page, "峠")).toBeVisible()
+  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`))
+  const filteredUrl = page.url()
+  const params = () => Object.fromEntries(new URL(page.url()).searchParams)
+  const search = page.getByRole("searchbox", { name: "Search Japanese or English" })
+  const types = page.getByRole("group", { name: "Vocabulary type" })
+  const kanji = types.getByRole("button", { name: /^kanji$/i })
+  await button(page, "Filters (2)").press("Enter")
+  const kunyomi = page.getByRole("checkbox", { name: "Kun’yomi", exact: true })
+  const sort = page.getByLabel("Sort kanji")
+  await expect(kunyomi).toBeChecked()
+  await expect(sort).toHaveValue("frequency")
+  await inspect(page)
+  const viewport = page.viewportSize()
+  if (viewport.width === 390) {
+    await page.setViewportSize({ ...viewport, width: 320 })
+    await inspect(page)
+    await page.setViewportSize(viewport)
+  }
+
+  const clear = button(page, "Clear filters")
+  await button(page, "Remove filter Kanji frequency").focus()
+  await page.keyboard.press("Tab")
+  await expect(clear).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(heading(page, "峠")).toBeVisible()
+  await expect(kanji).toHaveAttribute("aria-pressed", "true")
+  await expect(search).toHaveValue("峠")
+  await expect(kunyomi).not.toBeChecked()
+  await expect(sort).toHaveValue("")
+  await expect(clear).toHaveCount(0)
+  assert.deepEqual(params(), { type: "kanji", q: "峠", addTo: "111" })
+  await expect(link(page, "Done")).toHaveAttribute("href", "/groups?group=111")
+
+  await page.goBack()
+  await expect(page).toHaveURL(filteredUrl)
+  await expect(kunyomi).toBeChecked()
+  await expect(sort).toHaveValue("frequency")
+
+  await search.fill("empty")
+  await expect(heading(page, "No matching entries")).toBeVisible()
+  await button(page, "Browse all words").press("Enter")
+  await expect(types.getByRole("button", { name: /^words$/i })).toHaveAttribute("aria-pressed", "true")
+  await expect(search).toHaveValue("")
+  await expect(page.getByText("Sky", { exact: true })).toBeVisible()
+  assert.deepEqual(params(), {})
+
+  await visit(page, "/vocabulary?group=111")
+  const both = types.getByRole("button", { name: /^both$/i })
+  await expect(both).toHaveAttribute("aria-pressed", "true")
+  await clear.press("Enter")
+  await expect(both).toHaveAttribute("aria-pressed", "true")
+  assert.deepEqual(params(), { type: "both" })
+}
+
 async function unavailable(page) {
   await visit(page, "/groups?group=222")
   await expect(heading(page, "Group unavailable")).toBeVisible()
@@ -431,6 +489,59 @@ async function grammarFormatting(page) {
   await inspect(page)
 }
 
+const deadlineSample = {
+  id: 96,
+  key: "Noun + まで",
+  level: "N5",
+  is_learned: false,
+  examples: [
+    { id: 1, japanese: "どこまで行く？", english: "How far will you go?" },
+    { id: 2, japanese: "朝まで待ちました。", english: "I waited until morning." },
+  ],
+  relations: [
+    {
+      id: 3,
+      pattern: "までに",
+      description: "まで marks an endpoint (until). までに marks a deadline (by).",
+    },
+    { id: 4, pattern: "Verb + まで", description: "Until something happens." },
+  ],
+}
+
+async function grammarRelations(page, { theme }) {
+  await page.addInitScript((theme) => localStorage.setItem("theme", theme), theme)
+  await visit(page, "/grammar/96")
+  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`))
+
+  const examples = heading(page, "Examples").locator("../..")
+  const related = heading(page, "Related grammar").locator("..")
+  await expect(examples.locator("ol > li > span")).toHaveText(["01", "02"])
+  await expect(examples.getByRole("button", { name: "Play audio" })).toHaveCount(2)
+  await expect(examples.getByText("How far will you go?", { exact: true })).toBeVisible()
+  await expect(related.locator("ul > li > p[lang=ja]")).toHaveText(["までに", "Verb + まで"])
+  await expect(related.getByText(/まで marks an endpoint.*までに marks a deadline/)).toBeVisible()
+  await expect(related.locator("ol")).toHaveCount(0)
+  await expect(related.getByRole("button")).toHaveCount(0)
+  await expect(page.getByText("[SYNONYM]", { exact: false })).toHaveCount(0)
+
+  const english = button(examples, "Hide English")
+  await english.focus()
+  await page.keyboard.press("Tab")
+  const firstAudio = button(examples, "Play audio").first()
+  await expect(firstAudio).toBeFocused()
+  await expect(firstAudio).toHaveCSS("outline-style", "solid")
+  await page.keyboard.press("Shift+Tab")
+  await expect(english).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(examples.getByText("How far will you go?", { exact: true })).toHaveCount(0)
+  await inspect(page)
+  if (page.viewportSize().width < 640) {
+    await page.setViewportSize({ width: 320, height: 720 })
+    await expect(related.getByRole("listitem")).toHaveCount(2)
+    await inspect(page)
+  }
+}
+
 export const libraryCases = [
   [
     "delete confirmation, recovery, cache refresh and app-themed toasts",
@@ -438,6 +549,11 @@ export const libraryCases = [
     deleteGroup,
   ],
   ["grammar patterns, footnotes and usage paragraphs", { grammarSamples }, grammarFormatting],
+  ...["light", "dark"].map((theme) => [
+    `grammar examples and relations in ${theme} theme`,
+    { grammarSamples: [deadlineSample], theme },
+    grammarRelations,
+  ]),
   [
     "free group management, favorite rollback and removal retry",
     {
@@ -452,6 +568,11 @@ export const libraryCases = [
     groupEditor,
   ],
   ["word and kanji group membership after reload", {}, storedMemberships],
+  ...["light", "dark"].map((theme) => [
+    "vocabulary filter reset and history in " + theme + " mode",
+    { theme },
+    resetVocabularyFilters,
+  ]),
   [
     "automatic Favorites group and failed first save",
     {

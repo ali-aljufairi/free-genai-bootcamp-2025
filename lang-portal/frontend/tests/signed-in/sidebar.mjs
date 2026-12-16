@@ -406,7 +406,7 @@ async function pins(page) {
   await expect(button(page, "Pin Vocabulary")).toBeEnabled()
   await button(page, "Pin Vocabulary").click()
   await button(page, "Reorder").click()
-  await button(page, "Move Vocabulary down").press("Enter")
+  await button(page, "Move Vocabulary later").press("Enter")
   await button(page, "Done").click()
   await page.reload()
   await show(page)

@@ -5,7 +5,10 @@ import (
 	"math/rand/v2"
 	"strings"
 
+	"lang-portal/internal/repositories"
+
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type flashcardCandidate struct {
@@ -132,13 +135,7 @@ func (h *FlashcardHandler) candidateQuery(userID int64, config *FlashcardConfig)
 		if len(filters.DifficultyLevels) > 0 {
 			query = query.Where("item.level IN ?", filters.DifficultyLevels)
 		}
-		if filters.HasKanji != nil {
-			if *filters.HasKanji {
-				query = query.Where("NULLIF(TRIM(item.kanji), '') IS NOT NULL")
-			} else {
-				query = query.Where("NULLIF(TRIM(item.kanji), '') IS NULL")
-			}
-		}
+		query = repositories.FilterWordKanji(query, clause.Column{Table: "item", Name: "kanji"}, filters.HasKanji)
 	}
 	if config.ContentSource != ContentSourceSRS {
 		query = query.Order("RANDOM()")

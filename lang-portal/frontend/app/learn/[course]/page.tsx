@@ -27,7 +27,7 @@ export default async function LessonPage({ params }: Props) {
           <ArrowLeft size={19} />
           All lessons
         </Link>
-        <span>{lesson.name}</span>
+        <span>{lesson.level ? lesson.name + " sample" : lesson.name}</span>
       </div>
       <Lesson key={lesson.slug} lesson={lesson} />
     </article>

@@ -125,10 +125,35 @@ async function study(page, scenario) {
     await expect(rows).toHaveCount(count)
   }
   await button(page, "Reorder").click()
-  await button(page, "Move Vocabulary down").press("Enter")
+  await expect(page.getByText(/A custom order shows activities in one list/)).toBeVisible()
+  await expect(page.getByText(/Choose Reset and then Done to restore categories/)).toBeVisible()
+  await inspect(page)
+  await switchToDark(page)
+  await inspect(page)
+  const later = button(page, "Move Vocabulary later")
+  const earlier = button(page, "Move Vocabulary earlier")
+  const columns = page.viewportSize().width < 640 ? 1 : 2
+  await expect
+    .poll(() =>
+      rows
+        .first()
+        .evaluate((row) => getComputedStyle(row.parentElement).gridTemplateColumns.split(" ").length),
+    )
+    .toBe(columns)
+  await expect(later.locator(columns === 1 ? ".lucide-arrow-down" : ".lucide-arrow-right")).toBeVisible()
+  await later.press("Enter")
   const first = page.locator("[data-study-type]").first()
   await expect(first).toHaveAttribute("data-study-type", "kanji")
   await expect(page.locator("p[aria-live=polite]")).toContainText("position 2")
+  await expect(later).toBeFocused()
+  await expect(later.locator(columns === 1 ? ".lucide-arrow-down" : ".lucide-arrow-down-left")).toBeVisible()
+  await later.press("Space")
+  await expect(page.locator("p[aria-live=polite]")).toContainText("position 3")
+  await earlier.press("Enter")
+  await expect(page.locator("p[aria-live=polite]")).toContainText("position 2")
+  await button(page, "Done").click()
+  await expect(page.getByRole("heading", { name: "Read & review" })).toHaveCount(0)
+  await expect(page.getByText(/choose Reorder, Reset, then Done/)).toBeVisible()
   scenario.userId = "second-learner"
   await page.reload()
   await expect(first).toHaveAttribute("data-study-type", "words")
@@ -139,6 +164,7 @@ async function study(page, scenario) {
   await button(page, "Reset").click()
   await button(page, "Done").click()
   await expect(first).toHaveAttribute("data-study-type", "words")
+  await expect(page.getByRole("heading", { name: "Read & review" })).toBeVisible()
   await button(page, "Get help").click()
   const tutor = page.locator("#study-card-chat").getByRole("button", { name: /^Chat tutor/ })
   await tutor.focus()
@@ -225,8 +251,7 @@ async function focusReturn(page) {
   await expect(trigger).toBeFocused()
 }
 
-async function darkSettings(page) {
-  await visit(page, "/settings")
+async function switchToDark(page) {
   if (page.viewportSize().width < 966) {
     await button(page, "Search actions").click()
     await page.getByRole("combobox", { name: "Search destinations and activities" }).fill("theme")
@@ -235,6 +260,11 @@ async function darkSettings(page) {
     await button(page, "Switch light or dark theme").click()
   }
   await expect(page.locator("html")).toHaveClass(/dark/)
+}
+
+async function darkSettings(page) {
+  await visit(page, "/settings")
+  await switchToDark(page)
   await expect(page.getByLabel("Display name")).toBeVisible()
   await inspect(page)
 }
@@ -912,8 +942,18 @@ test("offline signed-in components", async (t) => {
   for (const [width, height] of [
     [1366, 850],
     [390, 844],
+    [320, 640],
   ]) {
     for (const [title, scenario, check] of cases) {
+      if (
+        width === 320 &&
+        ![
+          "study filters, reorder and session links",
+          "learning history, optional summary sharing and account change",
+          "first hiragana lesson through dashboard",
+        ].includes(title)
+      )
+        continue
       await t.test(width + "px " + title, async (t) => {
         const issues = []
         const page = await browser.newPage({

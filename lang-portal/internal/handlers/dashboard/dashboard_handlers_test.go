@@ -310,12 +310,14 @@ func TestDashboardPostgres(t *testing.T) {
 		(92, 'read', '{}'), (93, 'read', '{"general":{"txt_read":"<img alt=駅>"}}');
 	INSERT INTO jlpt_grammar_questions VALUES
 		(6,90,'["a","b"]',0,'Question'),(60,90,'["a","b"]',2,'Bad index'),
-		(61,90,'[]',0,'No choices'),(62,91,'["a","b"]',0,'Wrong tag');
+		(61,90,'[]',0,'No choices'),(62,91,'["a","b"]',0,'Wrong tag'),
+		(63,90,'["山　の上","山 の上","海"]',1,'Duplicate correct choice');
 	INSERT INTO jlpt_reading_questions VALUES
 		(7,91,'["a","b"]',1,'Question','Japanese'),
 		(70,91,'["","b"]',0,'Empty choice','Japanese'),
 		(71,92,'["a","b"]',0,'Missing source','Reading Passage'),
-		(72,93,'["a","b"]',0,'Image only','Station');
+		(72,93,'["a","b"]',0,'Image only','Station'),
+		(73,91,'["山"," <b>空</b> ","空"]',0,'Duplicate distractor','Japanese');
 	CREATE TEMP TABLE groups (id BIGINT, user_id BIGINT);
 	INSERT INTO groups VALUES (8,7), (9,8);
 	INSERT INTO words (id,kana,english) VALUES (100,'そら','sky'), (101,'くも','cloud'), (102,NULL,NULL);
@@ -378,14 +380,18 @@ func TestDashboardPostgres(t *testing.T) {
 		(7,'grammar_question',60,1,1,now(),now()),
 		(7,'grammar_question',61,1,1,now(),now()),
 		(7,'grammar_question',62,1,1,now(),now()),
+		(7,'grammar_question',63,1,1,now(),now()),
 		(7,'reading_question',70,1,1,now(),now()),
 		(7,'reading_question',71,1,1,now(),now()),
 		(7,'reading_question',72,1,1,now(),now()),
+		(7,'reading_question',73,1,1,now(),now()),
 		(7,'kanji',5,1,1,CURRENT_DATE - 6,now()),
 		(7,'grammar_question',6,1,0,now(),now()),
 		(7,'reading_question',7,1,1,now(),now()),
 		(7,'grammar',1,1,0,now(),now()),
 		(7,'reading',2,1,1,now(),now()),
+		(8,'grammar_question',63,1,1,now(),now()),
+		(8,'reading_question',7,1,1,now(),now()),
 		(7,'word',101,1,0,now(),CURRENT_DATE + 1);
 	`)
 	get(t, app, "/stats", 200, &stats)
@@ -394,6 +400,11 @@ func TestDashboardPostgres(t *testing.T) {
 	}
 	if stats.ReviewCounts != (ReviewCounts{Vocabulary: 1, Kanji: 1, Grammar: 1, Reading: 1}) {
 		t.Fatalf("review counts included invalid or missing content: %+v", stats.ReviewCounts)
+	}
+	var other QuickStats
+	get(t, dashboardApp(tx, 8), "/stats", 200, &other)
+	if other.ReviewCounts != (ReviewCounts{Reading: 1}) {
+		t.Fatalf("review counts for second learner: %+v", other.ReviewCounts)
 	}
 	exec("UPDATE progress SET next_due = CURRENT_DATE + 1 WHERE user_id = 7 AND item_type <> 'reading_question'")
 	get(t, app, "/stats", 200, &stats)
@@ -582,13 +593,14 @@ func checkReviewSchedule(t *testing.T, tx *gorm.DB) {
 			(41, 'word', 100, 1, 1, now(), now()),
 			(41, 'word', 101, 1, 1, now(), now() + interval '2 hours'),
 			(41, 'word', 102, 1, 1, now(), NULL),
-			(41, 'grammar_question', 60, 1, 1, now(), now() + interval '24 hours'),
+			(41, 'grammar_question', 6, 1, 1, now(), now() + interval '24 hours'),
+			(41, 'grammar_question', 63, 1, 1, now(), now() + interval '30 minutes'),
 			(41, 'word', 103, 1, 1, now(), now() + interval '24 hours 1 second'),
 			(42, 'word', 101, 1, 1, now(), now() + interval '1 hour'),
-			(42, 'grammar_question', 60, 1, 1, now(), now() + interval '3 hours'),
+			(42, 'grammar_question', 6, 1, 1, now(), now() + interval '3 hours'),
 			(42, 'word', 104, 1, 1, now(), now() + interval '5 hours');
 		INSERT INTO enhanced_study_sessions (id, user_id, session_type, ended_at, notes) VALUES
-			(301, 41, 'jlpt_practice', now(), '{"result":{"results":[{"item_id":60,"item_type":"grammar"}]}}'),
+			(301, 41, 'jlpt_practice', now(), '{"result":{"results":[{"item_id":63,"item_type":"grammar"},{"item_id":6,"item_type":"grammar"}]}}'),
 			(302, 42, 'vocabulary_review', now(), '{"result":{"results":[{"item_id":101,"item_type":"word"}]}}'),
 			(303, 41, 'vocabulary_review', NULL, '{"result":{"results":[{"item_id":101,"item_type":"word"}]}}');
 	`).Error; err != nil {

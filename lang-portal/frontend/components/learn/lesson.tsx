@@ -8,9 +8,9 @@ import Link from "next/link"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { useAuth } from "@clerk/nextjs"
 import { ArrowRight, Check, RotateCcw, X } from "lucide-react"
-import { type IntroLesson, lessons } from "@/lib/intro-lessons"
+import { type IntroLesson, freeLessonHistoryNotice } from "@/lib/intro-lessons"
 import Listen from "./listen"
-import { recordLesson } from "./completion"
+import { localCompletionLabel, recordLesson, useLastIntroduction } from "./completion"
 import styles from "./learn.module.css"
 
 function mochi(mood: "cheer" | "hello" | "think") {
@@ -19,6 +19,7 @@ function mochi(mood: "cheer" | "hello" | "think") {
 
 export default function Lesson({ lesson }: { lesson: IntroLesson }) {
   const { isSignedIn, userId } = useAuth()
+  const lastCompleted = useLastIntroduction()
   const play = useStudySound()
   const hideEnglish = useContext(HideEnglish)
   const { visible, show } = useTranslations()
@@ -51,7 +52,6 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
     content.current?.focus({ preventScroll: true })
     content.current?.closest("main")?.scrollTo(0, 0)
   }
-  const next = lessons[lessons.findIndex((l) => l.slug === slug) + 1]
   const goal = "/onboarding?course=" + slug + "&completed=1"
   const destination = isSignedIn ? "/dashboard" : "/sign-up?redirect_url=" + encodeURIComponent(goal)
 
@@ -108,6 +108,15 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
           <p>
             {words.length - missed.length} of {words.length} right on your first try.
           </p>
+          {!level && (
+            <p className={styles.resultNote}>
+              You’ve studied the five vowel sounds. You’ll meet more kana in the JLPT vocabulary samples.
+            </p>
+          )}
+          <p className={styles.resultNote}>{freeLessonHistoryNotice}</p>
+          {lastCompleted?.slug === slug && (
+            <span className={styles.completionMarker}>{localCompletionLabel}</span>
+          )}
           {missed.length > 0 && (
             <div className={styles.remember}>
               <h2>Practice again</h2>
@@ -122,7 +131,7 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
           <div className={styles.bottom}>
             <button className="text-link" onClick={() => move(-1)}>
               <RotateCcw size={17} />
-              Repeat lesson
+              {level ? "Repeat lesson" : "Keep practicing vowels"}
             </button>
             <Link
               className="action"
@@ -134,9 +143,19 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
               {isSignedIn ? "Go to dashboard" : "Set a daily goal"} <ArrowRight />
             </Link>
           </div>
-          <Link className="text-link" href={next ? "/learn/" + next.slug : "/study"}>
-            {next ? "Next lesson · " + next.name : "Explore study tools"}
-          </Link>
+          <div className={styles.followup}>
+            {!level && (
+              <Link className="text-link" href="/learn/jlpt-n5">
+                Try the JLPT N5 sample
+              </Link>
+            )}
+            <Link className="text-link" href="/learn">
+              Browse JLPT samples
+            </Link>
+            <Link className="text-link" href="/study/courses">
+              Explore study courses
+            </Link>
+          </div>
         </div>
       )
 

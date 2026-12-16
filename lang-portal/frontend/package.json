@@ -13,7 +13,7 @@
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
     "test": "playwright test",
-    "test:offline": "node tests/parity-baseline.mjs && node --experimental-test-module-mocks --test tests/server-routes.mjs tests/coach-tools.mjs tests/dashboard.test.mjs tests/page-performance.test.mjs components/study/practice/session.test.mjs tests/study-sounds.mjs components/study/clips/youtube.test.mjs",
+    "test:offline": "node tests/parity-baseline.mjs && node --experimental-test-module-mocks --test tests/server-routes.mjs tests/coach-tools.mjs tests/dashboard.test.mjs tests/page-performance.test.mjs components/study/practice/session.test.mjs tests/study-sounds.mjs components/study/clips/youtube.test.mjs components/vocabulary/verb-gloss.test.mjs",
     "test:browser": "node --test tests/public-journey.mjs tests/signed-in/checks.mjs",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",

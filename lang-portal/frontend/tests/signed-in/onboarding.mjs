@@ -5,6 +5,8 @@ import { origin, button, link, inspect, visit } from "./browser.mjs"
 const goal = (page) => page.getByRole("spinbutton", { name: "Daily review target" })
 const radio = (page, name) => page.getByRole("radio", { name })
 const submit = (page) => button(page, "Save and start lesson")
+const marker = (page) => page.getByText("Last completed on this device", { exact: true })
+const markedLesson = (page) => page.locator("main a[href^='/learn/']").filter({ has: marker(page) })
 
 async function savedGoals(page) {
   return page.evaluate(() =>
@@ -59,6 +61,7 @@ async function finishLesson(page, answers) {
     await button(page, index === answers.length - 1 ? "See results" : "Next").click()
   }
   await expect(page.getByText("4 of 5 right on your first try.")).toBeVisible()
+  await expect(page.getByText("Free lesson results don’t count toward saved study history.")).toBeVisible()
   assert.equal(await page.evaluate(() => window.calls.some((c) => c.method === "post")), false)
 }
 
@@ -82,10 +85,23 @@ async function beginner(page) {
   assert.deepEqual(await savedGoals(page), [{ current_jlpt_level: 5 }])
   await inspect(page)
   await finishLesson(page, ["a", "i", "u", "e", "o"])
+  await expect(marker(page)).toBeVisible()
   await link(page, "Go to dashboard").click()
   await expect(page).toHaveURL(origin + "/dashboard")
   await expect(page.getByText("JLPT N5", { exact: true })).toBeVisible()
   await nextIntroduction(page, "Try your first words", "/learn/jlpt-n5", "/learn")
+  await visit(page, "/learn")
+  await expect(markedLesson(page)).toHaveAttribute("href", "/learn/hiragana")
+  await page.evaluate(() => window.selectFixtureAccount("alternate"))
+  await expect(marker(page)).toHaveCount(0)
+  await page.evaluate(() => window.selectFixtureAccount("mock-learner"))
+  await expect(markedLesson(page)).toHaveAttribute("href", "/learn/hiragana")
+  await page.locator('main a[href="/learn/jlpt-n5"]').click()
+  await finishLesson(page, ["Sky", "Cat", "Water", "Mountain", "Bird"])
+  await expect(marker(page)).toBeVisible()
+  await link(page, "Browse JLPT samples").click()
+  await expect(markedLesson(page)).toHaveAttribute("href", "/learn/jlpt-n5")
+  await inspect(page)
 }
 
 async function lessonSignup(page, scenario) {
@@ -94,6 +110,7 @@ async function lessonSignup(page, scenario) {
   await link(page, "Try JLPT N3").click()
   await expect(page).toHaveURL(origin + "/learn/jlpt-n3")
   await finishLesson(page, ["Agreement", "Judgment", "Influence", "Result", "Solution"])
+  await expect(marker(page)).toHaveCount(0)
   await link(page, "Set a daily goal").click()
   const complete = button(page, "Complete fixture sign-up")
   const destination = "/onboarding?course=jlpt-n3&completed=1"
@@ -109,6 +126,26 @@ async function lessonSignup(page, scenario) {
   await expect(page.getByText("JLPT N3", { exact: true })).toBeVisible()
   assert.deepEqual(await savedGoals(page), [{ current_jlpt_level: 3, daily_review_target: 12 }])
   await nextIntroduction(page, "Choose a course", "/study/courses", "/learn/jlpt-n3")
+  await visit(page, "/learn")
+  await expect(markedLesson(page)).toHaveAttribute("href", "/learn/jlpt-n3")
+}
+
+async function lessonWithoutStorage(page) {
+  await page.addInitScript(() => {
+    for (const method of ["getItem", "setItem"]) {
+      const original = Storage.prototype[method]
+      Storage.prototype[method] = function (key, ...args) {
+        if (key.startsWith("sorami:intro:")) throw new DOMException("Storage is unavailable", "SecurityError")
+        return original.call(this, key, ...args)
+      }
+    }
+  })
+  await visit(page, "/learn/hiragana")
+  await finishLesson(page, ["a", "i", "u", "e", "o"])
+  await expect(marker(page)).toHaveCount(0)
+  await link(page, "Browse JLPT samples").click()
+  await expect(page).toHaveURL(origin + "/learn")
+  await expect(marker(page)).toHaveCount(0)
 }
 
 async function changeCourse(page) {
@@ -260,6 +297,7 @@ export const onboardingCases = [
     { firstVisit: true, plan: "visitor", alternateLevel: 3 },
     lessonSignup,
   ],
+  ["free lesson completion with storage unavailable", {}, lessonWithoutStorage],
   ["new course after completing another public lesson", {}, changeCourse],
   [
     "free guided tour through plans",

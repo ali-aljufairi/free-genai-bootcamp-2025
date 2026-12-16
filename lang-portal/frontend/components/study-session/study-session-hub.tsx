@@ -3,12 +3,23 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useApiClient } from "@/hooks/useApiClient"
 import { clipLibraryQuery, coursesQuery, groupsQuery } from "@/hooks/api/study-queries"
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { useSearchParams } from "next/navigation"
 import { useAuth } from "@clerk/nextjs"
-import { ArrowDown, ArrowRight, ArrowUp, GripVertical, ListOrdered, RotateCcw, Star } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpRight,
+  GripVertical,
+  ListOrdered,
+  RotateCcw,
+  Star,
+} from "lucide-react"
 import { useQuickStats } from "@/hooks/api/useDashboard"
 import { useSubscription } from "@/components/subscription/subscription-gate"
 import { useStudyCardOrderStore } from "@/stores/study-card-order-store"
@@ -51,6 +62,18 @@ export function StudySessionHub() {
   const [editing, setEditing] = useState(false)
   const [announcement, setAnnouncement] = useState("")
   const [drag, setDrag] = useState<number | null>(null)
+  const moveFocus = useRef<{ row: HTMLElement; step: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const pending = moveFocus.current
+    if (!pending) return
+    moveFocus.current = null
+    const { row, step } = pending
+    const next =
+      row.querySelector<HTMLButtonElement>(`[data-move="${step}"]:enabled`) ??
+      row.querySelector<HTMLButtonElement>("[data-move]:enabled")
+    next?.focus()
+  }, [announcement])
 
   function move(from: number, to: number) {
     if (from === to || !options[from] || !options[to]) return
@@ -106,18 +129,37 @@ export function StudySessionHub() {
               <GripVertical size={16} aria-hidden />
               {body}
             </div>
-            {[-1, 1].map((step) => (
-              <button
-                key={step}
-                type="button"
-                className={styles.control}
-                aria-label={`Move ${title} ${step === -1 ? "up" : "down"}`}
-                disabled={!options[index + step]}
-                onClick={() => move(index, index + step)}
-              >
-                {step === -1 ? <ArrowUp size={17} /> : <ArrowDown size={17} />}
-              </button>
-            ))}
+            {[-1, 1].map((step) => {
+              const earlier = step === -1
+              const label = earlier ? "Move earlier" : "Move later"
+              const Vertical = earlier ? ArrowUp : ArrowDown
+              const Across = earlier
+                ? index % 2 === 0
+                  ? ArrowUpRight
+                  : ArrowLeft
+                : index % 2 === 0
+                  ? ArrowRight
+                  : ArrowDownLeft
+              return (
+                <button
+                  key={step}
+                  type="button"
+                  className={styles.control}
+                  data-move={step}
+                  aria-label={`Move ${title} ${earlier ? "earlier" : "later"}`}
+                  title={label}
+                  disabled={!options[index + step]}
+                  onClick={(event) => {
+                    const row = event.currentTarget.closest("li")
+                    if (event.detail === 0 && row) moveFocus.current = { row, step }
+                    move(index, index + step)
+                  }}
+                >
+                  <Vertical className={styles.moveSingle} size={17} aria-hidden />
+                  <Across className={styles.moveGrid} size={17} aria-hidden />
+                </button>
+              )
+            })}
           </>
         ) : (
           <>
@@ -252,6 +294,14 @@ export function StudySessionHub() {
             <Link href="/pricing" className="font-semibold text-primary underline underline-offset-4">
               See plans
             </Link>
+          </p>
+        )}
+        {(editing || customized) && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            A custom order shows activities in one list.{" "}
+            {editing
+              ? "Choose Reset and then Done to restore categories."
+              : "To restore categories, choose Reorder, Reset, then Done."}
           </p>
         )}
         {!editing && (

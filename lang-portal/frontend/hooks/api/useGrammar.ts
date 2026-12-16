@@ -23,6 +23,12 @@ export interface GrammarExample {
   spans?: ReadingSpan[]
 }
 
+interface GrammarRelation {
+  id: number
+  pattern: string
+  description: string
+}
+
 interface GrammarDetails {
   meaning?: string | null
   notes?: string | null
@@ -38,6 +44,7 @@ export interface GrammarReading {
 
 export interface GrammarPointDetail extends GrammarPoint {
   examples: GrammarExample[] | null
+  relations?: GrammarRelation[]
   details?: GrammarDetails | null
   readings: GrammarReading[] | null
 }
