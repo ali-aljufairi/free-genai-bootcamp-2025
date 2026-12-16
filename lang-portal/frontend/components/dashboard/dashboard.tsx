@@ -3,7 +3,7 @@
 import { useUser } from "@clerk/nextjs"
 import { LearnerMochi, useMochi } from "@/components/coach/mochi-rewards"
 import Link from "next/link"
-import { ArrowRight, BookOpen, RefreshCw, Repeat2, Shirt, SlidersHorizontal } from "lucide-react"
+import { ArrowRight, BookOpen, RefreshCw, Repeat2, Shirt, ShoppingBag, SlidersHorizontal } from "lucide-react"
 import { useSubscription } from "@/components/subscription/subscription-gate"
 import {
   useActivityDates,
@@ -110,6 +110,7 @@ function Overview({ name }: { name: string | null }) {
           </div>
         </div>
         <LearnerMochi
+          showScene
           className={styles.mochi}
           pose={action.mood}
           width={640}
@@ -211,6 +212,16 @@ function Overview({ name }: { name: string | null }) {
               Customize <ArrowRight aria-hidden="true" />
             </span>
           </button>
+          <Link className={styles.row} href="/store">
+            <ShoppingBag aria-hidden="true" />
+            <span>
+              <strong>Mochi store</strong>
+              <span>Get accessories, friends and scenes</span>
+            </span>
+            <span className={styles.rowLink}>
+              Browse <ArrowRight aria-hidden="true" />
+            </span>
+          </Link>
         </section>
         <ActivityFeed
           items={scores.items}

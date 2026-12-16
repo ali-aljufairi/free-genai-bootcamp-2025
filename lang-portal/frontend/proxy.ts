@@ -92,7 +92,6 @@ function getAllowedHttpsSources(): string[] {
     toCspSource(process.env["CLERK_DOMAIN"] || "*.clerk.accounts.dev"),
     toCspSource(process.env["NEXT_PUBLIC_POSTHOG_HOST"]),
     toCspSource(process.env["NEXT_PUBLIC_POSTHOG_UI_HOST"]),
-    "https://api.vapi.ai",
     "https://*.daily.co",
   ])
 }

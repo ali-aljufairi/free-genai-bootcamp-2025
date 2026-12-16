@@ -37,7 +37,7 @@ export const availablePrompts: PromptConfig[] = [
   },
   {
     id: "speech-analysis-japanese",
-    label: "Speech Analysis (Japanese)",
+    label: "Transcript feedback",
   },
   {
     id: "vocabulary-builder",

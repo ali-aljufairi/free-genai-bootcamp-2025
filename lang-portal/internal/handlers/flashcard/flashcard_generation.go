@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"strings"
 
+	"lang-portal/internal/curriculum"
+
 	"gorm.io/gorm"
 )
 
@@ -25,12 +27,16 @@ type practiceField struct {
 func (config *FlashcardConfig) practiceFields() []practiceField {
 	if config.FlashcardType == FlashcardTypeWord {
 		opts := config.WordOptions
+		kana := curriculum.Kana
+		if !config.AutomaticReview && opts.ShowKana && !opts.ShowKanji && !opts.AskForKana && !opts.AskForKanji && opts.AskForEnglish {
+			kana = curriculum.KanaPrompt
+		}
 		return []practiceField{
-			{"kana", "item.kana", opts.ShowKana, opts.AskForKana},
+			{"kana", kana, opts.ShowKana, opts.AskForKana},
 			{"kanji", "item.kanji", opts.ShowKanji, opts.AskForKanji},
-			{"romaji", "item.romaji", opts.ShowRomaji, opts.AskForRomaji},
-			{"english", "split_part(item.english, ',', 1)", opts.ShowEnglish, opts.AskForEnglish},
-			{"part_of_speech", "CAST(item.part_of_speech AS TEXT)", opts.ShowPartOfSpeech, opts.AskForPartOfSpeech},
+			{"romaji", curriculum.Romaji, opts.ShowRomaji, opts.AskForRomaji},
+			{"english", "split_part(" + curriculum.English + ", ',', 1)", opts.ShowEnglish, opts.AskForEnglish},
+			{"part_of_speech", curriculum.PartOfSpeech, opts.ShowPartOfSpeech, opts.AskForPartOfSpeech},
 		}
 	}
 	opts := config.KanjiOptions
@@ -43,13 +49,14 @@ func (config *FlashcardConfig) practiceFields() []practiceField {
 }
 
 func catalogQuery(db *gorm.DB, config *FlashcardConfig, requirePrompt bool) *gorm.DB {
-	columns := []string{"item.id", "item.audio_path", "item.jlpt"}
+	columns := []string{"item.id", "item.jlpt"}
 	var query *gorm.DB
 	if config.FlashcardType == FlashcardTypeWord {
 		query = db.Table("words AS item")
-		columns = append(columns, "item.part_of_speech")
+		columns = append(columns, curriculum.PartOfSpeech+" AS part_of_speech", curriculum.AudioPath+" AS audio_path")
 	} else {
 		query = db.Table("kanji AS item")
+		columns = append(columns, "item.audio_path")
 	}
 
 	var prompts, answers []string
@@ -114,7 +121,7 @@ func (h *FlashcardHandler) candidateQuery(userID int64, config *FlashcardConfig)
 	}
 	if config.FlashcardType == FlashcardTypeWord {
 		if len(filters.PartsOfSpeech) > 0 {
-			query = query.Where("item.part_of_speech IN ?", filters.PartsOfSpeech)
+			query = query.Where(curriculum.PartOfSpeech+" IN ?", filters.PartsOfSpeech)
 		}
 		if len(filters.DifficultyLevels) > 0 {
 			query = query.Where("item.level IN ?", filters.DifficultyLevels)

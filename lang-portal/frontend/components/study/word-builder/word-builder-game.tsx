@@ -49,7 +49,7 @@ export function WordBuilderGame({ session, onComplete }: Props) {
         refresh_count: refreshes,
         time_spent: elapsed,
       },
-      { onSuccess: () => play("complete") },
+      { onSuccess: () => play("complete"), onError: () => play("error") },
     )
   }, [session, submit, attempts, deadline, found, refreshes, play])
 
@@ -125,7 +125,7 @@ export function WordBuilderGame({ session, onComplete }: Props) {
               {attempts} {attempts === 1 ? "attempt" : "attempts"}
               {score && attempts > 0 ? " · " + Math.round(score.accuracy) + "% accuracy" : ""}
             </p>
-            {score && <EarnedPoints points={2 * found.length} />}
+            {score && <EarnedPoints points={score.words_formed} />}
           </div>
           <LearnerMochi pose="cheer" alt="" width={150} height={130} className="w-1/3 max-w-36" />
         </div>
@@ -134,7 +134,9 @@ export function WordBuilderGame({ session, onComplete }: Props) {
             We couldn’t confirm the save.{" "}
             <button
               className={action}
-              onClick={() => submit(variables, { onSuccess: () => play("complete") })}
+              onClick={() =>
+                submit(variables, { onSuccess: () => play("complete"), onError: () => play("error") })
+              }
             >
               Retry save
             </button>

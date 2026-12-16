@@ -41,6 +41,7 @@
     --sky: #70caff;
     --ice: #dff6ff;
     --sun: #ffe262;
+    --sound-stroke: var(--ink);
     --gold: #ffb21a;
     --coral: #fa5949;
     --background: var(--paper);
@@ -72,6 +73,7 @@
   }
   .dark {
     color-scheme: dark;
+    --sound-stroke: var(--sun);
     --background: #161819;
     --foreground: #f6f8ff;
     --card: #1d2023;
@@ -161,6 +163,45 @@
     width: min(100%, var(--page-width));
     padding-inline: var(--gutter);
     margin-inline: auto;
+  }
+  .sound-control {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .sound-control:focus-visible {
+    border-radius: 50%;
+    outline-offset: 0;
+  }
+  .sound-control > svg {
+    color: var(--sound-stroke);
+  }
+  .sound-control[aria-description] {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sound-control[aria-description]::after {
+    content: attr(aria-description);
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  @media (hover: hover) {
+    .sound-control:enabled:hover {
+      --speaker-fill: var(--gold);
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .sound-control > svg {
+      transition: transform 140ms ease;
+    }
+    .sound-control:enabled:hover > svg {
+      transform: scale(1.12);
+    }
   }
   .action {
     display: inline-flex;

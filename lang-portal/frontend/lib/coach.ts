@@ -1,6 +1,7 @@
 import { newStudySessionPath } from "./study-session-path"
 
 export const coachPages = {
+  store: ["Mochi store", "/store"],
   dashboard: ["Today", "/dashboard"],
   study: ["Study activities", "/study"],
   words: ["Vocabulary practice", "/study/words"],

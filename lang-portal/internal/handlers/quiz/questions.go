@@ -2,6 +2,8 @@ package quiz
 
 import (
 	"math/rand/v2"
+	"regexp"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -31,7 +33,7 @@ func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question,
 		Select(`
             q.id, q.question_id, q.question_type, q.question_text, q.answers,
             q.correct_answer_index AS correct_index, j.level,
-            COALESCE(NULLIF(q.explanations->>'en', ''), q.explanation) AS explanation,
+            COALESCE(NULLIF(BTRIM(q.explanations->>'en', E' \t\r\n'), ''), q.explanation) AS explanation,
             `+passage+" AS passage").
 		Joins("JOIN jlpt_questions j ON q.question_id = j.id").
 		Joins("LEFT JOIN progress p ON p.user_id = ? AND p.item_type = ? AND p.item_id = q.id", userID, kind.progressType()).
@@ -59,12 +61,31 @@ func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question,
 	if err := query.Limit(config.QuestionCount).Find(&picks).Error; err != nil {
 		return nil, err
 	}
-	if config.ShuffleOptions {
-		for i := range picks {
-			picks[i].shuffle()
-		}
+	for i := range picks {
+		picks[i].prepare(config.ShuffleOptions)
 	}
 	return picks, nil
+}
+
+var (
+	importSeparator = regexp.MustCompile(`(?m)(^|>)(?:[ \t\r]|&nbsp;)*#{3,}(?:[ \t\r]|&nbsp;)*(<|$)`)
+	grammarHeading  = regexp.MustCompile(`(?m)(^|>)([ \t]*(?:■[ \t]*)?)Ngữ pháp(:?[ \t\r]*)(<|$)`)
+	formattingOnly  = regexp.MustCompile(`(?i)^(?:\s|&nbsp;|</?(?:div|p|br|i|span|b|strong|u)(?:\s+[^>]*)?/?>)*$`)
+)
+
+func (q *Question) prepare(shuffleOptions bool) {
+	if q.Explanation != nil {
+		text := importSeparator.ReplaceAllString(*q.Explanation, "$1$2")
+		text = strings.TrimSpace(grammarHeading.ReplaceAllString(text, "${1}${2}Grammar${3}${4}"))
+		if !formattingOnly.MatchString(text) {
+			q.Explanation = &text
+			return
+		}
+		q.Explanation = nil
+	}
+	if shuffleOptions {
+		q.shuffle()
+	}
 }
 
 func (q *Question) shuffle() {

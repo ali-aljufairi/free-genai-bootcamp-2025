@@ -26,7 +26,7 @@ export function Results({ session, result, review, start, reset }: ResultsProps)
           <h2 tabIndex={-1} className="mt-2 text-3xl font-bold tracking-tight sm:text-5xl">
             {result.correct_count} of {result.total} correct
           </h2>
-          <EarnedPoints points={result.correct_count + result.total} />
+          <EarnedPoints points={result.correct_count} />
         </div>
         <LearnerMochi pose="cheer" alt="" width={175} height={155} className="w-1/3 max-w-44" />
       </div>

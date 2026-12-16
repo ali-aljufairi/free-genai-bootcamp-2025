@@ -1,7 +1,5 @@
 import type { AssistantConfig } from "./types"
 
-export const VAPI_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY
-
 export const ASSISTANTS: Record<string, AssistantConfig> = {
   casual: {
     id: "815decc2-cab8-4907-9472-cbd6f882f232",
@@ -31,30 +29,4 @@ export const ASSISTANTS: Record<string, AssistantConfig> = {
     example: "ご迷惑をおかけして申し訳ございません。",
     meaning: "I’m very sorry for the inconvenience.",
   },
-}
-
-export const MAX_RECONNECT_ATTEMPTS = 3
-
-export function isRecoverableError(error: unknown) {
-  const details = error as {
-    message?: unknown
-    type?: unknown
-    code?: unknown
-    error?: { errorMsg?: unknown; message?: unknown; type?: unknown; code?: unknown }
-  } | null
-  const nested = details?.error
-  const description = [
-    typeof error === "string" ? error : details?.message,
-    details?.type,
-    details?.code,
-    nested?.message,
-    nested?.errorMsg,
-    nested?.type,
-    nested?.code,
-  ]
-    .join(" ")
-    .toLowerCase()
-  if (/unauthorized|forbidden|invalid|permission|not allowed|not found|401|403|404/.test(description))
-    return false
-  return /network|timeout|timed out|connection|socket|disconnected|failed to connect/.test(description)
 }

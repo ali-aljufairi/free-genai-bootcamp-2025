@@ -1,5 +1,6 @@
 "use client"
 
+import { useStudySound } from "@/components/study/sound-toggle"
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, RotateCcw, Send, Shirt, Square, X } from "lucide-react"
 import { LearnerMochi, useMochi } from "./mochi-rewards"
@@ -76,8 +77,9 @@ const Text = memo(function Text({ value }: { value: string }) {
 })
 
 export function CoachPanel({ open, onClose, onNavigate, navigation, wardrobe, backToChat }: Props) {
+  const play = useStudySound()
   const { panel, handle } = useFloatingWindow(open)
-  const { customize, save } = useMochi()
+  const { customize } = useMochi()
   const back = useRef<HTMLButtonElement>(null)
   const pathname = usePathname()
   const lesson = useCoachLesson()
@@ -159,12 +161,17 @@ export function CoachPanel({ open, onClose, onNavigate, navigation, wardrobe, ba
         }
         if (event.type === "status") update({ status: event.text })
         if (event.type === "delta") update({ answer: pending.answer + event.text })
-        if (event.type === "done") update({ links: event.links, status: undefined })
+        if (event.type === "done") {
+          update({ links: event.links, status: undefined })
+          play("message")
+        }
         if (event.type === "error" || event.type === "plan") {
+          play("error")
           update({ error: event.text, needsPlan: event.type === "plan", status: undefined })
         }
       }
     } catch {
+      if (!controller.signal.aborted && current.current === controller) play("error")
       update({
         error: controller.signal.aborted ? "Response stopped." : "The reply was interrupted.",
         status: undefined,
@@ -219,15 +226,7 @@ export function CoachPanel({ open, onClose, onNavigate, navigation, wardrobe, ba
           {!wardrobe && <span>{coachPageLabel(page)}</span>}
         </div>
         {!wardrobe && (
-          <button
-            type="button"
-            aria-label="Customize Mochi"
-            title="Customize Mochi"
-            onClick={() => {
-              if (!save.isPending) save.reset()
-              customize()
-            }}
-          >
+          <button type="button" aria-label="Customize Mochi" title="Customize Mochi" onClick={customize}>
             <Shirt size={20} aria-hidden />
           </button>
         )}
@@ -241,7 +240,7 @@ export function CoachPanel({ open, onClose, onNavigate, navigation, wardrobe, ba
         </button>
       </div>
       {wardrobe ? (
-        <Wardrobe />
+        <Wardrobe onClose={onClose} />
       ) : (
         <>
           <div

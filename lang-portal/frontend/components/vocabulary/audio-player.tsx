@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Loader2, Square, Volume2 } from "lucide-react"
+import { Loader2, Square } from "lucide-react"
 import { toast } from "sonner"
+import { Speaker } from "@/components/ui/speaker"
 import { cn } from "@/lib/utils"
 import { setPronunciationActive } from "@/lib/study-sounds"
 
@@ -13,6 +14,17 @@ interface AudioPlayerProps {
 }
 
 let stopActive: (() => void) | undefined
+
+function japaneseVoice() {
+  const available = window.speechSynthesis.getVoices?.() ?? []
+  const japanese = available.filter((voice) => /^ja(?:[-_]|$)/i.test(voice.lang))
+  return (
+    japanese.find((voice) => voice.default) ??
+    japanese.find((voice) => /premium|enhanced|natural|高品質/i.test(voice.name)) ??
+    japanese.find((voice) => voice.localService) ??
+    japanese[0]
+  )
+}
 
 export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
   const [status, setStatus] = useState<"idle" | "loading" | "playing">("idle")
@@ -56,6 +68,8 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
       try {
         speech = new SpeechSynthesisUtterance(text)
         speech.lang = "ja-JP"
+        const voice = japaneseVoice()
+        if (voice) speech.voice = voice
         speech.rate = 0.9
         speech.onend = finish
         speech.onerror = unavailable
@@ -88,25 +102,24 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
 
   const active = status !== "idle"
   const label = active ? "Stop audio" : "Play audio"
+  const generated = audioPath?.startsWith("/lessons/")
   return (
     <button
       type="button"
-      className={cn(
-        "inline-flex size-11 shrink-0 items-center justify-center text-primary hover:text-foreground",
-        className,
-      )}
+      className={cn("sound-control", className)}
       onClick={play}
       aria-label={label}
-      title={label}
+      aria-description={generated ? "AI voice" : undefined}
+      title={generated ? label + " · AI voice" : label}
       aria-pressed={active}
       disabled={!audioPath && !text}
     >
       {status === "loading" ? (
         <Loader2 size={19} className="motion-safe:animate-spin" aria-hidden />
       ) : active ? (
-        <Square size={15} fill="currentColor" aria-hidden />
+        <Square size={16} fill="var(--sun)" aria-hidden />
       ) : (
-        <Volume2 size={20} aria-hidden />
+        <Speaker />
       )}
     </button>
   )

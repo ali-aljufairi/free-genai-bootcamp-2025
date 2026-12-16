@@ -29,9 +29,41 @@ func setupTestDB(t *testing.T) *sql.DB {
 
 func TestWordCacheScope(t *testing.T) {
 	key := wordCacheKey([]int64{53, 1089}, 4)
+	if key == "word_builder:compounds:n4:[53 1089]" {
+		t.Fatal("must not reuse boards with uncurated readings")
+	}
 	if key != wordCacheKey([]int64{1089, 53}, 4) || key == wordCacheKey([]int64{53, 1089}, 1) ||
 		key == wordCacheKey([]int64{53, 133}, 4) {
 		t.Fatal("word cache keys should depend on kanji and JLPT level, irrespective of order")
+	}
+}
+
+func TestWordBuilderUsesN5StudentReading(t *testing.T) {
+	db := setupTestDB(t)
+	if _, err := db.Exec(`
+		INSERT INTO words(id,kanji,kana,english,jlpt) VALUES
+			(11,'学生','がくしょう','student',5),
+			(12,'学生','がくしょう','student',4),
+			(13,'学生','がくそう','student',5);
+		INSERT INTO item_relations
+			SELECT id,'word','USES_KANJI',component,'kanji'
+			FROM words CROSS JOIN (VALUES (338),(1528)) ids(component) WHERE id >= 11;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	words, err := queryValidWords(t.Context(), db, []int64{338, 1528}, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]string{11: "がくせい", 12: "がくしょう", 13: "がくそう"}
+	for _, word := range words {
+		if want[word.WordID] != word.Kana || word.English != "student" {
+			t.Fatalf("unexpected word %+v", word)
+		}
+		delete(want, word.WordID)
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing words %v", want)
 	}
 }
 

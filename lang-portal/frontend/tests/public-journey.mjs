@@ -4,6 +4,7 @@ import { once } from "node:events"
 import { createServer } from "node:net"
 import { after, before, test } from "node:test"
 import assert from "node:assert/strict"
+import { readdir } from "node:fs/promises"
 import { resolve } from "node:path"
 import { lessons } from "../lib/intro-lessons.ts"
 
@@ -164,6 +165,49 @@ test("public HTML, canonical links, metadata, audio and private route boundaries
   for (const path of ["/favicon.ico", "/logo.svg", "/apple-touch-icon.png", "/sorami-social.png"])
     assert.equal((await get(path)).status, 200)
 })
+
+test("all starter and store recordings decode to audible, distinct speech", async () => {
+  const clips = (await readdir("public/lessons")).filter((name) => name.endsWith(".mp3"))
+  assert.equal(clips.length, 56)
+  await withPage(390, async (page) => {
+    await page.goto(base + "/learn")
+    const results = await page.evaluate(async (files) => {
+      const audio = new OfflineAudioContext(1, 24000, 24000)
+      return Promise.all(
+        files.map(async (name) => {
+          const response = await fetch("/lessons/" + name)
+          if (!response.ok) throw new Error(name)
+          const bytes = await response.arrayBuffer()
+          const decoded = await audio.decodeAudioData(bytes)
+          const samples = decoded.getChannelData(0)
+          const peak = samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
+          const hash = await crypto.subtle.digest("SHA-256", samples)
+          return { name, duration: decoded.duration, peak, hash: Array.from(new Uint8Array(hash)).join() }
+        }),
+      )
+    }, clips)
+    for (const { name, duration, peak } of results) {
+      assert.ok(duration > 0.3 && duration < 2, name)
+      assert.ok(peak > 0.1 && peak < 1, name)
+    }
+    assert.equal(new Set(results.map((r) => r.hash)).size, clips.length)
+  })
+})
+
+test("switching lesson words stops the previous recording", () =>
+  withPage(390, async (page) => {
+    await page.goto(base + "/learn/jlpt-n2")
+    const clips = page.locator("audio")
+    await clips.first().evaluate((el) => {
+      el.playbackRate = 0.25
+    })
+    await byButton(page, "Hear 傾向").click()
+    await expect(byButton(page, "Pause 傾向")).toBeVisible()
+    await byButton(page, "Hear 維持").click()
+    await expect(byButton(page, "Hear 傾向")).toBeVisible()
+    await expect.poll(() => clips.last().evaluate((el) => el.ended)).toBe(true)
+    assert.equal(await clips.first().evaluate((el) => el.ended), false)
+  }))
 
 for (const width of [1366, 390, 320]) {
   test("home, level selector, audio and navigation at " + width, () =>

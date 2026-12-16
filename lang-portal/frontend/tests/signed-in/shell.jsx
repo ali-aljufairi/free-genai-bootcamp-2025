@@ -14,6 +14,7 @@ const user =
         emailAddresses: [{ id: "fixture", emailAddress: "aki@example.invalid" }],
       }
 let account = {
+  getToken: async () => (user ? "fixture" : null),
   user,
   isSignedIn: !!user,
   loaded: true,
@@ -34,8 +35,8 @@ export const useUser = () => useSyncExternalStore(subscribeAccount, () => accoun
 export const useAuth = useUser
 export const useClerk = useUser
 export function useSession() {
-  const { user, isLoaded } = useUser()
-  return { isLoaded, session: user && { id: "session-" + user.id, user, getToken: async () => null } }
+  const { user, isLoaded, getToken } = useUser()
+  return { isLoaded, session: user && { id: "session-" + user.id, user, getToken } }
 }
 export const useSubscription = () => ({ data: null, isLoading: false })
 export const UserButton = () => (
@@ -63,6 +64,7 @@ export const headers = async () => new Headers()
 export const notFound = () => {
   throw Error("Unknown fixture lesson")
 }
+export const addBreadcrumb = () => {}
 export const captureException = (error) => console.error(error)
 export const captureMessage = (message) => console.error(message)
 export function Chat() {

@@ -82,7 +82,9 @@ function PracticeSession({
   const start = useMutation({
     mutationFn: (options: Preferences) => begin(api, configure(subject, options, review)),
     retry: false,
+    onError: () => play("error"),
     onSuccess: (run, options) => {
+      play("start")
       if (!review && !courses) remember(subject, options, true, userId)
       setSession(run)
       setActive(options)
@@ -130,7 +132,10 @@ function PracticeSession({
   function finish() {
     if (!session || inFlight.current || picks.length !== session.prompts.length) return
     inFlight.current = true
-    submit.mutate({ run: session, answers: picks }, { onSuccess: () => play("complete") })
+    submit.mutate(
+      { run: session, answers: picks },
+      { onSuccess: () => play("complete"), onError: () => play("error") },
+    )
   }
 
   function reset() {

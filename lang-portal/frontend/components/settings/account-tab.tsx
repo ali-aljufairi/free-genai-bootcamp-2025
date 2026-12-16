@@ -1,5 +1,6 @@
 "use client"
 
+import { useStudySound } from "@/components/study/sound-toggle"
 import { useState } from "react"
 import { useClerk, useUser } from "@clerk/nextjs"
 import {
@@ -18,6 +19,7 @@ import styles from "./settings.module.css"
 
 function DisplayName({ fallback }: { fallback: string }) {
   const profile = useAccountProfile()
+  const play = useStudySound()
   const save = useUpdateDisplayName()
   const [draft, setDraft] = useState<string | null>(null)
 
@@ -48,7 +50,13 @@ function DisplayName({ fallback }: { fallback: string }) {
       onSubmit={(event) => {
         event.preventDefault()
         if (changed && valid && !save.isPending) {
-          save.mutate(value, { onSuccess: () => setDraft(null) })
+          save.mutate(value, {
+            onSuccess: () => {
+              setDraft(null)
+              play("saved")
+            },
+            onError: () => play("error"),
+          })
         }
       }}
     >

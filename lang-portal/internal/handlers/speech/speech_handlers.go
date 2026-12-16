@@ -1,8 +1,7 @@
 package speech
 
 import (
-	"encoding/json"
-	"fmt"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
@@ -32,60 +31,18 @@ func (h *SpeechHandler) SaveSpeechStudySession(c *fiber.Ctx) error {
 		})
 	}
 
-	userID, err := h.getUserID(c)
-	if err != nil {
-		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-			"error": "User not authenticated",
-		})
+	userID, _ := c.Locals("user_id").(int64)
+	if userID <= 0 {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "User not authenticated"})
 	}
 
-	payload := map[string]interface{}{
-		"transcription":              input.Transcription,
-		"analysis":                   input.Analysis,
-		"image_url":                  input.ImageURL,
-		"recording_duration_seconds": input.RecordingDurationSeconds,
-		"model_used":                 input.ModelUsed,
-		"session_id":                 input.SessionID,
+	now := time.Now().UTC()
+	session := Session{
+		UserID: userID, ClientID: input.SessionID, Kind: "mixed", Notes: input,
+		StartedAt: now, EndedAt: now,
 	}
-
-	payloadJSON, err := json.Marshal(payload)
-	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to marshal payload",
-		})
+	if err := session.Save(c, h.db, nil); err != nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "Failed to save speech session"})
 	}
-
-	var sessionID int64
-	err = h.db.Raw(`
-		INSERT INTO enhanced_study_sessions 
-		(user_id, session_type, notes, created_at, started_at, ended_at) 
-		VALUES (?, ?, ?, NOW(), NOW(), NOW())
-		RETURNING id
-	`, userID, "mixed", string(payloadJSON)).Scan(&sessionID).Error
-
-	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": fmt.Sprintf("Failed to create speech study session: %v", err),
-		})
-	}
-
-	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
-		"id":         sessionID,
-		"session_id": input.SessionID,
-		"success":    true,
-	})
-}
-
-func (h *SpeechHandler) getUserID(c *fiber.Ctx) (int64, error) {
-	userIDInterface := c.Locals("user_id")
-	if userIDInterface == nil {
-		return 0, fmt.Errorf("user not authenticated")
-	}
-
-	userID, ok := userIDInterface.(int64)
-	if !ok || userID == 0 {
-		return 0, fmt.Errorf("invalid user ID in context")
-	}
-
-	return userID, nil
+	return nil
 }

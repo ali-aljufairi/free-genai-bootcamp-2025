@@ -179,20 +179,6 @@
   display: block;
   font-size: 1.15em;
 }
-.audio {
-  display: inline-grid;
-  place-items: center;
-  background: var(--secondary);
-  color: var(--secondary-foreground);
-  width: 46px;
-  height: 46px;
-  flex: none;
-  border-radius: var(--radius);
-}
-.audio:hover {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
 .preview h3,
 .methods h3 {
   font-size: clamp(20px, 1.7vw, 27px);
@@ -481,6 +467,10 @@
 }
 .wordList {
   border-block-end: 1px solid var(--border);
+}
+.wordList button[aria-description]::after,
+.remember button[aria-description]::after {
+  content: none;
 }
 .wordList b {
   font-size: clamp(30px, 3.3vw, 45px);

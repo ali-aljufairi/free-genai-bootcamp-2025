@@ -1,5 +1,6 @@
 "use client"
 
+import { VoiceSaveRetry } from "@/components/study/voice-save-retry"
 import { Translation } from "@/components/study/translation"
 import { useLessonTopic } from "@/components/coach/lesson-context"
 import { useState } from "react"
@@ -10,7 +11,6 @@ import { useSpeechStudy } from "@/hooks/api/use-speech-study"
 import { Markdown } from "@/components/ui/markdown"
 
 interface SpeechStudyProps {
-  sessionId: string
   onComplete: () => void
 }
 
@@ -30,10 +30,12 @@ function Loading({ children }: { children: string }) {
   )
 }
 
-export function SpeechStudy({ sessionId, onComplete }: SpeechStudyProps) {
+export function SpeechStudy({ onComplete }: SpeechStudyProps) {
   const [idea, setIdea] = useState(0)
   const {
     phase,
+    saved,
+    retrySave,
     transcription,
     analysisResult,
     generatedImage,
@@ -45,7 +47,7 @@ export function SpeechStudy({ sessionId, onComplete }: SpeechStudyProps) {
     error,
     startRecording,
     stopRecording,
-  } = useSpeechStudy(sessionId)
+  } = useSpeechStudy()
   const recording = phase === "recording"
   const ready = phase === "idle" || phase === "done"
   const [japanese, english, prompt] = ideas[idea]
@@ -160,9 +162,11 @@ export function SpeechStudy({ sessionId, onComplete }: SpeechStudyProps) {
             >
               Stop recording <Square fill="currentColor" aria-hidden />
             </button>
+          ) : retrySave ? (
+            <VoiceSaveRetry retry={retrySave} leave={onComplete} />
           ) : ready ? (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              {transcription && (
+              {saved && (
                 <button type="button" className="action grow sm:grow-0" onClick={onComplete}>
                   Complete session <ArrowRight aria-hidden />
                 </button>
@@ -195,7 +199,7 @@ export function SpeechStudy({ sessionId, onComplete }: SpeechStudyProps) {
                     : "Reviewing your description…"}
             </Loading>
           )}
-          {phase === "done" && transcription && !error && (
+          {phase === "done" && saved && (
             <span role="status" className="inline-flex items-center gap-2 text-sm font-medium text-success">
               <Check className="size-4" aria-hidden />
               Session saved

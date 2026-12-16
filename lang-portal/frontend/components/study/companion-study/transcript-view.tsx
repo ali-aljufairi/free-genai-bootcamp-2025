@@ -3,7 +3,13 @@
 import { useLayoutEffect, useRef } from "react"
 import type { TranscriptMessage } from "./types"
 
-export function TranscriptView({ transcriptMessages }: { transcriptMessages: TranscriptMessage[] }) {
+export function TranscriptView({
+  transcriptMessages,
+  ended,
+}: {
+  transcriptMessages: TranscriptMessage[]
+  ended: boolean
+}) {
   const log = useRef<HTMLDivElement>(null)
   const followConversation = useRef(true)
 
@@ -17,7 +23,7 @@ export function TranscriptView({ transcriptMessages }: { transcriptMessages: Tra
       ref={log}
       tabIndex={0}
       role="log"
-      aria-label="Live transcript"
+      aria-label={ended ? "Transcript" : "Live transcript"}
       aria-relevant="additions text"
       className="h-[clamp(12rem,35dvh,24rem)] overflow-y-auto overscroll-contain pr-3 md:h-[clamp(16rem,43dvh,32rem)]"
       onScroll={({ currentTarget }) => {
@@ -26,7 +32,9 @@ export function TranscriptView({ transcriptMessages }: { transcriptMessages: Tra
       }}
     >
       {transcriptMessages.length === 0 ? (
-        <p className="py-5 text-muted-foreground">Your conversation will appear here as you speak.</p>
+        <p className="py-5 text-muted-foreground">
+          {ended ? "No transcript was received." : "Your conversation will appear here as you speak."}
+        </p>
       ) : (
         transcriptMessages.map((message) => (
           <div key={message.id} className="border-b border-border py-3">

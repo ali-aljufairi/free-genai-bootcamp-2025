@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"lang-portal/internal/config"
+	"lang-portal/internal/curriculum"
 	"log"
 	"sort"
 	"time"
@@ -17,7 +18,7 @@ import (
 func wordCacheKey(ids []int64, level int) string {
 	sorted := append([]int64(nil), ids...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
-	return fmt.Sprintf("word_builder:compounds:n%d:%v", level, sorted)
+	return fmt.Sprintf("word_builder:compounds:v2:n%d:%v", level, sorted)
 }
 
 func computeValidWords(ctx context.Context, kanji []KanjiData, sqlDB *sql.DB, jlptLevel int) ([]ValidWord, error) {
@@ -83,13 +84,13 @@ func queryValidWords(ctx context.Context, db *sql.DB, ids []int64, level int) ([
             WHERE ir.from_type='word' AND ir.rel_type='USES_KANJI' AND ir.to_type='kanji'
             GROUP BY ir.from_id
         )
-        SELECT w.id, w.kanji, w.kana, w.english, c.ids
-        FROM components c JOIN words w ON w.id=c.from_id
+        SELECT item.id, item.kanji, `+curriculum.Kana+`, `+curriculum.English+`, c.ids
+        FROM components c JOIN words item ON item.id=c.from_id
         WHERE c.ids <@ $1::BIGINT[]
-          AND w.kanji ~ '^[\u4E00-\u9FFF]+$'
-          AND LENGTH(w.kanji) BETWEEN 2 AND 4
-          AND (w.jlpt IS NULL OR w.jlpt BETWEEN $2 AND $3)
-        ORDER BY cardinality(c.ids) DESC, w.kanji`, pq.Array(ids), low, high)
+          AND item.kanji ~ '^[\u4E00-\u9FFF]+$'
+          AND LENGTH(item.kanji) BETWEEN 2 AND 4
+          AND (item.jlpt IS NULL OR item.jlpt BETWEEN $2 AND $3)
+        ORDER BY cardinality(c.ids) DESC, item.kanji`, pq.Array(ids), low, high)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query valid words: %w", err)
 	}

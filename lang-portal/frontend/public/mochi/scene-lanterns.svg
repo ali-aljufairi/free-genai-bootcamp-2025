@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 569" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="lamp" stroke="#401e47" stroke-width="6">
+      <path d="M0 2V22" stroke-width="5"/>
+      <rect x="-44" y="12" width="88" height="106" rx="38" fill="#ff6341"/>
+      <ellipse cy="66" rx="31" ry="47" fill="#ffb02f" stroke="none"/>
+      <ellipse cy="62" rx="19" ry="36" fill="#ffe384" stroke="none"/>
+      <path d="M-34 29Q0 37 34 29M-43 50Q0 56 44 50M-44 73Q0 79 44 73M-40 95Q0 101 39 95" stroke="#dc3c3f" stroke-width="3" fill="none"/>
+      <path d="M-19 9H19V19H-19ZM-19 112H19V122H-19Z" fill="#501f47"/>
+      <path d="M0 125V145" stroke="#ff9932" stroke-width="9"/>
+    </g>
+    <g id="shop">
+      <path d="M0 190L210 267V448L0 569Z" fill="#63264a"/>
+      <path d="M0 242L217 291L230 282L0 154Z" fill="#252255"/>
+      <path d="M0 195L211 277M0 230L228 283" stroke="#60406c" stroke-width="8"/>
+      <path d="M0 266L212 302V320L0 300Z" fill="#df4e45"/>
+      <path d="M16 323L174 334V434L16 485Z" fill="#ffb750"/>
+      <path d="M24 370L170 371V420L24 465Z" fill="#f98235"/>
+      <path d="M14 379L179 371M40 314V482M78 319V463M109 320V455M145 326V444" stroke="#461e43" stroke-width="10"/>
+      <path d="M5 312L37 315L34 357L5 359ZM43 316L79 319L77 354L42 355ZM86 318L120 324L117 356L85 356Z" fill="#d94445"/>
+      <use href="#lamp" transform="translate(140 297) scale(.42)"/>
+    </g>
+  </defs>
+  <path fill="#302667" d="M0 0H640V569H0Z"/>
+  <path d="M0 149L217 133L306 167L504 149L640 185V569H0Z" fill="#764b9e"/>
+  <path d="M0 217Q95 229 213 210T445 221L640 192V569H0Z" fill="#ff876c"/>
+  <path d="M0 328Q75 272 147 297Q188 245 284 281Q314 245 384 284Q431 244 511 263Q576 236 640 252V416H0Z" fill="#884671"/>
+  <circle cx="392" cy="47" r="31" fill="#fff4ce"/>
+  <path d="M370 43Q394 37 418 52M402 64H450M124 93H246M519 192H614" stroke="#fff2bb" opacity=".83" stroke-width="6"/>
+  <path d="M0 377H640V569H0Z" fill="#723054"/>
+  <path d="M326 335L619 569H0Z" fill="#fc7754"/>
+  <use href="#shop"/>
+  <use href="#shop" transform="translate(640 0) scale(-1 1)"/>
+  <path d="M211 447L225 217H248L244 447M399 447L396 217H419L437 447" fill="#d33b37" stroke="#642542" stroke-width="7"/>
+  <path d="M229 224L220 367M401 225L413 381" stroke="#ff8c45" stroke-width="7"/>
+  <path d="M184 247Q319 258 455 247L459 266Q315 279 182 266ZM145 179Q301 220 496 179L476 215Q312 249 164 215Z" fill="#ff6437" stroke="#772644" stroke-width="5"/>
+  <path d="M131 168Q320 210 511 168L493 191Q306 224 148 191Z" fill="#302149"/>
+  <g fill="none" stroke="#1c183c" stroke-width="7">
+    <path d="M-12-2Q83 138 333 20L422-35M267-38Q423 120 660 10M-9 122Q303 10 649 164"/>
+  </g>
+  <use href="#lamp" transform="translate(47 43) scale(.98)"/>
+  <use href="#lamp" transform="translate(152 64) scale(.62)"/>
+  <use href="#lamp" transform="translate(244 54) scale(.48)"/>
+  <use href="#lamp" transform="translate(315 26) scale(.32)"/>
+  <use href="#lamp" transform="translate(488 44) scale(.58)"/>
+  <use href="#lamp" transform="translate(596 28) scale(1.08)"/>
+  <use href="#lamp" transform="translate(391 90) scale(.55)"/>
+  <use href="#lamp" transform="translate(315 77) scale(.46)"/>
+  <use href="#lamp" transform="translate(480 110) scale(.7)"/>
+  <use href="#lamp" transform="translate(183 79) scale(.85)"/>
+  <use href="#lamp" transform="translate(67 99) scale(1.3)"/>
+  <use href="#lamp" transform="translate(572 132) scale(1.2)"/>
+  <path d="M0 505L194 426M640 484L494 432M32 536L177 462M604 530L500 477" stroke="#ffb25e" stroke-width="10"/>
+  <path d="M0 540L140 490L76 569H0M640 569H471L521 514L640 543Z" fill="#231f49"/>
+  <g fill="#ffe18c"><circle cx="108" cy="32" r="6"/><circle cx="226" cy="21" r="4"/><circle cx="542" cy="85" r="5"/><circle cx="353" cy="153" r="4"/><circle cx="271" cy="156" r="5"/><circle cx="146" cy="196" r="6"/><circle cx="528" cy="231" r="6"/></g>
+</svg>

@@ -51,7 +51,7 @@ export default function StudySessionPage({ params }: { params: Promise<{ type: s
         {type === "drawing" && <Drawing />}
         {type === "agent" && <Planner {...sessionProps} />}
         {type === "chat" && <Chat {...sessionProps} />}
-        {type === "speech" && <Speech {...sessionProps} />}
+        {type === "speech" && <Speech key={id} onComplete={onComplete} />}
       </div>
     </SubscriptionGate>
   )

@@ -1,5 +1,6 @@
 "use client"
 
+import { useStudySound } from "@/components/study/sound-toggle"
 import { useAuth } from "@clerk/nextjs"
 import { ArrowRight } from "lucide-react"
 import Link from "next/link"
@@ -30,6 +31,7 @@ function TrialForm({ onRedeemed }: { onRedeemed: () => void }) {
   const id = useId()
   const [error, setError] = useState("")
   const redeem = useRedeemTrial()
+  const play = useStudySound()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -43,8 +45,10 @@ function TrialForm({ onRedeemed }: { onRedeemed: () => void }) {
     setError("")
     try {
       await redeem.mutateAsync(code)
+      play("unlock")
       onRedeemed()
     } catch (failure) {
+      play("error")
       setError(trialError(failure))
       input.current?.focus()
     }

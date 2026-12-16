@@ -132,7 +132,7 @@ func (h *FlashcardHandler) GetAvailableCourses(c *fiber.Ctx) error {
 
 	err := h.db.Table("courses").
 		Select("id, name, level").
-		Order("level, name").
+		Order("level DESC, name, id").
 		Find(&courses).Error
 
 	if err != nil {

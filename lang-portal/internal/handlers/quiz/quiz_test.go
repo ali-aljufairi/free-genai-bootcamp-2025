@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +63,34 @@ func TestQuestionShufflingPreservesCorrectOption(t *testing.T) {
 		q.shuffle()
 		if q.ID != 417 || q.QuestionID != 32 || q.Answers[q.CorrectIndex] != "C" {
 			t.Fatalf("lost answer key: %+v", q)
+		}
+	}
+}
+
+func TestPreparePreservesExplanationReferences(t *testing.T) {
+	choices := []string{"コミックを", "きき", "おんがくを", "ながら"}
+	for _, tc := range []struct{ source, want string }{
+		{"<p>(3)おんがくを (2)きき</p><i>###</i><p>Ngữ pháp</p>", "<p>(3)おんがくを (2)きき</p><i></i><p>Grammar</p>"},
+		{"<div>2. Listen</div><div>&nbsp; ###&nbsp;</div>■ Ngữ pháp:<br>", "<div>2. Listen</div><div></div>■ Grammar:<br>"},
+		{"Listen\n###\nThe second choice is correct.", "Listen\n\nThe second choice is correct."},
+		{"「###」という記号。Ngữ pháp is a phrase.", "「###」という記号。Ngữ pháp is a phrase."},
+	} {
+		for _, shuffle := range []bool{true, false} {
+			q := Question{Answers: slices.Clone(choices), CorrectIndex: 1, Explanation: &tc.source}
+			q.prepare(shuffle)
+			if q.Explanation == nil || *q.Explanation != tc.want || !slices.Equal(q.Answers, choices) || q.CorrectIndex != 1 {
+				t.Fatalf("invalid explanation or choice order for %q: %+v", tc.source, q)
+			}
+		}
+	}
+}
+
+func TestPrepareIgnoresEmptyExplanation(t *testing.T) {
+	for _, text := range []string{"", " \t", "<p>###</p>", "<div>####</div>", "<div><br></div>", "&nbsp;"} {
+		q := Question{Answers: []string{"空", "山"}, CorrectIndex: 1, Explanation: &text}
+		q.prepare(true)
+		if q.Explanation != nil || q.Answers[q.CorrectIndex] != "山" {
+			t.Fatalf("unexpected content for %q: %+v", text, q)
 		}
 	}
 }

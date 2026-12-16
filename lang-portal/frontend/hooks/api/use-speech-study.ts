@@ -2,18 +2,20 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useAuth } from "@clerk/nextjs"
+import { useVoiceSave } from "@/hooks/api/use-voice-save"
 import type RecordRTC from "recordrtc"
 import { useApiClient } from "@/hooks/useApiClient"
 
-type Phase = "idle" | "opening" | "recording" | "transcribing" | "reviewing" | "saving" | "done"
+type Phase = "idle" | "opening" | "recording" | "transcribing" | "reviewing" | "done"
 type Recording = {
+  sessionId: string
   stream: MediaStream
   recorder: RecordRTC
   context: AudioContext
   timer: ReturnType<typeof setInterval>
   startedAt: number
 }
-type Clip = { blob: Blob; url: string; duration: number }
+type Clip = { sessionId: string; blob: Blob; url: string; duration: number }
 type TranscriptResponse = { text: string } | { error: string; code?: string }
 type GeneratedScene = { imageUrl: string; model?: string }
 
@@ -77,7 +79,8 @@ async function transcribe(blob: Blob, token: string | null, signal: AbortSignal)
   return result.text.trim()
 }
 
-export function useSpeechStudy(sessionId: string) {
+export function useSpeechStudy() {
+  const save = useVoiceSave("/api/speech-study/save")
   const apiClient = useApiClient()
   const { getToken } = useAuth()
   const [phase, setPhase] = useState<Phase>("idle")
@@ -105,7 +108,7 @@ export function useSpeechStudy(sessionId: string) {
   )
 
   async function startRecording() {
-    if (recordingRef.current || pendingRef.current) return
+    if (recordingRef.current || pendingRef.current || save.retrySave || save.saving) return
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
       setError("Recording requires a secure connection and a browser with microphone support.")
       return
@@ -148,7 +151,8 @@ export function useSpeechStudy(sessionId: string) {
         const average = samples.reduce((sum, sample) => sum + sample, 0) / samples.length
         setLevels((previous) => [...previous.slice(-31), Math.min(1, average / 100)])
       }, 90)
-      recordingRef.current = { stream, context, recorder, timer, startedAt }
+      recordingRef.current = { sessionId: crypto.randomUUID(), stream, context, recorder, timer, startedAt }
+      save.reset()
       if (clipRef.current) URL.revokeObjectURL(clipRef.current.url)
       clipRef.current = null
       setAudioUrl("")
@@ -198,19 +202,14 @@ export function useSpeechStudy(sessionId: string) {
     const [analysis, scene] = await Promise.all([feedback, image])
     if (signal.aborted) return
 
-    setPhase("saving")
-    try {
-      await apiClient.post("/api/speech-study/save", {
-        session_id: sessionId,
-        transcription: text,
-        analysis,
-        image_url: scene?.imageUrl ?? "",
-        recording_duration_seconds: clip.duration,
-        model_used: scene?.model ?? "",
-      })
-    } catch {
-      setError("Couldn’t save this session. You can still review your results here.")
-    }
+    save.submit({
+      session_id: clip.sessionId,
+      transcription: text,
+      analysis,
+      image_url: scene?.imageUrl ?? "",
+      recording_duration_seconds: clip.duration,
+      model_used: scene?.model ?? "",
+    })
   }
 
   async function stopRecording() {
@@ -234,7 +233,7 @@ export function useSpeechStudy(sessionId: string) {
         if (request.signal.aborted) return
         if (!blob || blob.size <= 44) throw new Error("Empty recording")
         const url = URL.createObjectURL(blob)
-        clipRef.current = { blob, url, duration }
+        clipRef.current = { sessionId: recording.sessionId, blob, url, duration }
         setAudioUrl(url)
       }
       if (clipRef.current) await reviewClip(clipRef.current, request.signal)
@@ -254,7 +253,9 @@ export function useSpeechStudy(sessionId: string) {
   }
 
   return {
-    phase,
+    phase: save.saving ? "saving" : phase,
+    saved: save.saved,
+    retrySave: save.retrySave,
     transcription,
     analysisResult,
     generatedImage,

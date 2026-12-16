@@ -95,6 +95,49 @@ func execFixture(t *testing.T, db *gorm.DB, sql string, args ...any) {
 	}
 }
 
+func TestN5WordsUseConsistentPromptsAnswersAndFilters(t *testing.T) {
+	h := newTestHandler(t)
+	execFixture(t, h.db, `
+		INSERT INTO words(id,kanji,kana,romaji,english,jlpt,part_of_speech,audio_path) VALUES
+			(5831,'学生','がくしょう','gakushou','student',5,'noun','original.mp3'),
+			(3325,'門','もん','mon','branch of learning based on the teachings of a single master, division, counter for cannons, gate',5,'counter','original.mp3'),
+			(3326,'門','かど','kado','entrance',5,'noun','other.mp3');
+	`)
+	config := &FlashcardConfig{
+		FlashcardType: FlashcardTypeWord, ContentSource: ContentSourceJLPT, CardCount: 10,
+		WordOptions:    &WordPracticeOptions{ShowKana: true, AskForEnglish: true},
+		Filters:        ContentFilters{PartsOfSpeech: []string{"noun"}, JLPTLevels: []int{5}},
+		ShuffleOptions: true,
+	}
+	cards, err := h.generateFlashcards(1, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]string{5831: "がくせい → student", 3325: "「もん」が あいています。 → gate", 3326: "かど → entrance"}
+	got := map[int64]string{}
+	for _, card := range cards {
+		if _, ok := want[card.ItemID]; !ok {
+			continue
+		}
+		got[card.ItemID] = *card.Question.Kana + " → " + *card.Options[card.CorrectIndex].English
+		if (card.AudioPath != nil) != (card.ItemID == 3326) {
+			t.Fatalf("wrong audio for %d", card.ItemID)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	config.WordOptions = &WordPracticeOptions{ShowKanji: true, AskForKana: true, AskForRomaji: true, AskForPartOfSpeech: true}
+	var rows []flashcardCandidate
+	if err := catalogQuery(h.db, config, false).Where("item.id IN (3325,5831)").Order("item.id").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[0].Answer.displayKey() != "もん · mon · noun" || rows[1].Answer.displayKey() != "がくせい · gakusei · noun" {
+		t.Fatalf("wrong answer options: %+v", rows)
+	}
+	checkCount(t, h.db, "SELECT count(*) FROM words WHERE (id=3325 AND part_of_speech='counter') OR (id=5831 AND kana='がくしょう')", 2)
+}
+
 func checkCount(t *testing.T, db *gorm.DB, query string, want int) {
 	t.Helper()
 	var count int
@@ -112,6 +155,7 @@ func testRequest(t *testing.T, h *FlashcardHandler, userID int64, path, body str
 	})
 	app.Post("/start", h.StartFlashcardSession)
 	app.Post("/submit", h.SubmitFlashcardSession)
+	app.Get("/courses", h.GetAvailableCourses)
 	app.Get("/courses/:courseId/units", h.GetCourseUnits)
 	method := "POST"
 	if body == "" {
@@ -480,4 +524,24 @@ func TestPartOfSpeechPractice(t *testing.T) {
 	}
 	testRequest(t, h, 7, "/submit", `{"session_id":2,"answers":[{"card_id":1,"answer":3},{"card_id":2,"answer":3},{"card_id":3,"answer":3},{"card_id":4,"answer":3}]}`, 200)
 	checkCount(t, h.db, "SELECT COUNT(*) FROM progress WHERE correct_cnt=1", 4)
+}
+
+func TestAvailableCoursesStartWithBeginnerVocabulary(t *testing.T) {
+	h := newTestHandler(t)
+	if err := h.db.Exec(`CREATE TABLE courses (id INTEGER PRIMARY KEY, name TEXT, level INTEGER);
+ INSERT INTO courses VALUES (1,'Advanced',1), (2,'Intermediate',3), (3,'Words',5), (4,'Everyday',5)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	body := testRequest(t, h, 1, "/courses", "", 200)
+	var courses []struct{ ID int }
+	if err := json.Unmarshal([]byte(body), &courses); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]int, len(courses))
+	for i, c := range courses {
+		ids[i] = c.ID
+	}
+	if !reflect.DeepEqual(ids, []int{4, 3, 2, 1}) {
+		t.Fatalf("unexpected course order %s", body)
+	}
 }

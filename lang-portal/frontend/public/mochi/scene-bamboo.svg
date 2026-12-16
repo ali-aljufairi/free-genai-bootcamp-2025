@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 569" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="culm">
+      <path d="M-18-130Q-9 0-14 80T-17 250T-21 440L-30 590H33L22 394L18 230L15 84L10-130Z" fill="#18675f"/>
+      <path d="M-6-130L-8 64L-13 232L-12 428L-18 590H28L11 254L9 60L7-130Z" fill="#3b9b67"/>
+      <path d="M3-118L3 90L-1 210L3 450L1 590H13L8 259L8-130Z" fill="#94ce5f"/>
+      <path d="M-15 51L16 56M-16 192L20 199M-23 337L23 344M-27 496L30 503" stroke="#154e4b" stroke-width="11"/>
+      <path d="M-14 46L15 51M-15 187L19 194M-20 332L22 339M-24 490L29 497" stroke="#b5dd68" stroke-width="6"/>
+    </g>
+    <g id="leaf" fill="currentColor">
+      <path d="M0 0Q57-63 145-43Q106-10 0 0M3 1Q82-19 121 9Q84 26 3 1M4 5Q50 2 79 65Q33 51 4 5M-1 2Q7-61 50-96Q40-33-1 2M-3 0Q-11-61-62-57Q-33-21-3 0"/>
+    </g>
+  </defs>
+  <path fill="#d8f59d" d="M0 0H640V569H0Z"/>
+  <circle cx="341" cy="152" r="116" fill="#f4f8ab"/>
+  <circle cx="341" cy="152" r="81" fill="#fffada"/>
+  <g fill="#92ce73">
+    <path d="M0 0H192L222 350H0M236 0L255 325L279 351L244 0M640 0H471L418 337H640M428 0L388 357L400 350L441 0"/>
+  </g>
+  <path d="M0 253L240 229L301 270L434 217L640 217V569H0Z" fill="#55b47b"/>
+  <path d="M0 0L332 217L69 113ZM368 234L601 46L640 119ZM291 186L0 122L19 149Z" fill="#ebf9b1"/>
+  <g opacity=".74"><use href="#culm" transform="translate(185) rotate(-10) scale(.5 .85)"/><use href="#culm" transform="translate(494) rotate(11) scale(-.59 .9)"/></g>
+  <path d="M325 260Q211 314 254 356Q281 422 0 552V569H640Q538 449 384 388Q264 345 345 260Z" fill="#ffecb4"/>
+  <path d="M0 393L289 268L0 317ZM374 278L640 384V569L500 432Z" fill="#2d8d69"/>
+  <use href="#culm" transform="translate(120) rotate(-7) scale(.78 .88)"/>
+  <use href="#culm" transform="translate(522) rotate(8) scale(-.79 .87)"/>
+  <use href="#culm" transform="translate(581 -63) rotate(6) scale(-1.2 1.1)"/>
+  <use href="#culm" transform="translate(11 -51) rotate(-8) scale(1.3 1.1)"/>
+  <use href="#culm" transform="translate(69) rotate(-5)"/>
+  <use href="#culm" transform="translate(650) rotate(4) scale(-1.55 1.1)"/>
+  <path d="M0 218Q80 89 273 80M640 0Q545-1 451 124M0 410L276 278M643 397L396 270" fill="none" stroke="#174c4d" stroke-width="10"/>
+  <use href="#leaf" color="#297e58" transform="translate(169 104) rotate(-19) scale(.79)"/>
+  <use href="#leaf" color="#186457" transform="translate(448 116) rotate(85) scale(.65)"/>
+  <use href="#leaf" color="#124d4e" transform="translate(93 64) rotate(20) scale(1.06)"/>
+  <use href="#leaf" color="#1a6852" transform="translate(532 46) scale(-1 1)"/>
+  <use href="#leaf" color="#214855" transform="translate(582 206) scale(-.72 .72) rotate(-39)"/>
+  <use href="#leaf" color="#1a6651" transform="translate(99 222) rotate(22) scale(.7)"/>
+  <use href="#leaf" color="#137360" transform="translate(551 338) rotate(2) scale(.81)"/>
+  <path d="M0 488Q18 418 118 419Q164 435 228 503L307 569H0M640 569H323Q386 469 485 466Q508 404 640 409Z" fill="#1b5d58"/>
+  <g stroke="#173e4b" stroke-width="6">
+    <path d="M88 489L97 354H134L142 489Z" fill="#a9b998"/>
+    <path d="M67 381L68 357H161V381Z" fill="#788e7a"/>
+    <path d="M83 357V297H147V357Z" fill="#fff59d"/>
+    <path d="M114 295V356M82 327H145" fill="none"/>
+    <path d="M46 303Q101 294 115 252Q130 291 184 303L163 314H62Z" fill="#789785"/>
+    <path d="M43 302Q88 296 116 258Q131 288 178 302Q119 290 80 311Z" fill="#94c64e" stroke="none"/>
+    <circle cx="114" cy="257" r="11" fill="#829585"/>
+  </g>
+  <use href="#leaf" color="#166b58" transform="translate(16 462) rotate(33)"/>
+  <use href="#leaf" color="#4aad60" transform="translate(518 482) rotate(9) scale(.81)"/>
+  <use href="#leaf" color="#135253" transform="translate(637 518) scale(-1.2 1.2) rotate(10)"/>
+  <path d="M35 566L6 451L59 505L79 424L101 518L164 432L148 541L229 517L203 569H0M640 569L630 446L590 514L571 468L548 544L466 487L480 569Z" fill="#103f49"/>
+  <path d="M202 147Q182 129 190 110Q208 121 202 147M450 219Q451 197 481 193Q475 214 450 219M337 92Q329 76 313 78Q317 93 337 92" fill="#62a739"/>
+</svg>

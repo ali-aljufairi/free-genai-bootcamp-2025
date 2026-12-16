@@ -75,6 +75,9 @@ const chat = await import("../app/api/chat/route.ts")
 const { activityPages, coachPageNames, coachPage, coachDestination, isCoachLink } =
   await import("../lib/coach.ts")
 const coach = await import("../app/api/coach/route.ts")
+const voice = await import("../app/api/companion-study/call/route.ts")
+const { ASSISTANTS } = await import("../components/study/companion-study/constants.ts")
+const { siteOrigin } = await import("../lib/site.ts")
 const { getLesson } = await import("../lib/intro-lessons.ts")
 const speech = await import("../app/api/analyze-speech/route.ts")
 const image = await import("../app/api/generate-image/route.ts")
@@ -103,6 +106,7 @@ beforeEach(() => {
     AGENT_SERVICE_URL: "https://agent.example.test",
     WRITING_SERVICE_URL: "https://writing.example.test",
     OPENAI_API_KEY: "openai-test-only",
+    VAPI_PUBLIC_KEY: "voice-test-only",
     GROQ_API_KEY: "test-only",
   })
   session = { userId: "user_a", getToken: async () => "verified" }
@@ -129,7 +133,7 @@ beforeEach(() => {
 
 test("all provider calls, cancellation and proxies require Clerk before parsing input", async () => {
   session = { userId: null }
-  for (const route of [quiz, chat, coach, speech, image, audio, billing, agent, writing, portal]) {
+  for (const route of [quiz, chat, coach, speech, image, audio, voice, billing, agent, writing, portal]) {
     const req = request({ transcript: "hello", text: "hello", messages: [userMessage] })
     const response = await route.POST(req, context("study_sessions"))
     assert.equal(response.status, 401)
@@ -1058,5 +1062,151 @@ describe("Ask Mochi", () => {
     assert.equal(response.status, 200)
     await response.text()
     assert.equal(network.mock.callCount(), 7)
+  })
+})
+
+describe("Conversation call creation", () => {
+  const endpoint = "https://api.vapi.ai/call/web"
+  const allowance = "https://go.example.test/api/langportal/subscription/check-limit"
+  const requestData = { assistantId: ASSISTANTS.casual.id }
+  const room = { id: "test-room", webCallUrl: "https://demo.daily.co/example" }
+  const permitted = { plan: "pro", can_start: true }
+  const make = (body = requestData, headers = {}, signal) =>
+    new Request(siteOrigin + "/api/companion-study/call", {
+      method: "POST",
+      headers: {
+        Origin: siteOrigin,
+        "Content-Type": "application/json",
+        "Sec-Fetch-Site": "same-origin",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+      signal,
+    })
+  const paid = () => network.mock.calls.filter(({ arguments: [url] }) => String(url) === endpoint)
+
+  test("allows only the real site and a fixed assistant, without overrides or credentials from the browser", async () => {
+    const missingOrigin = make()
+    missingOrigin.headers.delete("origin")
+    for (const [req, code] of [
+      [missingOrigin, 403],
+      [make(requestData, { Origin: "null" }), 403],
+      [make(requestData, { Origin: "https://elsewhere.invalid" }), 403],
+      [make(requestData, { "Sec-Fetch-Site": "cross-site" }), 403],
+      [make(requestData, { "Content-Type": "text/plain" }), 415],
+      [make({ assistantId: "another-assistant" }), 400],
+      [make({ ...requestData, assistantOverrides: { firstMessage: "override" } }), 400],
+      [make({ ...requestData, roomDeleteOnUserLeaveEnabled: false }), 400],
+      [make({ ...requestData, apiKey: "unverified" }), 400],
+      [make({ assistantId: "x".repeat(513) }), 413],
+    ])
+      assert.equal((await voice.POST(req)).status, code)
+    session.getToken = async () => null
+    assert.equal((await voice.POST(make())).status, 401)
+    assert.equal(network.mock.callCount(), 0)
+  })
+
+  test("uses the authenticated learner's current Go allowance and fails closed on unknown state", async () => {
+    for (const [quota, expected] of [
+      [{ plan: "none", can_start: false }, 403],
+      [{ plan: "free", can_start: true }, 403],
+      [{ plan: "basic", can_start: false }, 403],
+      [{ plan: "basic", can_start: "true" }, 503],
+      [{ plan: "other", can_start: true }, 503],
+      [{}, 503],
+    ]) {
+      network.mock.mockImplementation(async () => Response.json(quota))
+      assert.equal((await voice.POST(make())).status, expected)
+    }
+    network.mock.mockImplementation(async () => Response.json({}, { status: 401 }))
+    assert.equal((await voice.POST(make())).status, 401)
+    for (const {
+      arguments: [url, opts],
+    } of network.mock.calls) {
+      assert.equal(String(url), allowance)
+      assert.deepEqual(opts.headers, { Authorization: "Bearer verified" })
+      assert.equal(opts.cache, "no-store")
+      assert.equal(opts.redirect, "error")
+    }
+  })
+
+  test("creates only one room per request for signed-in Basic and Pro accounts and returns only join data", async () => {
+    for (const [i, assistant] of Object.values(ASSISTANTS).entries()) {
+      session.userId = "learner_" + i
+      session.getToken = async () => "verified_" + i
+      network.mock.mockImplementation(async (url, opts) => {
+        if (String(url) === allowance) {
+          assert.equal(opts.headers.Authorization, "Bearer verified_" + i)
+          return Response.json({ plan: i % 2 ? "basic" : "pro", can_start: true })
+        }
+        return Response.json({
+          id: room.id,
+          ...(i % 2 ? { webCallUrl: room.webCallUrl } : {}),
+          transport: { provider: "daily", callUrl: room.webCallUrl, callToken: "room-join-only" },
+          assistant: { systemPrompt: "private" },
+          monitor: { controlUrl: "private" },
+          secret: "secret",
+        })
+      })
+      const body = { assistantId: assistant.id }
+      const result = await voice.POST(make(body, { Authorization: "Bearer unverified", Cookie: "private" }))
+      assert.equal(result.status, 200)
+      assert.equal(result.headers.get("cache-control"), "private, no-store")
+      assert.deepEqual(await result.json(), { ...room, transport: { callToken: "room-join-only" } })
+      assert.equal(paid().length, i + 1)
+      const [url, opts] = paid()[i].arguments
+      assert.equal(url, endpoint)
+      assert.deepEqual(opts.headers, {
+        Authorization: "Bearer voice-test-only",
+        Origin: siteOrigin,
+        "Content-Type": "application/json",
+      })
+      assert.equal(opts.method, "POST")
+      assert.equal(opts.redirect, "error")
+      assert.equal(opts.cache, "no-store")
+      assert.deepEqual(JSON.parse(opts.body), body)
+    }
+  })
+
+  test("sanitizes rejected and invalid rooms and never reissues a creation request", async () => {
+    for (const [i, [upstream, status]] of [
+      [Response.json({ error: "private" }, { status: 403 }), 503],
+      [Response.json({ error: "private" }, { status: 429 }), 429],
+      [Response.json({ ...room, webCallUrl: "https://demo.daily.co.other.invalid/private" }), 502],
+      [Response.json({ ...room, webCallUrl: "http://demo.daily.co/private" }), 502],
+      [Response.json({ ...room, webCallUrl: "https://private@demo.daily.co/example" }), 502],
+      [Response.json({ ...room, transport: { provider: "other" } }), 502],
+      [new Response("private"), 502],
+      [null, 502],
+    ].entries()) {
+      session.userId = "provider" + i
+      network.mock.mockImplementation(async (url) => {
+        if (String(url) === allowance) return Response.json(permitted)
+        if (!upstream) throw new Error("private upstream failure")
+        return upstream
+      })
+      const result = await voice.POST(make())
+      assert.equal(result.status, status)
+      assert.doesNotMatch(await result.text(), /private/)
+      assert.equal(paid().length, i + 1)
+    }
+  })
+
+  test("blocks simultaneous creation, passes cancellation to Vapi and does not replay a cancelled attempt", async () => {
+    const abort = new AbortController()
+    const started = Promise.withResolvers()
+    network.mock.mockImplementation(async (url, options) => {
+      if (String(url) === allowance) return Response.json(permitted)
+      started.resolve()
+      return new Promise((_, reject) =>
+        options.signal.addEventListener("abort", () => reject(options.signal.reason)),
+      )
+    })
+    const first = voice.POST(make(requestData, {}, abort.signal))
+    await started.promise
+    assert.equal((await voice.POST(make())).status, 429)
+    abort.abort()
+    assert.equal((await first).status, 499)
+    assert.equal(paid().length, 1)
   })
 })

@@ -1,19 +1,20 @@
 "use client"
 
-import { useRef, useState } from "react"
-import { Check, LockKeyhole, Star } from "lucide-react"
+import { useStudySound } from "@/components/study/sound-toggle"
+import Link from "next/link"
+import { useState } from "react"
+import { Check, LockKeyhole, Star, ShoppingBag } from "lucide-react"
 import { MochiAvatar } from "./mochi-avatar"
-import { type Outfit, names, useMochi } from "./mochi-rewards"
+import { AccessoryTabs } from "./accessory-tabs"
+import { type Outfit, names, slots, useMochi } from "./mochi-rewards"
 import styles from "./wardrobe.module.css"
 
-const slots = ["headwear", "neckwear"] as const
-
-export function Wardrobe() {
-  const { query, save } = useMochi()
+export function Wardrobe({ onClose }: { onClose: () => void }) {
+  const play = useStudySound()
+  const { query, save, buy } = useMochi()
   const data = query.data
   const [draft, setDraft] = useState<Outfit>()
   const [slot, select] = useState<keyof Outfit>("headwear")
-  const tabs = useRef<HTMLDivElement>(null)
   if (!data)
     return (
       <div className={styles.message}>
@@ -29,16 +30,24 @@ export function Wardrobe() {
         )}
       </div>
     )
-  const { points, items } = data
-  const sorted = items.toSorted((a, b) => a.points - b.points)
-  const next = sorted.find((item) => item.points > points)
+  const { points, lifetime_points: lifetime, items } = data
+  const sorted = items
+    .filter((item) => item.kind === "milestone" || item.owned)
+    .toSorted((a, b) => a.points - b.points)
+  const next = sorted.find((item) => !item.owned)
   const outfit = draft ?? data
-  const locked = sorted.filter((item) => item.id === outfit[item.slot] && item.points > points)
+  const locked = sorted.filter((item) => item.id === outfit[item.slot] && !item.owned)
   const changed = slots.some((key) => data[key] !== outfit[key])
-  const preview = [names[outfit.headwear], names[outfit.neckwear]]
+  const preview = slots
+    .filter((slot) => slot !== "scene")
+    .map((slot) => names[outfit[slot]])
     .filter((value) => value !== "None")
     .join(" and ")
-  const options = [{ id: "none" as const, points: 0 }, ...sorted.filter((item) => item.slot === slot)]
+  const options = [
+    { id: "none" as const, points: 0, owned: true },
+    ...sorted.filter((item) => item.slot === slot),
+  ]
+  const portrait = preview ? "Mochi wearing " + preview : "Mochi"
   return (
     <>
       <div className={styles.body}>
@@ -47,7 +56,11 @@ export function Wardrobe() {
             pose={save.isSuccess ? "cheer" : "hello"}
             headwear={outfit.headwear}
             neckwear={outfit.neckwear}
-            alt={preview ? "Mochi wearing " + preview : "Mochi"}
+            friend={outfit.friend}
+            scene={outfit.scene}
+            alt={
+              outfit.scene === "none" ? portrait : portrait + " with the " + names[outfit.scene] + " scene"
+            }
           />
           <div className={styles.balance}>
             <span>
@@ -56,86 +69,103 @@ export function Wardrobe() {
             </span>
             {next ? (
               <>
-                <progress value={points} max={next.points} aria-label={"Progress toward " + names[next.id]} />
+                <progress
+                  value={lifetime}
+                  max={next.points}
+                  aria-label={"Progress toward " + names[next.id]}
+                />
                 <p>
-                  {next.points - points} more for {names[next.id]}
+                  {next.points - lifetime} more for {names[next.id]}
                 </p>
               </>
             ) : (
-              <p>Everything unlocked!</p>
+              <p>All milestones unlocked!</p>
             )}
+            <Link className={styles.shop} href="/store" onClick={onClose}>
+              <ShoppingBag aria-hidden size={16} />
+              Mochi store
+            </Link>
           </div>
         </div>
-        <div className={styles.tabs} role="tablist" aria-label="Accessories" ref={tabs}>
-          {slots.map((id, i) => (
-            <button
-              type="button"
-              role="tab"
-              key={id}
-              id={"wear-" + id}
-              aria-selected={slot === id}
-              aria-controls="outfit-options"
-              tabIndex={slot === id ? 0 : -1}
-              onClick={() => select(id)}
-              onKeyDown={(event) => {
-                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
-                event.preventDefault()
-                const j = event.key === "Home" ? 0 : event.key === "End" ? 1 : 1 - i
-                select(slots[j])
-                tabs.current?.querySelectorAll("button")[j]?.focus()
-              }}
-            >
-              {id === "headwear" ? "Headwear" : "Neckwear"}
-            </button>
-          ))}
-        </div>
-        <div className={styles.options} role="tabpanel" id="outfit-options" aria-labelledby={"wear-" + slot}>
-          {options.map((item) => (
-            <button
-              type="button"
-              key={slot + item.id}
-              aria-label={names[item.id]}
-              aria-pressed={outfit[slot] === item.id}
-              aria-describedby={item.id + "-cost"}
-              disabled={save.isPending}
-              onClick={() => {
-                save.reset()
-                setDraft({ headwear: outfit.headwear, neckwear: outfit.neckwear, [slot]: item.id })
-              }}
-            >
-              <MochiAvatar
-                pose="hello"
-                headwear={slot === "headwear" ? item.id : "none"}
-                neckwear={slot === "neckwear" ? item.id : "none"}
-              />
-              <strong>{names[item.id]}</strong>
-              <span id={item.id + "-cost"}>
-                {item.points > points ? (
-                  <>
-                    <LockKeyhole aria-hidden size={13} />
-                    {item.points} pts
-                  </>
-                ) : outfit[slot] === item.id ? (
-                  <>
-                    <Check aria-hidden size={14} />
-                    Selected
-                  </>
-                ) : (
-                  "Owned"
-                )}
-              </span>
-            </button>
-          ))}
+        <AccessoryTabs panel="outfit-options" className={styles.tabs} slot={slot} select={select} />
+        <div
+          className={styles.options}
+          role="tabpanel"
+          id="outfit-options"
+          aria-labelledby={"outfit-options-" + slot}
+        >
+          {options.length === 1 ? (
+            <div className="col-span-full text-sm text-muted-foreground">
+              <p>
+                {slot === "scene"
+                  ? "Pick a backdrop for Mochi on your dashboard."
+                  : "A friend will join Mochi while you study."}
+              </p>
+              <Link
+                href={"/store?category=" + slot}
+                onClick={onClose}
+                className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary"
+              >
+                <ShoppingBag size={16} aria-hidden />
+                {slot === "scene" ? "Browse scenes" : "Meet friends"}
+              </Link>
+            </div>
+          ) : (
+            options.map((item) => (
+              <button
+                type="button"
+                key={slot + item.id}
+                aria-label={names[item.id]}
+                aria-pressed={outfit[slot] === item.id}
+                aria-describedby={item.id + "-cost"}
+                disabled={save.isPending || buy.isPending}
+                onClick={() => {
+                  save.reset()
+                  setDraft({
+                    headwear: outfit.headwear,
+                    neckwear: outfit.neckwear,
+                    friend: outfit.friend,
+                    scene: outfit.scene,
+                    [slot]: item.id,
+                  })
+                }}
+              >
+                <MochiAvatar
+                  pose="hello"
+                  headwear={slot === "headwear" ? item.id : "none"}
+                  neckwear={slot === "neckwear" ? item.id : "none"}
+                  friend={slot === "friend" ? item.id : "none"}
+                  scene={slot === "scene" ? item.id : "none"}
+                />
+                <strong>{names[item.id]}</strong>
+                <span id={item.id + "-cost"}>
+                  {!item.owned ? (
+                    <>
+                      <LockKeyhole aria-hidden size={13} />
+                      {item.points} pts
+                    </>
+                  ) : outfit[slot] === item.id ? (
+                    <>
+                      <Check aria-hidden size={14} />
+                      Selected
+                    </>
+                  ) : (
+                    "Owned"
+                  )}
+                </span>
+              </button>
+            ))
+          )}
         </div>
         <details className={styles.earn}>
           <summary>How to earn points</summary>
           <p>
-            Finish a vocabulary, kanji, reading or grammar set. Each answer earns 1 point, plus 1 for getting
-            it right. Each word you find in a saved Word Builder game earns 2.
+            Earn one point for each correct answer in vocabulary, kanji, grammar or reading, including free
+            course sets. Each valid word in a saved Word Builder game earns one point too.
           </p>
           <p>
-            Free course vocabulary counts too. Points unlock items permanently. Trying on or wearing an item
-            costs nothing.
+            You’ve earned {lifetime.toLocaleString("en")} points in total. Spending them in the store never
+            takes away your milestone rewards.
           </p>
         </details>
       </div>
@@ -153,8 +183,16 @@ export function Wardrobe() {
         </div>
         <button
           type="button"
-          disabled={!!locked.length || save.isPending || !changed}
-          onClick={() => save.mutate(outfit, { onSuccess: () => setDraft(undefined) })}
+          disabled={!!locked.length || save.isPending || buy.isPending || !changed}
+          onClick={() =>
+            save.mutate(outfit, {
+              onSuccess: () => {
+                setDraft(undefined)
+                play("equip")
+              },
+              onError: () => play("error"),
+            })
+          }
         >
           {save.isPending ? "Saving…" : "Save outfit"}
         </button>

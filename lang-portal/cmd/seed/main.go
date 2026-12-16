@@ -211,6 +211,11 @@ func seedBundle(ctx context.Context, db *sql.DB, seedPath string, batchSize int,
 		if err := seedFile(ctx, db, seedPath, batchSize, task); err != nil {
 			return fmt.Errorf("%s: %w", task.name, err)
 		}
+		if task.tableName == "unit_items" {
+			if _, err := db.ExecContext(ctx, "SELECT seed_n5_starter()"); err != nil {
+				return fmt.Errorf("seed N5 starter course: %w", err)
+			}
+		}
 	}
 
 	if _, err := db.ExecContext(ctx, "REFRESH MATERIALIZED VIEW CONCURRENTLY kanji_adjacency_map"); err != nil {

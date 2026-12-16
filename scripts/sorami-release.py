@@ -9,8 +9,31 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MIGRATION = HERE.parent / "lang-portal/internal/database/migrations/00041_trial_codes.sql"
-CHECKSUM = "ec43f552175af7731687d6674e7de0659250cefa92233351e3c242a6b432c09b"
+MIGRATIONS_DIR = HERE.parent / "lang-portal/internal/database/migrations"
+MIGRATIONS = (
+    ("00041_trial_codes.sql", "ec43f552175af7731687d6674e7de0659250cefa92233351e3c242a6b432c09b"),
+    ("00042_mochi_shop.sql", "7d84742ac53a0bc5bc10bbb88e784d82d0ff50b3f58662aa28124d0b6b10efb1"),
+    ("00043_n5_starter.sql", "12e3170dffa04aeec7512ee6ad348e72e18a5a01692720b4fd8e793b7b2cfb92"),
+    ("00044_mochi_scenes.sql", "bd66e2a0456f1e7b8f995aa4ee322c00f2648064977d2ece748c53aea8fe443a"),
+)
+
+
+def goose_up(source):
+    up, down = source.split("\n-- +goose Down\n")
+    if not up.startswith("-- +goose Up\n") or not down.strip():
+        raise ValueError("Expected Goose Up and Down sections")
+    directives = {"-- +goose Up", "-- +goose StatementBegin", "-- +goose StatementEnd"}
+    return "\n".join(line for line in up.splitlines() if line not in directives).strip()
+
+
+def migrations():
+    steps = []
+    for filename, checksum in MIGRATIONS:
+        source = (MIGRATIONS_DIR / filename).read_bytes()
+        if hashlib.sha256(source).hexdigest() != checksum:
+            raise ValueError(f"{filename} does not match the reviewed SQL")
+        steps.append(goose_up(source.decode()))
+    return steps
 
 
 def digest(value):
@@ -26,12 +49,16 @@ def invitations(stream):
         or len(set(lines)) != 25
         or not all(re.fullmatch("[a-f0-9]{64}", line) for line in lines)
     ):
-        raise ValueError("Provide exactly 25 different SHA-256 hashes, one lowercase hex digest per line")
+        raise ValueError(
+            "Provide exactly 25 different SHA-256 hashes, one lowercase hex digest per line"
+        )
     return lines
 
 
 def main():
-    cli = argparse.ArgumentParser(description="Release the Sorami API and website to the configured SSH host")
+    cli = argparse.ArgumentParser(
+        description="Release the Sorami API and website to the configured SSH host"
+    )
     cli.add_argument("--host", required=True, help="Known SSH destination with access to k3s")
     cli.add_argument(
         "--inspect",
@@ -58,11 +85,8 @@ def main():
     else:
         if not all(old and new for old, new in images):
             cli.error("Specify both current and both target image digests")
-        migration = MIGRATION.read_bytes()
-        if hashlib.sha256(migration).hexdigest() != CHECKSUM:
-            cli.error("Migration 41 does not match the reviewed SQL")
-        up = migration.decode().split("-- +goose Down")[0]
         try:
+            up = migrations()
             hashes = invitations(sys.stdin) if args.hashes_stdin else []
         except ValueError as error:
             cli.error(str(error))

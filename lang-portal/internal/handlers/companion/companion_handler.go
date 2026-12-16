@@ -1,14 +1,14 @@
 package companion
 
 import (
-	"encoding/json"
 	"errors"
-	"lang-portal/internal/services"
 	"time"
+
+	"lang-portal/internal/handlers/speech"
+	"lang-portal/internal/services"
 
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 type CompanionHandler struct {
@@ -47,23 +47,6 @@ func (h *CompanionHandler) SaveCompanionStudySession(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "A paid plan is required", "code": "PLAN_REQUIRED"})
 	}
 
-	payload := map[string]interface{}{
-		"session_id":           input.SessionID,
-		"assistant_id":         input.AssistantID,
-		"user_transcript":      input.UserTranscript,
-		"assistant_transcript": input.AssistantTranscript,
-		"duration_seconds":     input.DurationSeconds,
-		"started_at":           input.StartedAt,
-		"ended_at":             input.EndedAt,
-	}
-
-	payloadJSON, err := json.Marshal(payload)
-	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-			"error": "Failed to marshal payload",
-		})
-	}
-
 	var startedAt, endedAt time.Time
 	if input.StartedAt != "" {
 		startedAt, _ = time.Parse(time.RFC3339, input.StartedAt)
@@ -78,8 +61,11 @@ func (h *CompanionHandler) SaveCompanionStudySession(c *fiber.Ctx) error {
 
 	durationMinutes := int(endedAt.Sub(startedAt).Minutes())
 
-	var sessionID int64
-	err = h.db.Transaction(func(tx *gorm.DB) error {
+	session := speech.Session{
+		UserID: userID, ClientID: input.SessionID, Kind: "speech", Notes: input,
+		StartedAt: startedAt, EndedAt: endedAt, DurationMinutes: &durationMinutes,
+	}
+	err := session.Save(c, h.db, func(tx *gorm.DB) error {
 		result := tx.Exec(`
 			INSERT INTO companion_study_usage (user_id, month_year, session_count, updated_at)
 			VALUES (?, ?, 1, CURRENT_TIMESTAMP)
@@ -94,12 +80,7 @@ func (h *CompanionHandler) SaveCompanionStudySession(c *fiber.Ctx) error {
 		if result.RowsAffected == 0 {
 			return errLimitReached
 		}
-		return tx.Session(&gorm.Session{Logger: logger.Discard}).Raw(`
-			INSERT INTO enhanced_study_sessions
-			(user_id, session_type, notes, started_at, ended_at, duration_minutes, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-			RETURNING id
-		`, userID, "speech", string(payloadJSON), startedAt, endedAt, durationMinutes).Scan(&sessionID).Error
+		return nil
 	})
 	if errors.Is(err, errLimitReached) {
 		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
@@ -111,9 +92,5 @@ func (h *CompanionHandler) SaveCompanionStudySession(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": "Failed to save companion session"})
 	}
 
-	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
-		"id":         sessionID,
-		"session_id": input.SessionID,
-		"success":    true,
-	})
+	return nil
 }

@@ -52,8 +52,8 @@ if [ -f "$SECRETS_FILE" ]; then
     if [ -z "$SEED_BUNDLE_VALUE" ]; then
         if [ -d "$ROOT/lang-portal/data/cleaned_json/db" ]; then
             SEED_BUNDLE_VALUE="$ROOT/lang-portal/data/cleaned_json/db"
-        elif [ -d "$HOME/github/free-genai-bootcamp-2025/lang-portal/data/cleaned_json/db" ]; then
-            SEED_BUNDLE_VALUE="$HOME/github/free-genai-bootcamp-2025/lang-portal/data/cleaned_json/db"
+        elif [ -d "$HOME/github/sorami/lang-portal/data/cleaned_json/db" ]; then
+            SEED_BUNDLE_VALUE="$HOME/github/sorami/lang-portal/data/cleaned_json/db"
         fi
     fi
 

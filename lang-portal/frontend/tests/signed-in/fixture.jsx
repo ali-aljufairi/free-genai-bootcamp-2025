@@ -9,7 +9,9 @@ import { lessons } from "@/lib/intro-lessons"
 import { AuthPage } from "@/components/auth/auth-page"
 import Onboarding from "@/components/learn/onboarding"
 import Pricing from "@/app/pricing/page"
+import MochiStore from "@/app/store/page"
 import Dashboard from "@/app/dashboard/page"
+import Companion from "@/app/study/companion-study/[id]/page"
 import Study from "@/app/study/page"
 import StudySession from "@/app/study/[type]/[id]/page"
 import Review from "@/app/srs-review/page"
@@ -33,6 +35,7 @@ const pages = {
     const params = useSearchParams()
     return <Onboarding course={params.get("course")} completed={params.get("completed") === "1"} />
   },
+  "/store": MochiStore,
   "/dashboard": Dashboard,
   "/study": Study,
   "/srs-review": Review,
@@ -49,14 +52,18 @@ const pages = {
 function Fixture() {
   const path = usePathname()
   const params = useMemo(() => {
-    const match = /^\/study\/(quiz)\/([^/]+)$/.exec(path)
+    const match = /^\/study\/(quiz|speech|companion-study|drawing)\/([^/]+)$/.exec(path)
     return match && Promise.resolve({ type: match[1], id: decodeURIComponent(match[2]) })
   }, [path])
   if (params)
     return (
       <ClientLayout>
         <Suspense>
-          <StudySession params={params} />
+          {path.startsWith("/study/companion-study/") ? (
+            <Companion params={params} />
+          ) : (
+            <StudySession params={params} />
+          )}
         </Suspense>
       </ClientLayout>
     )

@@ -56,6 +56,7 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	mochiHandler := mochi.New(s.postgresDB)
 	s.App.Get("/api/langportal/mochi", mochiHandler.Get)
 	s.App.Put("/api/langportal/mochi", mochiHandler.Put)
+	s.App.Post("/api/langportal/mochi/purchase", mochiHandler.Purchase)
 
 	plans := services.NewSubscriptionService(s.postgresDB)
 	subscriptionHandler := subscription.NewSubscriptionHandler(s.postgresDB, plans)

@@ -63,6 +63,7 @@ export default function Lesson({ lesson }: { lesson: IntroLesson }) {
             <div>
               <h1>{lesson.heading}</h1>
               <p>{lesson.summary}</p>
+              <small className="text-muted-foreground">Pronunciation by AI</small>
             </div>
             {mochi("hello")}
           </div>

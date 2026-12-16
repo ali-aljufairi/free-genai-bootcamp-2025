@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sorami · The TanStack decision</title>
+<style>
+*{box-sizing:border-box}body{margin:0}main{color:var(--foreground,CanvasText);font:14px/1.42 var(--font-sans,system-ui);container-type:inline-size;margin:auto;max-width:1050px;--dim:var(--muted-foreground,GrayText);--edge:var(--border,GrayText);--bright:var(--chart-2,#1872c6)}
+h1,h2,p{margin:0}h1{font-size:1.19em;font-weight:640;letter-spacing:-.025em}header{padding:6px 0 13px}
+.row{display:grid;align-items:center;grid-template-columns:26% 1fr;gap:8px;border-top:1px solid var(--edge);padding:6px 0}
+.group{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:.91em;line-height:1.35}
+.bar{display:flex;gap:2px;max-width:100%}.bar i{width:10px;height:5px;background:var(--tone)}
+.words{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 15px}
+button{font:inherit;padding:8px 0;color:inherit;cursor:pointer;appearance:none;border:none;background:transparent;position:relative}
+[aria-pressed=true]{font-weight:680}
+[aria-pressed=true]:after{content:'';position:absolute;height:2px;background:var(--tone);inset:auto 0 2px}
+button:focus-visible{outline:2px solid var(--ring,Highlight);outline-offset:2px}
+button:hover{text-decoration:underline;text-underline-offset:5px}article{border-top:1px solid var(--edge);padding:14px 0 4px;min-height:80px}
+h2{font-size:1em;letter-spacing:-.015em}p{color:var(--dim);margin-top:4px;font-size:.98em}
+@container(max-width:490px){.row{grid-template-columns:1fr;gap:2px;padding:10px 0}.group{flex-direction:row;align-items:center;gap:12px}.words{gap:0 18px}.words button{padding:9px 0}.bar i{width:8px}}
+</style>
+</head>
+<body><main>
+<header><h1>Where the 20 TanStack libraries fit in Sorami</h1></header>
+<section aria-label="Recommendations"></section>
+<article aria-live="polite"><h2></h2><p></p></article>
+</main>
+<script>
+const groups=[
+ ['Use or test in Next',2,{
+ Query:['One source of cached learner data','Sorami already uses Query. Replace the second cache, then refresh due words and the dashboard after Go confirms a review.'],
+ AI:['Try the tutor in Next.js first','Test streaming explanations, structured corrections and speech transcription with the same provider adapters. Keep sign-in, spending limits and progress saves on the server.']
+ }],
+ ['Test for a rebuild',1,{
+ Start:['Build one complete route','Compare an indexed landing page and a signed-in lesson against Next.js. Check Clerk, security headers, streaming and the actual deployment before committing.'],
+ Router:['Keep a lesson link reliable','Validate the level, deck and study mode in the URL. Check that refreshing or returning from sign-in opens the same lesson. Start includes Router.']
+ }],
+ ['Use when needed',3,{
+ Table:['Vocabulary browsing','Use sorting and filters for large vocabulary collections. A short list of due words can stay simple.'],
+ Virtual:['Long collections','Measure scrolling on a large deck. Render only the visible rows if the full list slows the phone down.'],
+ Form:['Onboarding and import','The current forms already use validation. Trial Form if the new placement flow needs complex, dependent fields.'],
+ Pacer:['Dictionary search','Limit search requests while typing. Enforce paid quotas separately on the server.'],
+ Hotkeys:['Keyboard reviews','Use scoped shortcuts for grading and replay. Disable them when the learner is typing Japanese.'],
+ Markdown:['Tutor answers','Compare streaming rendering against the current Markdown renderer. Check Japanese typography and links.'],
+ Devtools:['Debug study sessions','Inspect Query and Router state in development. Keep private learner content out of exported traces.']
+ }],
+ ['Defer',4,{
+ DB:['Offline reviews','First make Go commit each review once, even after a lost response. Only then test an offline queue and conflict handling.'],
+ Store:['Application state','Sorami already uses Zustand. Adding another state store would increase the number of places to look for a bug.'],
+ Charts:['Progress charts','Keep the current chart library until the new dashboard reveals a concrete gap.'],
+ Highlight:['Code highlighting','The Japanese tutor does not need programming syntax highlighting.'],
+ Redact:['React runtime','A new rendering runtime adds another migration without a demonstrated learner benefit.'],
+ Intent:['Development guidance','Review as a contributor tool when the stack settles. It does not change the lesson experience.'],
+ Oracles:['Behavior checks','Start with explicit regression tests for saved grades and account separation before adding a second test tool.'],
+ Config:['Shared packages','Consider it if Sorami starts publishing reusable libraries.'],
+ CLI:['Project setup','Useful for scaffolding a Start trial. No ongoing runtime dependency is needed.']
+ }]
+]
+for(const [label,color,items] of groups){
+ const row=document.createElement('div')
+ row.className='row'
+ row.style.setProperty('--tone','var(--chart-'+color+', currentColor)')
+ row.innerHTML='<div class="group"><strong>'+label+'</strong><span class="bar" aria-hidden="true">'+'<i></i>'.repeat(Object.keys(items).length)+'</span></div><div class="words"></div>'
+ document.querySelector('section').append(row)
+ for(const [name,[title,detail]] of Object.entries(items)){
+  const b=document.createElement('button')
+  b.textContent=name
+  b.setAttribute('aria-pressed','false')
+  b.onclick=()=>{
+   document.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false')
+   b.setAttribute('aria-pressed','true')
+   document.querySelector('h2').textContent=title
+   document.querySelector('p').textContent=detail
+  }
+  row.lastElementChild.append(b)
+  if(name==='AI')b.click()
+ }
+}
+</script></body></html>

@@ -1,8 +1,10 @@
 "use client"
 
-import { Volume2, Pause } from "lucide-react"
+import { Pause } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import styles from "./learn.module.css"
+import { Speaker } from "@/components/ui/speaker"
+
+let current: HTMLAudioElement | null = null
 
 export default function Listen({ slug, index, term }: { slug: string; index: number; term: string }) {
   const ref = useRef<HTMLAudioElement>(null)
@@ -10,7 +12,10 @@ export default function Listen({ slug, index, term }: { slug: string; index: num
   const [error, setError] = useState(false)
   useEffect(() => {
     const clip = ref.current
-    return () => clip?.pause()
+    return () => {
+      if (current === clip) current = null
+      clip?.pause()
+    }
   }, [slug, index])
   const toggle = async () => {
     const clip = ref.current
@@ -19,6 +24,8 @@ export default function Listen({ slug, index, term }: { slug: string; index: num
       clip.pause()
       return
     }
+    current?.pause()
+    current = clip
     setError(false)
     try {
       clip.currentTime = 0
@@ -40,11 +47,12 @@ export default function Listen({ slug, index, term }: { slug: string; index: num
       <button
         type="button"
         onClick={toggle}
-        className={styles.audio}
+        className="sound-control"
         aria-label={(playing ? "Pause " : "Hear ") + term}
-        title={playing ? "Pause pronunciation" : "Listen to the pronunciation"}
+        aria-description="AI voice"
+        title={playing ? "Pause pronunciation" : "Listen to pronunciation · AI voice"}
       >
-        {playing ? <Pause /> : <Volume2 />}
+        {playing ? <Pause fill="var(--sun)" aria-hidden /> : <Speaker size={26} />}
       </button>
       {error && <small role="status">Audio unavailable. Try again.</small>}
     </>

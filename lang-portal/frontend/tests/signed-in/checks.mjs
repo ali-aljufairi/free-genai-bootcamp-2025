@@ -7,6 +7,8 @@ import { origin, button, link, tab, inspect, visit } from "./browser.mjs"
 import { trialChecks } from "./trial.mjs"
 import { onboardingCases } from "./onboarding.mjs"
 import { libraryCases } from "./library.mjs"
+import { voiceCases } from "./voice.mjs"
+import { drawingCases } from "./drawing.mjs"
 import { quizCases } from "./quiz.mjs"
 import { coachCases } from "./coach.mjs"
 import { sidebarCases } from "./sidebar.mjs"
@@ -251,6 +253,32 @@ async function vocabulary(page) {
   )
 }
 
+async function soundControls(page) {
+  const speaker = async (control) => {
+    await expect(control).toBeVisible()
+    const bounds = await control.boundingBox()
+    assert.ok(bounds.width >= 44 && bounds.height >= 44)
+    await expect(control).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+    await expect(control).toHaveCSS("border-width", "0px")
+    await expect(control.locator("svg path").first()).toHaveCSS("fill", "rgb(255, 226, 98)")
+  }
+  await visit(page, "/learn/jlpt-n5")
+  await speaker(page.getByRole("banner").getByRole("switch", { name: "Study sounds" }))
+  await speaker(button(page, "Hear 猫"))
+  await visit(page, "/srs-review/vocabulary")
+  await button(page, "Start review").click()
+  const audio = button(page, "Play audio")
+  await speaker(audio)
+  await audio.press("Shift+Tab")
+  await page.keyboard.press("Tab")
+  await expect(audio).toBeFocused()
+  await expect(audio).toHaveCSS("outline-style", "solid")
+  if (page.viewportSize().width > 640) {
+    await audio.hover()
+    await expect(audio).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  }
+}
+
 async function flashcards(page, subject) {
   await visit(page, "/srs-review/" + subject)
   await button(page, "Start review").click()
@@ -398,6 +426,8 @@ test("offline signed-in components", async (t) => {
         await expect(button(page, "Sky")).toBeVisible()
       },
     ],
+    ...voiceCases,
+    ...drawingCases,
     ...quizCases,
     ...coachCases,
     ...sidebarCases,
@@ -405,6 +435,7 @@ test("offline signed-in components", async (t) => {
     ["dashboard, keyboard skip and calendar", { reviewsToday: 7 }, dashboard],
     ["study filters, reorder and session links", {}, study],
     ["custom practice and keeping an answered set", {}, changedSettings],
+    ["unboxed yellow speakers keep their hit areas and focus ring", {}, soundControls],
     ["command navigation", {}, navigation],
     ["command visibility, keyboard and pointer agreement", {}, commandSearch],
     ["return focus on Escape", {}, focusReturn],

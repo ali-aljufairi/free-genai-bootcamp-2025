@@ -23,6 +23,7 @@ import {
   PanelLeftClose,
   ReceiptText,
   Repeat2,
+  ShoppingBag,
   Settings,
   SlidersHorizontal,
   Star,
@@ -57,9 +58,11 @@ const courses: Entry[] = [
 ]
 const library = [...references, ...courses]
 const mobileLibrary = [...references, flashcards, ...courses]
+const settings = { title: "Settings", path: "/settings", icon: Settings }
 const preferences = [
+  { title: "Mochi store", path: "/store", icon: ShoppingBag },
   { title: "Learning goals", path: "/onboarding", icon: SlidersHorizontal },
-  { title: "Settings", path: "/settings", icon: Settings },
+  settings,
 ]
 const sizes = ["(max-width: 965px)", "(max-width: 1199px)"]
 const preference = z.enum(["auto", "expanded", "rail"])
@@ -341,7 +344,7 @@ export function MobileDock({ member, onNavigate }: { member: boolean; onNavigate
               <Destination key={entry.path} entry={entry} onNavigate={navigate} />
             ))}
           </div>
-          {tab(preferences[1])}
+          {tab(settings)}
         </>
       )}
     </nav>

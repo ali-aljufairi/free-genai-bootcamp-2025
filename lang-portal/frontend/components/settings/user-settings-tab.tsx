@@ -1,5 +1,6 @@
 "use client"
 
+import { useStudySound } from "@/components/study/sound-toggle"
 import { useState } from "react"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -55,6 +56,7 @@ export function UserSettingsTab() {
 type Draft = Omit<SettingsPatch, "daily_review_target"> & { daily_review_target?: string }
 
 function LearningForm({ saved }: { saved: UserSettings }) {
+  const play = useStudySound()
   const save = useUpdateUserSettings()
   const [draft, setDraft] = useState<Draft>({})
   const current = { ...saved, ...draft }
@@ -79,7 +81,13 @@ function LearningForm({ saved }: { saved: UserSettings }) {
       onSubmit={(event) => {
         event.preventDefault()
         if (valid && changed && !save.isPending) {
-          save.mutate(changes, { onSuccess: () => setDraft({}) })
+          save.mutate(changes, {
+            onSuccess: () => {
+              setDraft({})
+              play("saved")
+            },
+            onError: () => play("error"),
+          })
         }
       }}
     >

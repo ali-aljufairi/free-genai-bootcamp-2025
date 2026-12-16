@@ -158,6 +158,40 @@ func TestReadingPassagesBeforeAndAfterBackfill(t *testing.T) {
 	}
 }
 
+func TestIssuedExplanationMatchesDisplayedOptions(t *testing.T) {
+	db := postgresFixture(t)
+	sql(t, db, `
+		UPDATE jlpt_reading_questions SET
+		    explanations='{"en":"<div>1. Hand</div><div>2. Foot</div><p>###</p>"}',
+		    explanation='手の説明' WHERE id=417;
+		UPDATE jlpt_grammar_questions SET
+		    explanations='{"en":"  "}', explanation='(1) 空 (2) 山 (3) 海' WHERE id=417;
+	`)
+	config := Config{Level: 5, QuestionType: "all", QuestionCount: 2, ShuffleOptions: true}
+	for _, tc := range []struct {
+		kind        Kind
+		answers     []string
+		explanation string
+	}{
+		{Grammar, []string{"空", "山", "海"}, "(1) 空 (2) 山 (3) 海"},
+		{Reading, []string{"手", "足"}, "<div>1. Hand</div><div>2. Foot</div><p></p>"},
+	} {
+		items, err := questions(db, tc.kind, 1, config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var match *Question
+		for i := range items {
+			if items[i].ID == 417 {
+				match = &items[i]
+			}
+		}
+		if match == nil || match.CorrectIndex != 0 || !reflect.DeepEqual(match.Answers, tc.answers) || match.Explanation == nil || *match.Explanation != tc.explanation {
+			t.Fatalf("%s explanation no longer matches its choices: %+v", tc.kind, match)
+		}
+	}
+}
+
 func TestPostgresQuizLifecycle(t *testing.T) {
 	db := postgresFixture(t)
 	config := Config{Level: 5, QuestionType: "all", QuestionCount: 2, ShuffleOptions: true}

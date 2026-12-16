@@ -1,9 +1,15 @@
 "use client"
 
+import { Bandana, Camera, Cape, Lucky, Sailor, Wings } from "./mochi-collars"
+import { Bunny, Chick, Dragon, Firefly, Fish, Teru } from "./mochi-friends"
+import { Beret, Chef, Fox, Frog, Riceball, Sprout, Straw, Wizard } from "./mochi-hats"
+
 type MochiAvatarProps = {
   pose: "hello" | "cheer" | "think"
   headwear?: string
   neckwear?: string
+  friend?: string
+  scene?: string
   alt?: string
   className?: string
   width?: number
@@ -157,15 +163,115 @@ function Headphones({ band }: { band?: boolean }) {
   )
 }
 
+const hats = new Map([
+  ["sakura", { art: <Sakura />, box: "100 10 190 172", at: "translate(-11 -2)" }],
+  ["captain", { art: <Captain />, box: "203 -12 276 147", at: "" }],
+  ["crown", { art: <Crown />, box: "219 -25 254 163", at: "" }],
+  ["sprout", { art: <Sprout />, box: "-106 -4 212 115", at: "translate(334 0)" }],
+  ["riceball", { art: <Riceball />, box: "-96 -10 192 135", at: "translate(336 0)" }],
+  ["beret", { art: <Beret />, box: "-137 -18 271 156", at: "translate(335 4)" }],
+  ["chef", { art: <Chef />, box: "-118 -16 231 135", at: "translate(335 0)" }],
+  ["frog", { art: <Frog />, box: "-117 -5 234 133", at: "translate(338 0)" }],
+  ["straw", { art: <Straw />, box: "-140 -8 280 138", at: "translate(337 0)" }],
+  ["wizard", { art: <Wizard />, box: "-138 -17 276 146", at: "translate(339 0)" }],
+  ["fox", { art: <Fox />, box: "-112 -110 220 234", at: "translate(190 93)" }],
+])
+
+const collars = new Map([
+  [
+    "bow",
+    {
+      art: (
+        <>
+          <Bow />
+          <StarBell />
+        </>
+      ),
+      box: "211 317 280 179",
+      at: "",
+    },
+  ],
+  [
+    "scarf",
+    {
+      art: (
+        <>
+          <Scarf />
+          <StarBell />
+        </>
+      ),
+      box: "28 284 461 205",
+      at: "",
+    },
+  ],
+  [
+    "headphones",
+    {
+      art: (
+        <>
+          <Headphones band />
+          <Headphones />
+        </>
+      ),
+      box: "74 -8 524 308",
+      at: "",
+    },
+  ],
+  ["bandana", { art: <Bandana />, box: "-158 -105 279 198", at: "translate(351 408)" }],
+  ["sailor", { art: <Sailor />, box: "-114 -106 232 194", at: "translate(351 408)" }],
+  ["camera", { art: <Camera />, box: "-114 -105 229 175", at: "translate(351 408)" }],
+  ["lucky", { art: <Lucky />, box: "-114 -105 229 190", at: "translate(351 408)" }],
+  ["cape", { art: <Cape />, box: "-319 -114 444 187", at: "translate(351 408)" }],
+  ["wings", { art: <Wings />, box: "-178 -87 356 153", at: "translate(351 408)" }],
+])
+
+const friends = new Map([
+  ["chick", { art: <Chick />, box: "-91 -86 187 171" }],
+  ["teru", { art: <Teru />, box: "-80 -97 173 207" }],
+  ["fish", { art: <Fish />, box: "-100 -84 200 162" }],
+  ["bunny", { art: <Bunny />, box: "-74 -101 150 189" }],
+  ["firefly", { art: <Firefly />, box: "-92 -104 200 205" }],
+  ["dragon", { art: <Dragon />, box: "-93 -94 196 182" }],
+])
+
+export function SceneArt({ scene }: { scene: string }) {
+  return <image href={`/mochi/scene-${scene}.svg`} width="640" height="569" />
+}
+
+export function AccessoryIcon({ id, className }: { id: string; className?: string }) {
+  const item = hats.get(id) ?? collars.get(id) ?? friends.get(id)
+  if (!item) return null
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={item.box}
+      className={className}
+      aria-hidden="true"
+      stroke={ink}
+      strokeWidth="7"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      {item.art}
+    </svg>
+  )
+}
+
 export function MochiAvatar({
   pose,
   headwear = "none",
   neckwear = "none",
+  friend = "none",
+  scene = "none",
   alt = "",
   className,
   width,
   height,
 }: MochiAvatarProps) {
+  const hat = hats.get(headwear)
+  const collar = collars.get(neckwear)
+  const companion = friends.get(friend)
+  const framed = scene !== "none"
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -176,6 +282,8 @@ export function MochiAvatar({
       data-mochi={pose}
       data-headwear={headwear}
       data-neckwear={neckwear}
+      data-friend={friend}
+      data-scene={framed ? scene : undefined}
       role={alt ? "img" : undefined}
       aria-label={alt || undefined}
       aria-hidden={!alt || undefined}
@@ -184,26 +292,23 @@ export function MochiAvatar({
       strokeLinejoin="round"
       strokeLinecap="round"
     >
-      {neckwear === "headphones" && (
-        <g transform={face}>
-          <Headphones band />
-        </g>
-      )}
-      <image href={`/mochi/${pose}.svg`} width="640" height="569" />
-      {(neckwear === "bow" || neckwear === "scarf") && (
-        <g transform={body}>
-          {neckwear === "bow" ? <Bow /> : <Scarf />}
-          <StarBell />
-        </g>
-      )}
-      {(neckwear === "headphones" || headwear !== "none") && (
-        <g transform={face}>
-          {neckwear === "headphones" && <Headphones />}
-          {headwear === "sakura" && <Sakura />}
-          {headwear === "captain" && <Captain />}
-          {headwear === "crown" && <Crown />}
-        </g>
-      )}
+      {framed && <SceneArt scene={scene} />}
+      <g transform={framed ? "translate(106 177) scale(.67)" : undefined}>
+        {neckwear === "headphones" && (
+          <g transform={face}>
+            <Headphones band />
+          </g>
+        )}
+        <image href={`/mochi/${pose}.svg`} width="640" height="569" />
+        {collar && neckwear !== "headphones" && <g transform={body + " " + collar.at}>{collar.art}</g>}
+        {neckwear === "headphones" && (
+          <g transform={face}>
+            <Headphones />
+          </g>
+        )}
+        {hat && <g transform={face + " " + hat.at}>{hat.art}</g>}
+        {companion && <g transform="translate(530 456)">{companion.art}</g>}
+      </g>
     </svg>
   )
 }

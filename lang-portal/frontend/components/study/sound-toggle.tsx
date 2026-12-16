@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react"
-import { Volume2, VolumeX } from "lucide-react"
+import { Speaker } from "@/components/ui/speaker"
 import { z } from "zod"
 import { useStudyPreference } from "@/stores/study-preferences"
 import { playStudySound, stopStudySound, type StudySound } from "@/lib/study-sounds"
@@ -37,7 +37,6 @@ export function SoundToggle({
   useEffect(() => {
     if (!enabled) stopStudySound()
   }, [enabled])
-  const Icon = enabled ? Volume2 : VolumeX
   return (
     <button
       type="button"
@@ -45,17 +44,14 @@ export function SoundToggle({
       aria-label="Study sounds"
       aria-checked={enabled}
       title={enabled ? "Mute study sounds" : "Turn on study sounds"}
-      className={
-        "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 font-medium hover:text-primary " +
-        className
-      }
+      className={"sound-control gap-2 font-medium hover:text-primary " + className}
       onClick={() => {
         setEnabled(!enabled)
         if (enabled) stopStudySound()
         else void playStudySound("correct")
       }}
     >
-      <Icon size={19} aria-hidden />
+      <Speaker muted={!enabled} />
       {showState && (enabled ? "On" : "Off")}
     </button>
   )

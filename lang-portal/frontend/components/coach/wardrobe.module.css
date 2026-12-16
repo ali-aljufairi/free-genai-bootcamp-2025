@@ -12,7 +12,7 @@
   gap: 14px;
   margin-inline: calc(0px - var(--pad));
   padding: 16px var(--pad);
-  background: var(--ice) url(/mochi/clouds.svg) bottom center / 100% auto no-repeat;
+  background: var(--ice) url(/mochi/clouds.svg) bottom center / 100% 17% no-repeat;
   color: var(--ink);
 }
 .stage [data-mochi] {
@@ -58,12 +58,15 @@
 }
 .tabs {
   display: flex;
-  gap: 24px;
+  justify-content: space-between;
+  gap: 4px;
   border-bottom: 1px solid var(--border);
   margin-block: 8px 14px;
 }
 .tabs button {
   height: 46px;
+  font-size: clamp(13px, 4.1cqi, 16px);
+  min-width: 44px;
   margin-bottom: -1px;
   border-block-end: 2px solid transparent;
 }
@@ -168,5 +171,30 @@
   }
   .options span {
     font-size: 12px;
+  }
+}
+.shop {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 650;
+  color: var(--deep-blue);
+  text-underline-offset: 4px;
+}
+.shop:hover {
+  text-decoration: underline;
+}
+@media (max-height: 700px) {
+  .stage {
+    padding-block: 8px;
+  }
+  .tabs {
+    margin-block: 4px 6px;
+  }
+}
+@container (max-width:335px) {
+  .shop {
+    font-size: 14px;
   }
 }

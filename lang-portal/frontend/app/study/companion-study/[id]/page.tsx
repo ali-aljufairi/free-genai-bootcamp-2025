@@ -38,7 +38,6 @@ export default function CompanionStudySessionPage({ params }: { params: Promise<
     return (
       <CompanionStudy
         key={id}
-        sessionId={id}
         onComplete={onComplete}
         usageInline={
           !isPro && count?.plan === "basic" ? (

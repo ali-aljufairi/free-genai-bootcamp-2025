@@ -32,7 +32,7 @@ CLERK_AUDIENCE=your-audience-claim
 CLERK_SECRET_KEY=sk_test_...
 
 ALLOW_DEV_FALLBACK_USER=0
-SEED_BUNDLE_PATH=/Users/ali/github/free-genai-bootcamp-2025/lang-portal/data/cleaned_json/db
+SEED_BUNDLE_PATH=/Users/ali/github/sorami/lang-portal/data/cleaned_json/db
 ```
 
 ### Frontend (`lang-portal/frontend/.env`)

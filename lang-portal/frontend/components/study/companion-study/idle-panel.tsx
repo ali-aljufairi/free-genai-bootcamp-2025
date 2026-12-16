@@ -1,5 +1,6 @@
 "use client"
 
+import { useLayoutEffect, useRef } from "react"
 import { Translation } from "@/components/study/translation"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { Check, Loader2, PhoneCall } from "lucide-react"
@@ -21,11 +22,15 @@ export function IdlePanel({
   onAssistantChange,
   onStartCall,
 }: IdlePanelProps) {
+  const start = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (error) start.current?.focus()
+  }, [error])
   return (
     <div className="grid gap-5 border-y border-border md:grid-cols-[43%_1fr] md:gap-10">
       <div className="flex min-w-0 items-center justify-between gap-2 bg-[var(--blue)] px-4 py-5 text-[var(--paper)] sm:px-7 md:flex-col-reverse md:justify-center md:gap-6 md:py-9 md:text-center">
         <div className="min-w-0" aria-live="polite">
-          <p className="text-sm font-semibold text-[var(--sun)] sm:text-base">Try saying</p>
+          <p className="text-sm font-semibold sm:text-base">Try saying</p>
           <p
             className="my-2 text-xl leading-relaxed font-semibold text-pretty sm:text-2xl lg:text-3xl"
             lang="ja"
@@ -78,6 +83,7 @@ export function IdlePanel({
           </p>
         )}
         <button
+          ref={start}
           type="button"
           className="action mt-5 w-full"
           onClick={() => void onStartCall(assistant.id)}

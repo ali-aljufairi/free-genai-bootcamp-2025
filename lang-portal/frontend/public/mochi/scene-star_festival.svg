@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 569" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="star" d="M0-22Q1-2 18 0Q2 1 0 22Q-2 1-18 0Q-2-3 0-22" fill="currentColor"/>
+    <path id="leaf" d="M0 0Q27-45 116-42Q69-12 0 0M2 0Q35-14 83 28Q31 24 2 0M2 6Q49 18 54 69Q8 35 2 6M1-2Q-13-46 4-70Q29-42 1-2" fill="currentColor"/>
+    <g id="wish">
+      <path d="M0-57V11" stroke="#ffd559" stroke-width="4"/>
+      <path d="M-17 0H17V99L-17 104Z" fill="currentColor" stroke="#231d63" stroke-width="3"/>
+      <circle cy="10" r="3" fill="#332570"/>
+      <path d="M0 25V51M0 59V72" stroke="#30266f" opacity=".54" stroke-width="5"/>
+    </g>
+    <g id="streamer">
+      <path d="M-38 21Q-29 80-58 109T-81 200L-60 197Q-74 161-37 119Q-3 77-21 19" fill="#ff7391"/>
+      <path d="M-15 19Q2 69-26 116T-47 214L-31 210Q-41 161-6 116T5 10" fill="#ffda4a"/>
+      <path d="M8 6Q37 65 7 121T-13 198L8 195Q-8 168 30 125T22 7" fill="#77e9ec"/>
+      <path d="M27 11Q58 76 31 136T23 222L42 217Q22 192 53 142T48 4" fill="#fca5d7"/>
+      <path d="M-56-2Q-62-37-36-34Q-22-71 3-50Q32-60 43-25Q72-17 51 7Q50 39 12 34Q-11 56-32 33Q-61 41-56-2" fill="#ff616c" stroke="#4b2066" stroke-width="5"/>
+      <path d="M-54-14Q-49-34-36-34Q-22-71 3-50Q32-60 43-25Q26-30 17-13Q-4-24-13-7Q-31-24-54-14" fill="#ffac7a"/>
+      <use href="#star" color="#ffeb70"/>
+    </g>
+  </defs>
+  <path d="M0 0H640V569H0Z" fill="#1a2270"/>
+  <path d="M0 321Q130 141 353 106Q514 89 641-15V95Q548 144 371 179Q120 233 0 441Z" fill="#333299"/>
+  <path d="M0 366Q82 202 344 129Q490 111 640 22Q567 108 339 157Q152 201 0 384Z" fill="#795bd5"/>
+  <path d="M0 391Q123 192 342 151T640 47" stroke="#89a8fc" stroke-dasharray="2 16 9 12" stroke-width="7"/>
+  <path d="M0 355Q104 195 314 118T640 22M62 317Q204 189 412 154T640 100" stroke="#fed9ff" stroke-dasharray="2 30 4 26 1 13" stroke-width="7"/>
+  <path d="M251 80L323 32L355 44L403 24M358 239L430 231L459 173L483 205L430 231" stroke="#6f9efa" stroke-width="3"/>
+  <g fill="#fff"><circle cx="321" cy="33" r="6"/><circle cx="354" cy="45" r="4"/><circle cx="401" cy="26" r="6"/><circle cx="482" cy="205" r="5"/><circle cx="369" cy="237" r="4"/><circle cx="430" cy="230" r="5"/><circle cx="246" cy="149" r="4"/><circle cx="146" cy="122" r="6"/><circle cx="273" cy="47" r="3"/><circle cx="222" cy="251" r="3"/><circle cx="576" cy="71" r="4"/></g>
+  <g color="#ffea73"><use href="#star" transform="translate(252 80) scale(1.6)"/><use href="#star" transform="translate(458 174) scale(1.38)"/><use href="#star" x="174" y="166"/><use href="#star" x="387" y="77"/><use href="#star" x="333" y="211"/></g>
+  <path d="M0 382L89 394L171 341L272 399L415 338L480 379L578 305L640 318V570H0Z" fill="#383795"/>
+  <path d="M0 446L70 395L131 414L221 395L399 415L556 373L640 408V569H0Z" fill="#171b54"/>
+  <path d="M0-14Q45 203 136 338L49 568M-57-54Q42 45 211 27M684-36Q599 79 470 30M633 22Q591 148 514 290L661 520" stroke="#111b54" stroke-width="17"/>
+  <use href="#leaf" color="#237c92" transform="translate(87 42) rotate(32)"/>
+  <use href="#leaf" color="#5bc5aa" transform="translate(126 40) rotate(2)"/>
+  <use href="#leaf" color="#2d898b" transform="translate(487 16) scale(-.88 .88) rotate(43)"/>
+  <use href="#wish" color="#80e1ce" transform="translate(188 72) rotate(14) scale(.72)"/>
+  <use href="#wish" color="#ffe592" transform="translate(470 72) rotate(12) scale(.7)"/>
+  <use href="#streamer" transform="translate(566 94) rotate(-8)"/><use href="#streamer" transform="translate(80 104) rotate(8) scale(-.83 .83)"/>
+  <use href="#leaf" color="#38a5a0" transform="translate(27 349) rotate(29)"/>
+  <use href="#leaf" color="#2a9aa1" transform="translate(588 351) scale(-.9 .9) rotate(32)"/>
+  <use href="#wish" color="#ff98c4" transform="translate(55 386) rotate(-10)"/>
+  <use href="#wish" color="#77e3ee" transform="translate(562 385) rotate(11)"/>
+  <use href="#leaf" color="#254c7e" transform="translate(36 511) rotate(-11)"/>
+  <use href="#leaf" color="#254c7e" transform="translate(581 535) scale(-1.25 1.25)"/>
+  <g color="#ffd94f"><use href="#star" x="514" y="438"/><use href="#star" x="134" y="461"/><use href="#star" x="62" y="303"/><use href="#star" x="601" y="439"/></g>
+</svg>

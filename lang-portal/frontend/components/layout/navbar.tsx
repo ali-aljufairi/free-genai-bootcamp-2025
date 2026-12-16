@@ -103,6 +103,7 @@ export default function Navbar({
         ["My learning goal", "/onboarding"],
         ["Flashcards", "/study/flashcards"],
         ["Courses", "/study/courses"],
+        ["Mochi store", "/store", "shop buy points outfit rewards accessories friends wardrobe"],
         ["Plans", "/pricing", "pricing"],
       ]
     : [...visitor, ["Sign in", "/sign-in"], ["Create account", "/sign-up"]]

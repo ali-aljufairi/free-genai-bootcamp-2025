@@ -3,7 +3,7 @@
 import { useAuth } from "@clerk/nextjs"
 import { AlertCircle, ArrowRight, Check, LoaderCircle, Mail, Send } from "lucide-react"
 import { LearnerMochi } from "@/components/coach/mochi-rewards"
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useAccountProfile } from "@/hooks/api/useUserSettings"
 import { useTutorPost } from "@/hooks/api/use-tutor-post"
 import { ApiError } from "@/lib/api-client"
@@ -83,8 +83,13 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
   const [result, setResult] = useState<PlanResult | null>(null)
   const sending = useRef(false)
   const goalField = useRef<HTMLTextAreaElement>(null)
+  const deliveryNotice = useRef<HTMLParagraphElement>(null)
   const sent = result?.email_sent === true
   const recipient = typeof result?.email_recipient === "string" ? result.email_recipient.trim() : ""
+
+  useEffect(() => {
+    if (error || sent) deliveryNotice.current?.scrollIntoView({ block: "nearest" })
+  }, [error, sent])
 
   async function generate(event: FormEvent) {
     event.preventDefault()
@@ -144,7 +149,11 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
 
       <form onSubmit={generate} className="space-y-6 p-5 sm:p-9">
         {sent ? (
-          <p role="status" className="flex items-start gap-3 font-semibold text-success">
+          <p
+            ref={deliveryNotice}
+            role="status"
+            className="flex scroll-my-4 items-start gap-3 font-semibold text-success"
+          >
             <Check className="mt-0.5 size-5 shrink-0" aria-hidden />
             <span className="[overflow-wrap:anywhere]">Sent to {recipient || email}</span>
           </p>
@@ -238,7 +247,11 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
           </p>
         )}
         {error && (
-          <p role="alert" className="flex items-start gap-2 text-destructive">
+          <p
+            ref={deliveryNotice}
+            role="alert"
+            className="flex scroll-my-4 items-start gap-2 text-destructive"
+          >
             <AlertCircle className="mt-0.5 size-5 shrink-0" aria-hidden />
             {error}
           </p>

@@ -1,6 +1,8 @@
 "use client"
 
-import { Toaster as Sonner } from "sonner"
+import { useStudySound } from "@/components/study/sound-toggle"
+import { useEffect, useRef } from "react"
+import { Toaster as Sonner, useSonner } from "sonner"
 import { CheckCircle2, XCircle, AlertCircle } from "lucide-react"
 
 type ToasterProps = React.ComponentProps<typeof Sonner>
@@ -15,6 +17,14 @@ const icons = {
 }
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const play = useStudySound()
+  const { toasts } = useSonner()
+  const visible = useRef(new Set<string | number>())
+  useEffect(() => {
+    const notice = toasts.find((toast) => !visible.current.has(toast.id))
+    visible.current = new Set(toasts.map((toast) => toast.id))
+    if (notice && notice.type !== "loading") play(notice.type === "error" ? "error" : "notification")
+  }, [toasts, play])
   return (
     <Sonner
       theme="system"

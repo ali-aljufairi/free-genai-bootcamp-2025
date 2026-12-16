@@ -120,6 +120,10 @@
   margin-inline-end: 5cqw;
 }
 
+.mochi[data-scene] > image {
+  clip-path: circle(43% at center) view-box;
+}
+
 .hero::after {
   content: "";
   position: absolute;

@@ -67,16 +67,20 @@ export function useDrawingPractice(mode: WritingMode, userId: string, active: bo
   })
 }
 
-const feedback = z.object({
-  feedback: text,
+const recognition = z.object({
+  feedback: z.string().nullish(),
   target: z.string().nullish(),
-  grade: z.string().nullish(),
   transcription: z.string().nullish(),
-  accuracy: z.number().min(0).max(100).nullish(),
   kanji_id: z.number().nullish(),
   character: z.string().nullish(),
   recognized_text: z.string().nullish(),
   detection_mode: z.string().nullish(),
+})
+
+const feedback = recognition.extend({
+  feedback: text,
+  grade: z.string().nullish(),
+  accuracy: z.number().min(0).max(100).nullish(),
 })
 
 export async function checkDrawing(
@@ -91,17 +95,23 @@ export async function checkDrawing(
         ? { target_word: prompt.text }
         : { target_sentence: prompt.text }
   const path = prompt.mode === "kanji" ? "kanji/feedback" : `feedback-${prompt.mode}`
-  const result = feedback.parse(await post(`/api/writing/${path}`, { image, ...submission }))
+  const response = await post(`/api/writing/${path}`, { image, ...submission })
+  const result = recognition.parse(response)
   if (
     result.detection_mode === "error" ||
-    /^error processing/i.test(result.feedback) ||
+    /^error processing/i.test(result.feedback?.trim() ?? "") ||
     (result.target && result.target !== prompt.text) ||
     (result.character && result.character !== prompt.text) ||
     (result.kanji_id && prompt.mode === "kanji" && result.kanji_id !== prompt.id)
   ) {
     throw new Error("Invalid feedback")
   }
-  return result
+  if (prompt.mode !== "kanji") return { mode: prompt.mode, ...feedback.parse(response) }
+
+  const reading = result.recognized_text?.trim() || result.transcription?.trim() || ""
+  const empty = result.detection_mode === "empty_canvas"
+  const readable = !empty && result.detection_mode !== "no_cjk_detected" && /^\p{Script=Han}+$/u.test(reading)
+  return { mode: prompt.mode, reading: readable ? reading : "", empty }
 }
 
 export function writingError(error: unknown, fallback: string) {

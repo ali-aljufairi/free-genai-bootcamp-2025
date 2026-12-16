@@ -108,7 +108,8 @@ async function compactNavigation(page) {
     await expect(logo.locator("img")).toBeInViewport()
     await expect(logo.locator("span")).toHaveCSS("opacity", "0")
     await expect(nav.getByRole("button")).toHaveCount(sections.length)
-    await expect(nav.getByRole("link")).toHaveCount(5)
+    await expect(nav.getByRole("link")).toHaveCount(6)
+    await expect(link(nav, "Mochi store")).toHaveAttribute("href", "/store")
     for (const label of sections) {
       const toggle = button(nav, label)
       await expect(toggle).toHaveAttribute("aria-expanded", "false")

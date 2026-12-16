@@ -21,6 +21,7 @@ async function bundle(output) {
   const shell = join(here, "shell.jsx")
   const api = join(here, "api.mjs")
   const alias = {
+    "@daily-co/daily-js$": join(here, "voice-client.mjs"),
     "@clerk/nextjs$": shell,
     "@clerk/nextjs/experimental$": shell,
     "next/navigation$": shell,

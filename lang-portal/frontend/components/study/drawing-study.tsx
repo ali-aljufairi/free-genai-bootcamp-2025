@@ -36,7 +36,8 @@ import { useTutorPost } from "@/hooks/api/use-tutor-post"
 const tool =
   "inline-flex min-h-11 items-center justify-center gap-1.5 px-2 text-sm font-medium text-primary hover:bg-secondary disabled:opacity-40 sm:px-3"
 const editTool = `${tool} max-sm:min-w-11 max-sm:flex-col max-sm:gap-0.5 max-sm:px-1 max-sm:text-xs`
-const writingAction = "action max-sm:flex-1 max-sm:gap-2 max-sm:px-3 max-sm:text-sm"
+const writingAction =
+  "action max-sm:flex-1 max-sm:gap-2 max-sm:px-3 max-sm:text-sm max-[23rem]:justify-center max-[23rem]:px-2 max-[23rem]:[&_svg]:hidden"
 const player = "grid size-11 place-items-center text-primary hover:bg-secondary disabled:opacity-40"
 
 function StrokeGuide({ paths, paused }: { paths: string[]; paused: boolean }) {
@@ -191,6 +192,42 @@ interface WorksheetProps {
   refresh: () => void
 }
 
+function KanjiReading({ reading, target, empty }: { reading: string; target: string; empty: boolean }) {
+  if (!reading)
+    return (
+      <>
+        <h3 className="font-semibold">No clear reading</h3>
+        <p>
+          {empty
+            ? "There’s too little ink to read. Try writing a larger character."
+            : "We couldn’t identify a kanji. Retry the check or adjust your drawing."}
+        </p>
+      </>
+    )
+
+  const match = reading === target
+  return (
+    <>
+      <h3 className="font-semibold">{match ? "Reading matches" : "Compare with the example"}</h3>
+      <p className="flex flex-wrap items-baseline gap-x-3">
+        Read as{" "}
+        <strong lang="ja" className="text-2xl">
+          {reading}
+        </strong>
+        {!match && (
+          <>
+            Target{" "}
+            <strong lang="ja" className="text-2xl">
+              {target}
+            </strong>
+          </>
+        )}
+      </p>
+      {Array.from(reading).length > 1 && <p>More than one character was detected. Try writing just one.</p>}
+    </>
+  )
+}
+
 function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
   const post = useTutorPost()
   const checking = useRef(false)
@@ -212,7 +249,8 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
   })
   const disabled = locked || canvas.drawing
   const result = check.data
-  const recognized = result?.recognized_text ?? result?.transcription
+  const retryReading = result?.mode === "kanji" && !result.reading
+  const recognized = result?.mode !== "kanji" && (result?.recognized_text ?? result?.transcription)
   const single = prompt.mode === "kanji"
 
   useEffect(() => {
@@ -222,7 +260,7 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
   }, [active, result, check.error, canvasError])
 
   function submit() {
-    if (disabled || checking.current || result) return
+    if (disabled || checking.current || (result && !retryReading)) return
     let image
     try {
       image = canvas.exportInk()
@@ -310,14 +348,14 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
               Clear
             </button>
           </div>
-          {result ? (
+          {result && !retryReading ? (
             <button
               type="button"
               className={writingAction}
               onClick={() => canvas.undo(true)}
               disabled={disabled}
             >
-              Try again <RotateCcw aria-hidden />
+              {single ? "Redraw" : "Try again"} <RotateCcw aria-hidden />
             </button>
           ) : (
             <button
@@ -333,7 +371,7 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
                 </>
               ) : (
                 <>
-                  {check.error ? "Retry check" : "Check writing"}
+                  {check.error || retryReading ? "Retry check" : "Check writing"}
                   <Check aria-hidden />
                 </>
               )}
@@ -345,7 +383,7 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
             Eraser on. Choose Draw to switch back to your pen.
           </p>
         )}
-        <div ref={feedback} className="scroll-mb-4 empty:hidden">
+        <div ref={feedback} className="empty:hidden min-[23rem]:scroll-mb-4">
           {canvasError && (
             <p role="alert" className="text-destructive">
               {canvasError}
@@ -357,21 +395,30 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
             </p>
           )}
           {result && (
-            <div role="status" className="space-y-2 border-t pt-4 [overflow-wrap:anywhere]">
-              <div className="flex flex-wrap items-center gap-x-4 font-semibold">
-                <h3>Feedback</h3>
-                {result.grade && <span className="text-primary">Grade {result.grade}</span>}
-                {result.accuracy != null && <span>{result.accuracy.toFixed(1)}% accuracy</span>}
-              </div>
-              {recognized && (
-                <p>
-                  Recognized　
-                  <span lang="ja" className="font-medium">
-                    {recognized}
-                  </span>
-                </p>
+            <div
+              role="status"
+              className="space-y-1 border-t pt-2 [overflow-wrap:anywhere] min-[23rem]:space-y-2 min-[23rem]:pt-4"
+            >
+              {result.mode === "kanji" ? (
+                <KanjiReading reading={result.reading} target={prompt.text} empty={result.empty} />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-4 font-semibold">
+                    <h3>Feedback</h3>
+                    {result.grade && <span className="text-primary">Grade {result.grade}</span>}
+                    {result.accuracy != null && <span>{result.accuracy.toFixed(1)}% accuracy</span>}
+                  </div>
+                  {recognized && (
+                    <p>
+                      Recognized　
+                      <span lang="ja" className="font-medium">
+                        {recognized}
+                      </span>
+                    </p>
+                  )}
+                  <p className="whitespace-pre-wrap">{result.feedback}</p>
+                </>
               )}
-              <p className="whitespace-pre-wrap">{result.feedback}</p>
               <button type="button" className={tool} disabled={disabled} onClick={refresh}>
                 Next {prompt.mode}
                 <ArrowRight className="size-4" aria-hidden />

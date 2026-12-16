@@ -1,5 +1,6 @@
 import { library } from "./library-api.mjs"
-export { ApiError } from "../../lib/api-client.ts"
+import { ApiClient, ApiError } from "../../lib/api-client.ts"
+export { ApiError }
 
 const { firstVisit, due = 3, failStats, failSave, failGoal, failPreferences, name = "Aki" } = window.scenario
 const user = { id: 42, display_name: name, favorite_group_id: window.scenario.noGroups ? null : 111 }
@@ -33,24 +34,73 @@ const alternate = {
 }
 const calls = (window.calls = [])
 const outfits = new Map()
-const items = [
-  { id: "sakura", slot: "headwear", points: 0 },
-  { id: "captain", slot: "headwear", points: 20 },
-  { id: "crown", slot: "headwear", points: 100 },
-  { id: "bow", slot: "neckwear", points: 5 },
-  { id: "scarf", slot: "neckwear", points: 40 },
-  { id: "headphones", slot: "neckwear", points: 70 },
+const purchases = new Map()
+const catalog = [
+  { id: "sakura", slot: "headwear", points: 0, kind: "milestone" },
+  { id: "captain", slot: "headwear", points: 20, kind: "milestone" },
+  { id: "crown", slot: "headwear", points: 100, kind: "milestone" },
+  { id: "bow", slot: "neckwear", points: 5, kind: "milestone" },
+  { id: "scarf", slot: "neckwear", points: 40, kind: "milestone" },
+  { id: "headphones", slot: "neckwear", points: 70, kind: "milestone" },
+  { id: "sprout", slot: "headwear", points: 12, kind: "shop" },
+  { id: "riceball", slot: "headwear", points: 25, kind: "shop" },
+  { id: "beret", slot: "headwear", points: 45, kind: "shop" },
+  { id: "chef", slot: "headwear", points: 60, kind: "shop" },
+  { id: "frog", slot: "headwear", points: 85, kind: "shop" },
+  { id: "straw", slot: "headwear", points: 110, kind: "shop" },
+  { id: "wizard", slot: "headwear", points: 180, kind: "shop" },
+  { id: "fox", slot: "headwear", points: 250, kind: "shop" },
+  { id: "bandana", slot: "neckwear", points: 15, kind: "shop" },
+  { id: "sailor", slot: "neckwear", points: 35, kind: "shop" },
+  { id: "camera", slot: "neckwear", points: 65, kind: "shop" },
+  { id: "lucky", slot: "neckwear", points: 95, kind: "shop" },
+  { id: "cape", slot: "neckwear", points: 145, kind: "shop" },
+  { id: "wings", slot: "neckwear", points: 220, kind: "shop" },
+  { id: "chick", slot: "friend", points: 30, kind: "shop" },
+  { id: "teru", slot: "friend", points: 55, kind: "shop" },
+  { id: "fish", slot: "friend", points: 80, kind: "shop" },
+  { id: "bunny", slot: "friend", points: 125, kind: "shop" },
+  { id: "firefly", slot: "friend", points: 170, kind: "shop" },
+  { id: "dragon", slot: "friend", points: 320, kind: "shop" },
+  { id: "fuji", slot: "scene", points: 25, kind: "shop" },
+  { id: "sakura_river", slot: "scene", points: 55, kind: "shop" },
+  { id: "bamboo", slot: "scene", points: 80, kind: "shop" },
+  { id: "lanterns", slot: "scene", points: 115, kind: "shop" },
+  { id: "seaside", slot: "scene", points: 155, kind: "shop" },
+  { id: "star_festival", slot: "scene", points: 220, kind: "shop" },
 ]
 
 function mochi(patch) {
   const { userId = "mock-learner", plan, mochiPoints = 20, failOutfit } = window.scenario
   if (plan === "visitor") throw Object.assign(Error("Sign in required"), { status: 401 })
-  const points = userId === "alternate" ? 0 : mochiPoints
+  const lifetime = userId === "alternate" ? 0 : mochiPoints
+  const paid = purchases.get(userId) ?? new Set()
+  const points = lifetime - catalog.filter((i) => paid.has(i.id)).reduce((sum, i) => sum + i.points, 0)
+  const items = catalog
+    .filter((i) => !window.scenario.legacyMochi || i.slot !== "scene")
+    .map((i) => ({
+      ...i,
+      owned: i.kind === "milestone" ? i.points <= lifetime : paid.has(i.id),
+    }))
+  if (patch?.item_id) {
+    const item = items.find((i) => i.id === patch.item_id && i.kind === "shop")
+    if (!item || (!item.owned && points < item.points))
+      throw Object.assign(Error("Insufficient points"), { status: 409 })
+    if (window.scenario.failPurchase) {
+      delete window.scenario.failPurchase
+      throw Error("Lost connection")
+    }
+    paid.add(item.id)
+    purchases.set(userId, paid)
+    return mochi()
+  }
   if (patch) {
-    for (const slot of ["headwear", "neckwear"]) {
+    const slots = new Set(items.map((item) => item.slot))
+    if (Object.keys(patch).some((key) => !slots.has(key))) throw Error("Unknown outfit slot")
+    for (const slot of slots) {
       if (
         patch[slot] !== "none" &&
-        !items.some((item) => item.slot === slot && item.id === patch[slot] && item.points <= points)
+        !items.some((item) => item.slot === slot && item.id === patch[slot] && item.owned)
       ) {
         throw Object.assign(Error("Item not unlocked"), { status: 403 })
       }
@@ -61,9 +111,18 @@ function mochi(patch) {
     ) {
       throw Error("Lost connection")
     }
-    outfits.set(userId, { headwear: patch.headwear, neckwear: patch.neckwear })
+    outfits.set(userId, { ...patch })
   }
-  return { points, items, headwear: "none", neckwear: "none", ...outfits.get(userId) }
+  return {
+    points,
+    lifetime_points: lifetime,
+    items,
+    friend: "none",
+    headwear: "none",
+    neckwear: "none",
+    ...(window.scenario.legacyMochi ? {} : { scene: "none" }),
+    ...outfits.get(userId),
+  }
 }
 
 const invitations = new Map()
@@ -79,6 +138,15 @@ const api = {
     calls.push({ method: "get", path })
     const { pathname } = new URL(path, location.href)
     switch (pathname) {
+      case "/api/writing/kanji/random":
+        return window.scenario.kanji
+      case "/api/langportal/words/random":
+        return { japanese: "二", english: "two" }
+      case "/api/writing/random-sentence":
+        return { sentence: "二つです。", english: "There are two." }
+      case "/api/langportal/subscription/usage":
+      case "/api/langportal/subscription/check-limit":
+        return { plan: currentPlan().plan, can_start: true }
       case "/api/langportal/subscription/plan":
         return currentPlan()
       case "/api/langportal/mochi":
@@ -133,7 +201,10 @@ const api = {
     calls.push({ method: "delete", path })
     return shelf("delete", path) ?? unexpected(path)
   },
-  async post(path, body) {
+  async post(path, body, options) {
+    if (path === "/api/companion-study/call") {
+      return new ApiClient(async () => "synthetic-learner").post(path, body, options)
+    }
     if (path === "/api/langportal/subscription/trial/redeem") {
       calls.push({ method: "post", path })
       const { userId = "mock-learner", trialFailure } = window.scenario
@@ -148,6 +219,14 @@ const api = {
       return currentPlan()
     }
     calls.push({ method: "post", path, body })
+    if (path === "/api/langportal/mochi/purchase") return mochi(body)
+    if (path === "/api/analyze-speech") return { success: true, analysis: "You used に correctly." }
+    if (path === "/api/generate-image") return { imageUrl: "/mochi/think.svg", model: "fixture" }
+    if (path === "/api/speech-study/save" || path === "/api/companion-study/save") {
+      const result = window.scenario.voiceSaves?.shift()
+      if (result === "error") throw Error("Lost response")
+      return { success: true, session_id: result === "mismatch" ? "other" : body.session_id }
+    }
     if (path === "/api/quiz-gen/quiz/generate") {
       const next = window.scenario.quizzes?.shift()
       if (!next) return unexpected(path)
@@ -194,11 +273,12 @@ const api = {
     }
     if (/^\/api\/langportal\/(grammar|reading)\/submit$/.test(path)) {
       if (failSave && calls.filter((call) => call.path === path).length === 1) throw Error("Lost response")
+      const answer = body.answers[0].answer
       return {
         session_id: 200,
         total: 1,
-        correct_count: 1,
-        results: [{ question_id: 724, is_correct: true, user_answer: 1, correct_index: 1 }],
+        correct_count: Number(answer === 1),
+        results: [{ question_id: 724, is_correct: answer === 1, user_answer: answer, correct_index: 1 }],
       }
     }
     return shelf("post", path, body) ?? unexpected(path)

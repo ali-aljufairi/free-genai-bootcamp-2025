@@ -171,7 +171,7 @@ export function Question({
                   key={prompt.id}
                   audioPath={prompt.audio.path}
                   text={prompt.audio.text}
-                  className="mt-2 size-11 bg-[var(--sun)] text-[var(--ink)] hover:bg-[var(--paper)] [&_svg]:text-[var(--ink)]"
+                  className="mt-2 [--sound-stroke:var(--sun)] focus-visible:outline-[var(--paper)] [&_svg]:size-7"
                 />
               )}
             </div>

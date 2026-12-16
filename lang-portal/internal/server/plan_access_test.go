@@ -101,6 +101,8 @@ func TestCompanionSubscriptionAndAtomicMonthlyLimit(t *testing.T) {
 	pro := f.bearer(t, "user_two", jwt.MapClaims{"pla": "u:pro"})
 	free := f.bearer(t, "user_one", jwt.MapClaims{"pla": "u:free"})
 	const save = "/companion-study/save"
+	const call = `{"session_id":"companion-interview","assistant_id":"interview","user_transcript":"こんにちは"}`
+	const nextCall = `{"session_id":"companion-casual","assistant_id":"casual","user_transcript":"週末、何してた？"}`
 	const check = "/subscription/check-limit"
 	const usage = "/subscription/usage"
 	f.request(t, basic, "GET", check, "", 503)
@@ -109,7 +111,7 @@ func TestCompanionSubscriptionAndAtomicMonthlyLimit(t *testing.T) {
 		time.Now().UTC().Format("2006-01"), time.Now().UTC().Format("2006-01")).Error; err != nil {
 		t.Fatal(err)
 	}
-	f.request(t, basic, "POST", save, "{}", 503)
+	f.request(t, basic, "POST", save, call, 503)
 	if err := f.db.Exec(`CREATE TABLE enhanced_study_sessions(id INTEGER PRIMARY KEY,user_id INTEGER,session_type TEXT,notes TEXT,started_at TIMESTAMP,ended_at TIMESTAMP,duration_minutes INTEGER,created_at TIMESTAMP)`).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -124,12 +126,16 @@ func TestCompanionSubscriptionAndAtomicMonthlyLimit(t *testing.T) {
 	assertJSON(free, check, "can_start", false)
 	assertJSON(basic, usage, "remaining", float64(1))
 	assertJSON(basic, check, "can_start", true)
-	f.request(t, basic, "POST", save, "{}", 201)
-	f.request(t, basic, "POST", save, "{}", 403)
+	f.request(t, basic, "POST", save, "{}", 400)
+	first := f.request(t, basic, "POST", save, call, 201)
+	if retry := f.request(t, basic, "POST", save, call, 201); string(first) != string(retry) {
+		t.Fatal("Retry at the monthly limit returned another entry")
+	}
+	f.request(t, basic, "POST", save, nextCall, 403)
 	assertJSON(basic, usage, "remaining", float64(0))
 	assertJSON(basic, check, "can_start", false)
 	assertJSON(pro, check, "can_start", true)
-	f.request(t, pro, "POST", save, "{}", 201)
+	f.request(t, pro, "POST", save, call, 201)
 	assertJSON(pro, usage, "session_count", float64(11))
 	assertJSON(pro, usage, "remaining", float64(-1))
 }
