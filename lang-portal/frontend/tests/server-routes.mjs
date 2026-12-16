@@ -3,7 +3,14 @@ import { existsSync, readFileSync } from "node:fs"
 import { registerHooks } from "node:module"
 import { beforeEach, describe, mock, test } from "node:test"
 import ts from "typescript"
-import { convertToModelMessages, generateObject, streamText } from "ai"
+import {
+  convertToModelMessages,
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  generateObject,
+  streamText,
+  tool,
+} from "ai"
 import { NextRequest } from "next/server.js"
 
 const root = new URL("../", import.meta.url)
@@ -28,7 +35,17 @@ const lookup = mock.fn()
 const profile = mock.fn(async () => ({ publicMetadata: { subscription_plan: "basic" } }))
 const cancel = mock.fn(async (id) => ({ id }))
 const toUIMessageStreamResponse = mock.fn(() => new Response("stream"))
-const stream = mock.fn(() => ({ toUIMessageStreamResponse }))
+const stream = mock.fn((options) =>
+  options.tools
+    ? {
+        fullStream: (async function* () {
+          yield { type: "text-delta", text: "Grammar explanation" }
+          yield { type: "tool-call", toolName: "submitGrammarPractice", input: { exercise: null } }
+          yield { type: "finish", finishReason: "tool-calls" }
+        })(),
+      }
+    : { toUIMessageStreamResponse },
+)
 const analyze = mock.fn(async () => ({ text: "analysis" }))
 const network = mock.fn()
 const entitlement = mock.fn()
@@ -64,9 +81,12 @@ mock.module("@sentry/nextjs", { exports: { captureMessage: mock.fn() } })
 mock.module("ai", {
   exports: {
     convertToModelMessages,
+    createUIMessageStream,
+    createUIMessageStreamResponse,
     generateObject,
     streamText: stream,
     generateText: analyze,
+    tool,
   },
 })
 
@@ -680,12 +700,19 @@ test("desktop and mobile tutor turns accept every configured selection and AI SD
           providerOptions: { groq: { reasoningEffort: "none" } },
         }),
       )
-      assert.equal(await response.text(), "stream")
       const [options] = stream.mock.calls.at(-1).arguments
+      const text = await response.text()
+      if (options.tools) {
+        assert.ok(["Grammar-Explainer", "grammar-focus"].includes(selectedPrompt))
+        assert.match(text, /Grammar explanation/)
+        assert.doesNotMatch(text, /Self-check|submitGrammarPractice/)
+      } else {
+        assert.equal(text, "stream")
+        assert.equal(toUIMessageStreamResponse.mock.calls.at(-1).arguments[0].sendReasoning, false)
+      }
       const [model, reasoningEffort] = presets[selectedModel]
       assert.equal(options.model.modelId, model)
       assert.deepEqual(options.providerOptions, { groq: { reasoningEffort } })
-      assert.equal(toUIMessageStreamResponse.mock.calls.at(-1).arguments[0].sendReasoning, false)
       assert.equal(options.messages.length, 3)
       assert.doesNotMatch(JSON.stringify(options.messages), /unexpected|reasoning/)
     }
@@ -745,6 +772,166 @@ test("the Groq adapter receives only server options and streams only the answer"
   assert.equal(payload.model, "openai/gpt-oss-120b")
   assert.equal(payload.reasoning_effort, "medium")
 })
+
+const candidateExercise = {
+  cue: "妹は料理（　）上手です。",
+  answer: "が",
+  completed: "妹は料理が上手です。",
+  translation: "My younger sister is good at cooking.",
+  explanation: "が marks the skill domain here. は could contrast cooking with a different skill.",
+}
+const tutorText = "は introduces a topic."
+const fallbackCue = "私は日本語（　）上手です。"
+
+function tutorPacket(delta, finish_reason) {
+  return "data: " + JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] }) + "\n\n"
+}
+
+function exercisePackets(json, interrupted) {
+  return [
+    tutorPacket({
+      tool_calls: [
+        {
+          index: 0,
+          id: "practice-1",
+          type: "function",
+          function: { name: "submitGrammarPractice", arguments: json },
+        },
+      ],
+    }),
+    ...(interrupted ? [] : [tutorPacket({}, "tool_calls"), "data: [DONE]\n\n"]),
+  ].join("")
+}
+
+function tutorDeltas(sse) {
+  return sse
+    .split("\n")
+    .flatMap((line) => (line.startsWith("data: {") ? [JSON.parse(line.slice(6))] : []))
+    .filter((part) => part.type === "text-delta")
+    .map((part) => part.delta)
+    .join("")
+}
+
+function mockGrammarReview(exercise, valid) {
+  network.mock.mockImplementationOnce(async (url, options) => {
+    assert.equal(String(url), "https://api.groq.com/openai/v1/chat/completions")
+    const review = JSON.parse(options.body)
+    assert.equal(review.stream, undefined)
+    const input = JSON.parse(review.messages.at(-1).content)
+    assert.deepEqual(input.exercise, exercise)
+    assert.match(input.conversation.at(-1).text, /料理/)
+    return Response.json({
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: JSON.stringify({ valid }) },
+          finish_reason: "stop",
+        },
+      ],
+    })
+  }, 2)
+}
+
+function grammarRequest(prompt = "Grammar-Explainer") {
+  return request({
+    selectedPrompt: prompt,
+    messages: [
+      { role: "user", parts: [{ type: "text", text: "Help me practice は and が using 妹 and 料理." }] },
+    ],
+  })
+}
+
+test("Grammar streams the explanation while holding the tool input and emits one validated self-check", async () => {
+  stream.mock.mockImplementationOnce(streamText)
+  const encoder = new TextEncoder()
+  let provider
+  network.mock.mockImplementationOnce(async (_url, options) => {
+    const body = JSON.parse(options.body)
+    assert.equal(body.tools[0].function.name, "submitGrammarPractice")
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          provider = controller
+          controller.enqueue(encoder.encode(tutorPacket({ content: tutorText })))
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    )
+  }, 1)
+  mockGrammarReview(candidateExercise, true)
+  const response = await chat.POST(grammarRequest())
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let prefix = ""
+  try {
+    while (!prefix.includes(tutorText)) {
+      const { value, done } = await reader.read()
+      assert.equal(done, false)
+      prefix += value
+    }
+    assert.doesNotMatch(prefix, /Self-check|妹は料理/)
+    provider.enqueue(encoder.encode(exercisePackets(JSON.stringify({ exercise: candidateExercise }), false)))
+    provider.close()
+    let tail = ""
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) tail += chunk.value
+    const result = tutorDeltas(prefix + tail)
+    assert.ok(result.includes(candidateExercise.cue))
+    assert.ok(result.includes(candidateExercise.completed))
+    assert.ok(result.includes(candidateExercise.translation))
+    assert.equal(result.match(/Self-check/g).length, 1)
+    assert.doesNotMatch(prefix + tail, /submitGrammarPractice|Reviewed particle practice|tool-input/)
+    assert.equal(network.mock.callCount(), 3)
+  } finally {
+    await reader.cancel()
+  }
+})
+
+for (const [name, exercise, outcome] of [
+  [
+    "substituted cue despite an internally consistent completion",
+    {
+      ...candidateExercise,
+      cue: "妹は日本語（　）上手です。",
+      completed: "妹は日本語が上手です。",
+      translation: "My younger sister is good at Japanese.",
+    },
+    "reject",
+  ],
+  [
+    "particle already supplied next to the blank",
+    {
+      ...candidateExercise,
+      cue: "妹は料理（　）が上手です。",
+      completed: "妹は料理がが上手です。",
+    },
+  ],
+  ["inconsistent completion", { ...candidateExercise, completed: "兄は料理が上手です。" }],
+  ["more than one blank", { ...candidateExercise, cue: "妹は料理（　）上手（　）。" }],
+  ["mismatched translation", { ...candidateExercise, translation: "My sister cooks every day." }, "reject"],
+  ["malformed output", '{"exercise":broken}'],
+  ["interrupted provider stream", candidateExercise, "interrupt"],
+]) {
+  test("Grammar uses the reviewed fallback for " + name, async () => {
+    stream.mock.mockImplementationOnce(streamText)
+    const json = typeof exercise === "string" ? exercise : JSON.stringify({ exercise })
+    network.mock.mockImplementationOnce(
+      async () =>
+        new Response(tutorPacket({ content: tutorText }) + exercisePackets(json, outcome === "interrupt"), {
+          headers: { "content-type": "text/event-stream" },
+        }),
+      1,
+    )
+    if (outcome === "reject") mockGrammarReview(exercise, false)
+    const sse = await (await chat.POST(grammarRequest("grammar-focus"))).text()
+    const text = tutorDeltas(sse)
+    assert.match(text, /Reviewed particle practice/)
+    assert.ok(text.includes(fallbackCue))
+    assert.ok(text.includes("私は日本語が上手です。"))
+    assert.ok(text.includes("I'm good at Japanese."))
+    assert.match(text, /は can mark a contrast/)
+    assert.doesNotMatch(sse, /妹は|兄は|every day|tool-input|broken/)
+    assert.equal(network.mock.callCount(), outcome === "reject" ? 3 : 2)
+  })
+}
 
 test("pending chats recover previous tutor choices only for the original session", (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage")
