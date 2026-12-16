@@ -68,6 +68,8 @@ export function Setup({
 
   const available = (courseList.data ?? []).filter((course) => courses || course.level === p.level)
   const automatic = review && p.automaticReview
+  const kanjiFields = subject === "kanji" && !automatic
+  const kanjiAnswers = kanjiFields ? cardFields.kanji.filter((_, index) => p.ask[index]) : []
   const invalidFields =
     fields &&
     !automatic &&
@@ -354,21 +356,57 @@ export function Setup({
                 </label>
               )}
               {fields && !automatic && (
-                <div className={inSession ? group : group + " lg:col-span-2"}>
-                  {fields.map((field, i) => (
-                    <label className={label} key={field}>
-                      {field}
-                      <select
-                        className={control}
-                        value={p.ask[i] ? "ask" : p.show[i] ? "show" : "hide"}
-                        onChange={(e) => fieldMode(i, e.target.value)}
-                      >
-                        <option value="show">Show on card</option>
-                        <option value="ask">Ask for answer</option>
-                        <option value="hide">Hide</option>
-                      </select>
-                    </label>
-                  ))}
+                <div className="min-w-0 space-y-3 lg:col-span-2">
+                  {kanjiFields && (
+                    <fieldset className="min-w-0">
+                      <legend className={label}>Practice one answer field</legend>
+                      <div className="flex flex-wrap gap-x-4">
+                        {cardFields.kanji.slice(1).map((field, index) => (
+                          <button
+                            key={field}
+                            type="button"
+                            className={toggle}
+                            aria-pressed={
+                              kanjiAnswers.length === 1 &&
+                              kanjiAnswers[0] === field &&
+                              p.show[0] &&
+                              !p.show.slice(1).some(Boolean)
+                            }
+                            onClick={() =>
+                              update({
+                                show: cardFields.kanji.map((_, i) => i === 0),
+                                ask: cardFields.kanji.map((_, i) => i === index + 1),
+                              })
+                            }
+                          >
+                            {field}
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                  <div className={group}>
+                    {fields.map((field, i) => (
+                      <label className={label} key={field}>
+                        {field}
+                        <select
+                          className={control}
+                          value={p.ask[i] ? "ask" : p.show[i] ? "show" : "hide"}
+                          onChange={(e) => fieldMode(i, e.target.value)}
+                        >
+                          <option value="show">Show on card</option>
+                          <option value="ask">Ask for answer</option>
+                          <option value="hide">Hide</option>
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                  {kanjiAnswers.length > 1 && (
+                    <p className="text-sm text-muted-foreground">
+                      Each choice combines {new Intl.ListFormat("en").format(kanjiAnswers)} when available.
+                      Select one matching choice for a single grade.
+                    </p>
+                  )}
                 </div>
               )}
               {words && !p.course && (

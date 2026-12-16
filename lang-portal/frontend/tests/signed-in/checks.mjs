@@ -9,6 +9,7 @@ import { onboardingCases } from "./onboarding.mjs"
 import { libraryCases } from "./library.mjs"
 import { clipCases } from "./clips.mjs"
 import { quizCases } from "./quiz.mjs"
+import { kanjiFieldsCases } from "./kanji-fields.mjs"
 import { chatCases } from "./chat.mjs"
 import { coachCases } from "./coach.mjs"
 import { sidebarCases } from "./sidebar.mjs"
@@ -529,6 +530,7 @@ test("offline signed-in components", async (t) => {
     ...trialChecks,
     ...onboardingCases,
     ...libraryCases,
+    ...kanjiFieldsCases,
     [
       "hidden translations, explicit reveal and required answer choices",
       { hideEnglish: true },

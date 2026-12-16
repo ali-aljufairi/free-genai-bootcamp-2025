@@ -159,8 +159,60 @@ async function tutorFormatting(page) {
   await inspect(page)
 }
 
+async function tutorPractice(page, theme) {
+  const cue = "「私は日本語（　）上手です。」"
+  const completed = "「私は日本語が上手です。」"
+  await page.addInitScript(
+    ({ theme, cue, completed }) => {
+      localStorage.setItem("theme", theme)
+      sessionStorage.setItem(
+        "sorami:unsaved-chat:mock-learner:chat-fixture",
+        JSON.stringify({
+          session_id: "chat-fixture",
+          model_used: "balanced",
+          prompt_used: "Grammar-Explainer",
+          messages: [
+            { id: "one", role: "user", content: "When do I use は instead of が?" },
+            {
+              id: "two",
+              role: "assistant",
+              content: [
+                "は introduces a topic.",
+                "### Reviewed particle practice",
+                cue,
+                "### Self-check",
+                "**が**",
+                completed,
+                "I'm good at Japanese.",
+              ].join("\n\n"),
+            },
+          ],
+        }),
+      )
+    },
+    { theme, cue, completed },
+  )
+  await visit(page, chatPath)
+  await expect(page.locator("html")).toHaveClass(theme)
+  const log = page.getByRole("log", { name: "Conversation" })
+  await log.press("Home")
+  await expect(log).toBeFocused()
+  await expect(log.getByRole("heading", { name: "Reviewed particle practice" })).toBeVisible()
+  await expect(log.getByRole("heading", { name: "Self-check" })).toBeVisible()
+  await expect(log.getByText(cue, { exact: true })).toBeVisible()
+  await expect(log.getByText(completed, { exact: true })).toBeVisible()
+  await log.press("Tab")
+  await expect(input(page)).toBeFocused()
+  await inspect(page)
+}
+
 export const chatCases = [
   ["Chat tutor uses the available workspace and keeps Send clear of Mochi", {}, tutorLayout],
   ["Chat tutor scrolls long messages independently in dark mode", {}, tutorHistory],
   ["Chat tutor renders safe line breaks and scrollable tables", {}, tutorFormatting],
+  ...["light", "dark"].map((theme) => [
+    "Chat tutor renders the reviewed exercise and supports keyboard navigation in " + theme + " mode",
+    {},
+    (page) => tutorPractice(page, theme),
+  ]),
 ]
