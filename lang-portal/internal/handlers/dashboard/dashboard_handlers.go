@@ -65,6 +65,8 @@ type QuickStats struct {
 	TotalSessionsCompleted int64        `json:"total_sessions_completed"`
 	ReviewsCompletedToday  int64        `json:"reviews_completed_today"`
 	ItemsInReview          int64        `json:"items_in_review"`
+	NextDueAt              *time.Time   `json:"next_due_at"`
+	ItemsDueWithin24Hours  int64        `json:"items_due_within_24_hours"`
 	ReviewCounts           ReviewCounts `json:"review_counts" gorm:"-"`
 }
 
@@ -218,6 +220,9 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	if !ok || userID <= 0 {
 		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
 	}
+	if sessionID := c.Query("review_session_id"); sessionID != "" {
+		return h.getSessionReviewSchedule(c, userID, sessionID)
+	}
 
 	zone, err := h.learnerZone(userID)
 	if err != nil {
@@ -244,13 +249,18 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	}
 
 	var progress struct {
-		Reviewed int64
-		Correct  int64
-		Groups   int64
+		Reviewed              int64
+		Correct               int64
+		Groups                int64
+		NextDueAt             *time.Time
+		ItemsDueWithin24Hours int64 `gorm:"column:items_due_within_24_hours"`
 	}
 	err = h.DB.Raw(`
 		SELECT COUNT(*) FILTER (WHERE seen_cnt > 0) AS reviewed,
 			COUNT(*) FILTER (WHERE seen_cnt > 0 AND correct_cnt > 0) AS correct,
+			MIN(next_due) FILTER (WHERE next_due > CURRENT_TIMESTAMP) AS next_due_at,
+			COUNT(*) FILTER (WHERE next_due > CURRENT_TIMESTAMP
+				AND next_due <= CURRENT_TIMESTAMP + INTERVAL '24 hours') AS items_due_within_24_hours,
 			(SELECT COUNT(*) FROM groups WHERE user_id = @uid) AS groups
 		FROM progress WHERE user_id = @uid`, sql.Named("uid", userID)).Scan(&progress).Error
 	if err != nil {
@@ -260,6 +270,8 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 		stats.SuccessRate = float64(progress.Correct) / float64(progress.Reviewed) * 100
 	}
 	stats.TotalActiveGroups = progress.Groups
+	stats.NextDueAt = progress.NextDueAt
+	stats.ItemsDueWithin24Hours = progress.ItemsDueWithin24Hours
 	counts, err := h.reviewCounts(userID)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})

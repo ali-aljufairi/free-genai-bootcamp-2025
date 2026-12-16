@@ -65,6 +65,20 @@ export function dailyReviewGoal(target?: number, completed?: number) {
   return `${completed} of ${goal} today`
 }
 
+export function relativeReviewDay(dueAt: string | null | undefined, zone = "UTC", now = Date.now()) {
+  const due = Date.parse(dueAt ?? "")
+  if (!Number.isFinite(due) || due <= now) return
+  let calendar: Intl.DateTimeFormat
+  try {
+    calendar = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: zone })
+  } catch {
+    calendar = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: "UTC" })
+  }
+  const day = (value: number) => Date.parse(`${calendar.format(value)}T00:00:00Z`)
+  const days = (day(due) - day(now)) / 86_400_000
+  return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(days, "day")
+}
+
 export function reviewQueues(due?: number, counts?: ReviewCounts) {
   if (!due) return []
   const available = queues
@@ -273,16 +287,6 @@ export function nextStudy({
     }
   }
 
-  if (last && last.href !== "/study") {
-    return {
-      href: last.href,
-      sessionType: last.sessionType,
-      label: last.sessionType ? `Open ${last.title.toLowerCase()}` : `Practice ${last.title.toLowerCase()}`,
-      message: due === 0 ? "You’re all caught up on reviews." : "Try another round of your last activity.",
-      mood: due === 0 ? "cheer" : "hello",
-    }
-  }
-
   if (firstVisit) {
     return {
       href: "/study/words",
@@ -292,6 +296,16 @@ export function nextStudy({
           ? `Start your JLPT N${level} practice with vocabulary.`
           : "Start with a few Japanese words and their meanings.",
       mood: "hello",
+    }
+  }
+
+  if (last && last.href !== "/study") {
+    return {
+      href: last.href,
+      sessionType: last.sessionType,
+      label: last.sessionType ? `Open ${last.title.toLowerCase()}` : `Practice ${last.title.toLowerCase()}`,
+      message: "Try another round of your last activity.",
+      mood: due === 0 ? "cheer" : "hello",
     }
   }
 
