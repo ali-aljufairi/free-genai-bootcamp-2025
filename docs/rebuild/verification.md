@@ -45,6 +45,15 @@ All ten activity screens opened. Vocabulary, kanji, grammar and reading saved re
 
 The database seeder now refreshes the Word Builder materialized view after import. The initial seed had 8,759 word–kanji links after the refresh. The browser formed and saved a word at each JLPT level and replaced an N5 board. An isolated PostgreSQL test covered two learners, refresh, duplicate answers and retried submissions.
 
+## Jellyfin rollout checks
+
+The website and API handle clip sync independently of the Jellyfin plugin release. Check that the API has applied migrations 00045 and 00046 for clips and transcription and 00055 for transcript review. Use a synthetic invalid token for the following deployment checks. Do not use a learner’s link token.
+
+- POST to `/api/media-clips/sync` with `Authorization: Bearer smc_x` and expect 401. Add a browser Origin header and expect 403.
+- Send exactly 4 MiB of JSON (an empty object padded with spaces) to the same endpoint with a synthetic token consisting of `smc_` and 43 zeros. The expected 401 for an invalid link token comes from the API after the frontend has read and forwarded the body. Check that no 413 or proxy error occurs.
+- The ingress sends external traffic for `/api/internal/media-clips/sync` to the frontend. An anonymous POST should receive the frontend’s sign-in error.
+- With two test learners and an authorized private server, link the server for the first learner. Verify that only that learner sees its clips. Play a clip on phone and desktop. Confirm an automatic transcript only after checking its audio. Verify the next sync preserves the correction.
+
 ## Ask Mochi and navigation
 
 On desktop the Mochi mark sits at the top of the sidebar. Hover or move keyboard focus into the narrow rail to reveal labels without moving the lesson. Select the button beside Sorami to keep the panel open. Each section starts closed and opens in place. On phones the sidebar gives way to the bottom dock.

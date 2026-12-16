@@ -15,6 +15,13 @@ const request = z.strictObject({
 const reserve = generationLimit()
 const clips = new Map<string, { expires: number; audio: Buffer<ArrayBuffer> }>()
 
+const lifetime = 5 * 60_000
+
+function expireRecordings() {
+  const now = Date.now()
+  for (const [id, clip] of clips) if (clip.expires <= now) clips.delete(id)
+}
+
 function recording(audio: Buffer<ArrayBuffer>, cache: "hit" | "miss") {
   return new Response(audio, {
     headers: {
@@ -42,7 +49,7 @@ export async function POST(req: Request) {
   const key = createHash("sha256")
     .update(JSON.stringify([session.userId, config.instructions, text]))
     .digest("hex")
-  for (const [id, clip] of clips) if (clip.expires <= Date.now()) clips.delete(id)
+  expireRecordings()
   const cached = clips.get(key)
   if (cached) return recording(cached.audio, "hit")
   const release = reserve(session.userId)
@@ -52,7 +59,8 @@ export async function POST(req: Request) {
     const audio = await pronounce(config, text, signal)
     signal.throwIfAborted()
     if (clips.size >= 32) clips.delete(clips.keys().next().value!)
-    clips.set(key, { expires: Date.now() + 300_000, audio })
+    clips.set(key, { expires: Date.now() + lifetime, audio })
+    setTimeout(expireRecordings, lifetime).unref()
     return recording(audio, "miss")
   } catch {
     return new Response(null, { status: req.signal.aborted ? 499 : signal.aborted ? 504 : 502 })
