@@ -542,7 +542,103 @@ async function grammarRelations(page, { theme }) {
   }
 }
 
+async function sentencePractice(page) {
+  // Synthetic audio only. No microphone permission or provider access.
+  await page.addInitScript(() => {
+    window.speechSynthesis.speak = (utterance) => {
+      window.spoken = utterance.text
+      utterance.onend()
+    }
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (window.denyMic) throw new Error("Denied")
+      const ctx = new AudioContext()
+      const destination = ctx.createMediaStreamDestination()
+      const source = ctx.createOscillator()
+      source.connect(destination)
+      source.start()
+      window.track = destination.stream.getAudioTracks()[0]
+      return destination.stream
+    }
+  })
+  await visit(page, "/grammar/96")
+  const mode = page.getByRole("combobox", { name: "Sentence practice" })
+  await mode.selectOption("shadowing")
+  await expect(page.getByText("Sentence 1 of 2")).toBeVisible()
+  await button(page, "Play audio").press("Enter")
+  await expect.poll(() => page.evaluate(() => window.spoken)).toBe("どこまで行く？")
+  await button(page, "Hide sentence").click()
+  await expect(page.getByText("How far will you go?")).toHaveCount(0)
+  await button(page, "Record my voice").click()
+  await expect(button(page, "Stop recording")).toBeVisible()
+  await inspect(page)
+  await button(page, "Stop recording").click()
+  await expect(page.getByLabel("Play your recording")).toBeVisible()
+  assert.equal(await page.evaluate(() => window.track.readyState), "ended")
+  await button(page, "Record again").click()
+  await expect(button(page, "Stop recording")).toBeVisible()
+  await button(page, "Next sentence").click()
+  await expect(page.getByText("I waited until morning.")).toBeVisible()
+  await expect(page.getByLabel("Play your recording")).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => window.track.readyState)).toBe("ended")
+  await page.evaluate(() => (window.denyMic = true))
+  await button(page, "Record my voice").click()
+  await expect(page.getByRole("alert")).toContainText("microphone permissions")
+  await mode.selectOption("dictation")
+  await expect(page.getByText("どこまで行く？")).toHaveCount(0)
+  const field = page.getByRole("textbox", { name: "What did you hear?" })
+  await field.fill("いつまで行く")
+  await button(page, "Check spelling").press("Enter")
+  await expect(page.getByText(/The spelling differs/)).toBeVisible()
+  await field.fill("どこまで 行く")
+  await button(page, "Check spelling").click()
+  await expect(page.getByText("Your spelling matches.")).toBeVisible()
+  await expect(page.getByText("How far will you go?")).toBeVisible()
+  await inspect(page)
+  await button(page, "Next sentence").click()
+  await expect(field).toHaveValue("")
+  await expect(page.getByText("I waited until morning.")).toHaveCount(0)
+  assert.ok(!(await calls(page)).some((row) => row.method === "post" && !row.path.endsWith("/furigana")))
+}
+
+async function passageHighlights(page) {
+  await page.addInitScript(() => localStorage.setItem("theme", "dark"))
+  await visit(page, "/srs-review/reading")
+  const start = button(page, "Start review")
+  await start.click()
+  const panel = page.getByRole("region", { name: "Passage" })
+  await expect(panel.locator("rt")).toHaveText("い")
+  const highlight = button(page, "Highlight")
+  await panel.locator("p").evaluate((passage) => {
+    const selection = window.getSelection()
+    selection.selectAllChildren(passage)
+  })
+  await highlight.click()
+  const marks = panel.locator("mark")
+  await expect(marks).toHaveText(["学校へ", "行", "く。"])
+  await expect(panel.locator("rt")).toHaveText("い")
+  await inspect(page)
+  await page.reload()
+  await start.click()
+  await expect(marks).toHaveText(["学校へ", "行", "く。"])
+  await button(page, "Undo highlight").click()
+  await expect(marks).toHaveCount(0)
+  await highlight.press("Enter")
+  const dialog = page.getByRole("dialog", { name: "Select text to highlight" })
+  await expect(dialog.getByRole("textbox")).toBeFocused()
+  await page.keyboard.press("Shift+ArrowRight")
+  await page.keyboard.press("Shift+ArrowRight")
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Enter")
+  await expect(marks).toHaveText("学校")
+  await page.evaluate(() => window.selectFixtureAccount("alternate"))
+  await start.click()
+  await expect(panel).toBeVisible()
+  await expect(marks).toHaveCount(0)
+}
+
 export const libraryCases = [
+  ["sentence shadowing and dictation", { grammarSamples: [deadlineSample] }, sentencePractice],
+  ["passage highlights follow the active learner", { passage: "学校へ行く。" }, passageHighlights],
   [
     "delete confirmation, recovery, cache refresh and app-themed toasts",
     { failOnce: ["delete groups/111"] },

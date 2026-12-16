@@ -192,7 +192,7 @@ export async function stablePracticeChecks(t, browser, assets) {
                 page.evaluate(() => [window.scrollY, document.querySelector("main").scrollTop])
               const passagePanel = page.getByRole("region", { name: "Passage" })
               if (scenario.name === "passage") {
-                const blank = passagePanel.locator("mark")
+                const blank = passagePanel.locator("mark[data-blank]")
                 await expect(blank).toHaveText("Target blank [4]")
                 if (width < 1024) {
                   const panels = await Promise.all([
@@ -212,9 +212,19 @@ export async function stablePracticeChecks(t, browser, assets) {
                 await expect(blank).toBeFocused()
                 await expect(blank).toBeInViewport()
                 assert.deepEqual(await choices.first().boundingBox(), choiceBounds)
+                await passagePanel.locator("p").evaluate((passage) => {
+                  const afterBlank = passage.querySelector("mark").nextSibling
+                  window.getSelection().setBaseAndExtent(afterBlank, 1, afterBlank, 5)
+                })
+                await page.getByRole("button", { name: "Highlight", exact: true }).click()
+                await expect(passagePanel.locator("mark:not([data-blank])")).toHaveText("新しい本")
               }
 
               for (const pick of [1, 0]) {
+                if (scenario.name === "passage" && pick === 0) {
+                  await expect(passagePanel.locator("mark:not([data-blank])")).toHaveText("新しい本")
+                  await expect(passagePanel.locator("mark[data-blank]")).toHaveText("Target blank [1]")
+                }
                 const actionBefore = page.getByRole("button", { name: "Choose an answer", exact: true })
                 const actionAfter = page.getByRole("button", { name: /Next (card|question)|Save and finish/ })
                 const picked = choices.nth(pick)
