@@ -90,6 +90,7 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 	s.App.Get("/api/langportal/dashboard/study_progress", dashboardHandler.GetStudyProgress)
 	s.App.Get("/api/langportal/dashboard/learning", dashboardHandler.GetLearning)
 	s.App.Get("/api/langportal/dashboard/quick-stats", dashboardHandler.GetQuickStats)
+	s.App.Put("/api/langportal/dashboard/daily-progress", dashboardHandler.SetDailyProgress)
 	s.App.Get("/api/langportal/dashboard/activity_dates", dashboardHandler.GetActivityDates)
 	s.App.Get("/api/langportal/dashboard/recent_activities", dashboardHandler.GetRecentActivities)
 
@@ -160,6 +161,8 @@ func (s *FiberServer) registerFiberRoutes(auth *clerkAuth) {
 
 	clipQuizHandler := quiz.New(s.postgresDB, quiz.Clips)
 	s.App.Get("/api/langportal/clips/library", clipHandler.Library)
+	s.App.Get("/api/langportal/clips/transcripts", clipHandler.PendingTranscript)
+	s.App.Put("/api/langportal/clips/transcripts/:id", clipHandler.ReviewTranscript)
 	s.App.Post("/api/langportal/furigana", limiter.New(limiter.Config{
 		Max: 90, Expiration: time.Minute,
 		KeyGenerator: func(c *fiber.Ctx) string {

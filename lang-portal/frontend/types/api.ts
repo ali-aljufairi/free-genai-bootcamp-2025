@@ -37,6 +37,7 @@ export interface QuickStats {
   study_streak_days: number
   total_sessions_completed?: number
   reviews_completed_today?: number
+  daily_review_progress?: number
   items_in_review?: number
   next_due_at?: string | null
   items_due_within_24_hours?: number
@@ -387,7 +388,20 @@ export interface ClipQuizSession {
   total: number
 }
 
+export interface ClipTranscript {
+  id: number
+  series: string
+  title: string
+  season: number | null
+  episode: number | null
+  duration_ms: number
+  japanese: string
+  english: string | null
+  updated_at: string
+}
+
 export interface ClipLibrary {
+  pending?: number
   series: { title: string; clips: number; due: number }[]
   total: number
   due: number

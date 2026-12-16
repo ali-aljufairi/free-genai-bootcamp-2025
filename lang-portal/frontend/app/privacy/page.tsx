@@ -112,6 +112,17 @@ const sections = [
           stop sharing it at any time without deleting your progress.
         </p>
         <p>
+          If you turn on OpenAI pronunciation in Learning preferences, Sorami sends the Japanese text you play
+          to OpenAI to generate speech when a saved recording isn’t available. Sorami may keep that audio in
+          server memory for up to five minutes for replay by your account. You can turn off this option on
+          each device.
+        </p>
+        <p>
+          Recordings you make in Grammar’s Shadowing mode stay in your browser. Changing the sentence or
+          leaving the exercise discards the recording. Passage highlights are saved in this browser for your
+          account.
+        </p>
+        <p>
           When you link Jellyfin, Sorami stores selected lines, titles, timings, clip links and quiz progress.
           Your device plays clips directly from Jellyfin. Private transcription processes audio on the
           Jellyfin host. If you and the server administrator enable cloud transcription, Sorami sends short

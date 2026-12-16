@@ -26,6 +26,7 @@ import PostHogUserIdentity from "@/components/providers/posthog-user-identity"
 import { Toaster } from "@/components/ui/sonner"
 import { useRecordStudyVisit } from "@/stores/study-shortcuts"
 import { HideEnglish } from "@/components/study/translation"
+import { VoiceProvider } from "@/components/study/voice"
 import { FuriganaProvider } from "@/components/study/furigana"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { useUserSettings } from "@/hooks/api/useUserSettings"
@@ -240,7 +241,7 @@ function Content({ children }: { children: ReactNode }) {
   )
 }
 
-type LayoutProps = { children: ReactNode; nonce?: string }
+type LayoutProps = { children: ReactNode; nonce?: string; voiceAvailable?: boolean }
 
 function startupOutcome(startup?: LearnerStart | StartupFailure, prepared?: LearnerStart): StartupStatus {
   if (!startup) return "skipped"
@@ -254,6 +255,7 @@ export default function ClientLayout({
   children,
   nonce,
   startup,
+  voiceAvailable,
 }: LayoutProps & { startup?: LearnerStart | StartupFailure }) {
   const { userId, isLoaded } = useAuth()
   const [initial, setInitial] = useState(typeof startup === "object" ? startup : undefined)
@@ -267,6 +269,7 @@ export default function ClientLayout({
       <AccountLayout
         key={userId ?? "visitor"}
         nonce={nonce}
+        voiceAvailable={voiceAvailable}
         prepared={prepared}
         startupStatus={startupOutcome(startup, prepared)}
       >
@@ -281,9 +284,11 @@ function AccountLayout({
   nonce,
   prepared,
   startupStatus,
+  voiceAvailable,
 }: LayoutProps & { prepared?: LearnerStart; startupStatus: StartupStatus }) {
   const { userId } = useAuth()
   const takePlan = useInitialPlan(prepared)
+  const content = <Content>{children}</Content>
   const [client] = useState(() => {
     const queries = new QueryClient({
       defaultOptions: {
@@ -313,7 +318,7 @@ function AccountLayout({
       >
         <CoachLessonProvider>
           <InitialPlan value={takePlan}>
-            <Content>{children}</Content>
+            {voiceAvailable ? <VoiceProvider>{content}</VoiceProvider> : content}
           </InitialPlan>
         </CoachLessonProvider>
         <Toaster />

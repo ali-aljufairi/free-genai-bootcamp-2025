@@ -9,6 +9,7 @@ import { ArrowRight, Moon, Search, Sun, X } from "lucide-react"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { lessons } from "@/lib/intro-lessons"
 import { useMochi } from "@/components/coach/mochi-rewards"
+import { Notifications } from "./notifications"
 import { SoundToggle } from "@/components/study/sound-toggle"
 import Logo from "@/components/ui/Logo"
 import { newStudySessionPath } from "@/lib/study-session-path"
@@ -62,7 +63,7 @@ export default function Navbar({
   onCommandsChange,
   onSidebarToggle,
 }: NavbarProps) {
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, userId } = useAuth()
   const { customize } = useMochi()
   const shortcuts = useKeyboardShortcuts()
   const { resolvedTheme, setTheme } = useTheme()
@@ -197,6 +198,7 @@ export default function Navbar({
   }
   const account = isSignedIn ? (
     <>
+      <Notifications key={userId} onNavigate={onNavigate} />
       <SoundToggle />
       <UserButton />
     </>
@@ -224,7 +226,8 @@ export default function Navbar({
             aria-label="Sorami 空見 home"
           >
             <Logo width={42} height={42} />
-            Sorami<small lang="ja">空見</small>
+            <span>Sorami</span>
+            <small lang="ja">空見</small>
           </StudyLink>
         )}
         {!isSignedIn && (

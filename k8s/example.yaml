@@ -149,6 +149,12 @@ spec:
                   name: sorami-frontend-openai
                   key: OPENAI_API_KEY
                   optional: true
+            - name: OPENAI_PRONUNCIATION_INSTRUCTIONS
+              valueFrom:
+                secretKeyRef:
+                  name: sorami-frontend-pronunciation
+                  key: OPENAI_PRONUNCIATION_INSTRUCTIONS
+                  optional: true
             - name: GO_BACKEND_URL
               value: http://lang-portal-api
             - name: AGENT_SERVICE_URL

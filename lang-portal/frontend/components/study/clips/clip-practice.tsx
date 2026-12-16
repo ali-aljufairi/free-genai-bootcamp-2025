@@ -14,6 +14,7 @@ import type { ClipQuestionType, ClipQuizConfig, GrammarResult } from "@/types/ap
 import { Question } from "../practice/question"
 import { Results } from "../practice/results"
 import type { Prompt } from "../practice/session"
+import { TranscriptReview } from "./transcript-review"
 import { MediaServers } from "./media-servers"
 import { YouTubeMoments } from "./youtube-moments"
 
@@ -232,12 +233,13 @@ function ClipSession({ userId }: { userId: string }) {
           Clips from your shows
         </h1>
       </div>
+      {!run && library.data && <TranscriptReview userId={userId} pending={library.data.pending ?? 0} />}
       {!run ? (
         library.isLoading ? (
           <p role="status">Loading your clips…</p>
         ) : library.isError ? (
           <p role="alert">Couldn’t load your clips. Check your connection and try again.</p>
-        ) : !library.data?.total ? (
+        ) : !library.data?.total && library.data?.pending ? null : !library.data?.total ? (
           <section className="max-w-2xl space-y-2 border-t border-border py-6">
             <h2 className="text-xl font-semibold">No clips synced yet</h2>
             <p className="text-muted-foreground">
@@ -254,8 +256,8 @@ function ClipSession({ userId }: { userId: string }) {
             }}
           >
             <p className="text-muted-foreground">
-              {library.data.total} clips from {shows.length} {shows.length === 1 ? "show" : "shows"},{" "}
-              {library.data.due} due for review.
+              {library.data.total} {library.data.total === 1 ? "clip" : "clips"} from {shows.length}{" "}
+              {shows.length === 1 ? "show" : "shows"}, {library.data.due} due for review.
             </p>
             <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               <label className={label}>

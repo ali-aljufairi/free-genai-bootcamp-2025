@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Loader2, Square, Volume2 } from "lucide-react"
 import { toast } from "sonner"
+import { useVoice } from "@/components/study/voice"
 import { cn } from "@/lib/utils"
 import { setPronunciationActive } from "@/lib/study-sounds"
 
@@ -15,9 +16,10 @@ interface AudioPlayerProps {
 let stopActive: (() => void) | undefined
 
 export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
+  const aiVoice = useVoice()?.[0] && !audioPath?.trim() && text.length <= 100
   const [status, setStatus] = useState<"idle" | "loading" | "playing">("idle")
   const stop = useRef<(() => void) | undefined>(undefined)
-  useEffect(() => () => stop.current?.(), [audioPath, text])
+  useEffect(() => () => stop.current?.(), [audioPath, text, aiVoice])
 
   function play() {
     if (stop.current) {
@@ -26,6 +28,8 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
     }
     stopActive?.()
     setPronunciationActive(true)
+    const request = new AbortController()
+    let objectUrl: string | undefined
     let recording: HTMLAudioElement | undefined
     let speech: SpeechSynthesisUtterance | undefined
     function finish() {
@@ -33,7 +37,9 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
       stop.current = undefined
       stopActive = undefined
       setPronunciationActive(false)
+      request.abort()
       recording?.pause()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
       if (speech) window.speechSynthesis.cancel()
       setStatus("idle")
     }
@@ -54,6 +60,7 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
         return
       }
       try {
+        if (aiVoice) toast("Using your device voice", { id: "voice-fallback" })
         speech = new SpeechSynthesisUtterance(text)
         speech.lang = "ja-JP"
         speech.rate = 0.9
@@ -66,13 +73,23 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
       }
     }
 
-    if (!audioPath?.trim()) {
-      speak()
-      return
-    }
-    setStatus("loading")
-    try {
-      recording = new Audio(audioPath)
+    async function listen() {
+      if (!audioPath?.trim() && !aiVoice) return speak()
+      setStatus("loading")
+      if (aiVoice) {
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)])
+        const response = await fetch("/api/pronunciation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+          signal,
+        })
+        if (!response.ok || response.headers.get("content-type") !== "audio/wav") return speak()
+        const blob = await response.blob()
+        signal.throwIfAborted()
+        objectUrl = URL.createObjectURL(blob)
+      }
+      recording = new Audio(objectUrl ?? audioPath ?? undefined)
       recording.onplaying = () => {
         if (stop.current === finish && recording) setStatus("playing")
       }
@@ -80,10 +97,9 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
         if (recording) finish()
       }
       recording.onerror = speak
-      void recording.play().catch(speak)
-    } catch {
-      speak()
+      await recording.play()
     }
+    void listen().catch(speak)
   }
 
   const active = status !== "idle"
@@ -97,7 +113,8 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
       )}
       onClick={play}
       aria-label={label}
-      title={label}
+      aria-description={aiVoice ? "AI-generated pronunciation by OpenAI" : undefined}
+      title={aiVoice && !active ? "Play AI-generated pronunciation by OpenAI" : label}
       aria-pressed={active}
       disabled={!audioPath && !text}
     >

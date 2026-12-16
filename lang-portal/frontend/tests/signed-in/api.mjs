@@ -35,7 +35,9 @@ const alternate = {
 }
 const calls = (window.calls = [])
 const outfits = new Map()
+const adjustments = new Map()
 let cloudTranscription = false
+let transcriptChecked = false
 const items = [
   { id: "sakura", slot: "headwear", points: 0 },
   { id: "captain", slot: "headwear", points: 20 },
@@ -83,8 +85,32 @@ const api = {
     calls.push({ method: "get", path })
     const { pathname } = new URL(path, location.href)
     if (pathname.startsWith("/api/langportal/clips/")) {
-      if (pathname.endsWith("/library"))
-        return { total: window.scenario.userId === "alternate" ? 0 : 2, series: [], due: 0 }
+      if (pathname.endsWith("/library")) {
+        const pending =
+          window.scenario.pendingClip && !transcriptChecked && window.scenario.userId !== "alternate"
+        return {
+          total: window.scenario.userId === "alternate" || pending ? 0 : 2,
+          series: [],
+          due: 0,
+          pending: pending ? 1 : 0,
+        }
+      }
+      if (pathname.endsWith("/transcripts"))
+        return {
+          line: transcriptChecked
+            ? null
+            : {
+                id: 22,
+                series: "Sounds",
+                title: "First steps",
+                season: 1,
+                episode: 2,
+                duration_ms: 1000,
+                japanese: "学校です。",
+                english: "School.",
+                updated_at: "2026-05-01T00:00:00Z",
+              },
+        }
       if (pathname.endsWith("/links"))
         return {
           links:
@@ -143,6 +169,7 @@ const api = {
               ? { dates: firstVisit ? [] : [date] }
               : undefined,
           reviews_completed_today: window.scenario.reviewsToday,
+          daily_review_progress: adjustments.get(window.scenario.userId) ?? window.scenario.reviewsToday,
           items_in_review: firstVisit ? 0 : due,
           study_streak_days: firstVisit ? 0 : 1,
           total_study_sessions: history.length,
@@ -162,9 +189,21 @@ const api = {
   },
   async put(path, patch) {
     calls.push({ method: "put", path, patch })
+    if (path === "/api/langportal/clips/transcripts/22") {
+      transcriptChecked = true
+      return { saved: true }
+    }
     if (path === "/api/langportal/clips/links/7/transcription") {
       cloudTranscription = true
       return { cloud_transcription: true }
+    }
+    if (path === "/api/langportal/dashboard/daily-progress") {
+      if (window.scenario.failCorrection && !window.failedCorrection) {
+        window.failedCorrection = true
+        throw Error("Offline")
+      }
+      adjustments.set(window.scenario.userId, patch.count)
+      return
     }
     if (path === "/api/langportal/mochi") return mochi(patch)
     if (path === "/api/langportal/users/me/settings") {

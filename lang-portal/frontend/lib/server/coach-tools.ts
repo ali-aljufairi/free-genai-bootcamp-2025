@@ -71,6 +71,7 @@ const stats = z
   .object({
     items_in_review: count,
     reviews_completed_today: count.optional(),
+    daily_review_progress: count.optional(),
     review_counts: z.object({
       vocabulary: count,
       kanji: count,
@@ -254,6 +255,7 @@ async function progress({ optional }: StudyReader, profile?: StudyPreferences | 
     ui_language: preferences?.ui_language ?? null,
     items_in_review: reviews?.items_in_review ?? null,
     reviews_completed_today: reviews?.reviews_completed_today ?? null,
+    daily_review_progress: reviews?.daily_review_progress ?? reviews?.reviews_completed_today ?? null,
     review_counts: reviews?.review_counts ?? null,
     study_streak_days: reviews?.study_streak_days ?? null,
     total_sessions_completed: reviews?.total_sessions_completed ?? null,

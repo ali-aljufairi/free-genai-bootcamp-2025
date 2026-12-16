@@ -173,6 +173,7 @@ func dashboardApp(db *gorm.DB, userID int64) *fiber.App {
 	})
 	app.Get("/learning", h.GetLearning)
 	app.Get("/stats", h.GetQuickStats)
+	app.Put("/progress", h.SetDailyProgress)
 	app.Get("/progress", h.GetStudyProgress)
 	app.Get("/dates", h.GetActivityDates)
 	app.Get("/recent", h.GetRecentActivities)
@@ -275,8 +276,9 @@ func TestDashboardPostgres(t *testing.T) {
 	exec(`
 	SET LOCAL search_path = pg_temp, pg_catalog;
 	SET LOCAL TIME ZONE 'UTC';
-	CREATE TEMP TABLE media_clips (id bigint PRIMARY KEY, user_id bigint);
- CREATE TEMP TABLE user_settings (user_id BIGINT PRIMARY KEY, timezone TEXT);
+	CREATE TEMP TABLE quiz_clips (id bigint PRIMARY KEY, user_id bigint);
+	CREATE TEMP TABLE user_settings (user_id BIGINT PRIMARY KEY, timezone TEXT);
+	CREATE TEMP TABLE daily_review_adjustment (user_id BIGINT PRIMARY KEY, review_day DATE, zone TEXT, adjustment BIGINT);
 	CREATE TEMP TABLE enhanced_study_sessions (
 		id BIGINT PRIMARY KEY, user_id BIGINT, session_type TEXT, notes JSONB,
 		started_at TIMESTAMPTZ, ended_at TIMESTAMPTZ, created_at TIMESTAMPTZ DEFAULT now(),
@@ -503,9 +505,57 @@ func TestDashboardPostgres(t *testing.T) {
 			t.Fatalf("graded reviews on the learner's day = %d, want 7", stats.ReviewsCompletedToday)
 		}
 	}
+	adjust := func(app *fiber.App, day, fields string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPut, "/progress", strings.NewReader(`{"day":"`+day+`",`+fields+`}`))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("adjust status = %d, want %d", res.StatusCode, want)
+		}
+	}
+	day := tokyo.Format(time.DateOnly)
+	fields := `"recorded":7,"count":2`
+	adjust(dashboardApp(nil, 0), day, fields, 401)
+	adjust(tokyoApp, day, `"recorded":7,"count":-1`, 400)
+	adjust(tokyoApp, day, `"recorded":7`, 400)
+	adjust(tokyoApp, "2020-01-01", fields, 409)
+	adjust(tokyoApp, day, `"recorded":5,"count":2`, 409)
+	for range 2 {
+		adjust(tokyoApp, day, fields, 204)
+		get(t, tokyoApp, "/stats", 200, &stats)
+		if stats.ReviewsCompletedToday != 7 || stats.DailyReviewProgress != 2 {
+			t.Fatalf("correction changed recorded reviews: %+v", stats)
+		}
+	}
+	exec("UPDATE enhanced_study_sessions SET total_correct = total_correct + 1 WHERE id = 10")
+	get(t, tokyoApp, "/stats", 200, &stats)
+	if stats.DailyReviewProgress != 3 || stats.ReviewsCompletedToday != 8 {
+		t.Fatalf("new review after correction: %+v", stats)
+	}
+	adjust(tokyoApp, day, fields, 409)
 	get(t, dashboardApp(tx, 10), "/stats", 200, &stats)
-	if stats.ReviewsCompletedToday != 20 {
+	if stats.ReviewsCompletedToday != 20 || stats.DailyReviewProgress != 20 {
 		t.Fatalf("other learner's UTC review count = %d, want 20", stats.ReviewsCompletedToday)
+	}
+	exec("UPDATE daily_review_adjustment SET review_day = review_day - 1")
+	get(t, tokyoApp, "/stats", 200, &stats)
+	if stats.DailyReviewProgress != 8 {
+		t.Fatalf("previous day's correction carried over: %+v", stats)
+	}
+	adjust(tokyoApp, day, `"recorded":8,"count":0`, 204)
+	get(t, tokyoApp, "/stats", 200, &stats)
+	if stats.DailyReviewProgress != 0 {
+		t.Fatalf("zero adjustment: %+v", stats)
+	}
+	adjust(tokyoApp, day, `"recorded":8,"count":8`, 204)
+	get(t, tokyoApp, "/stats", 200, &stats)
+	if stats.DailyReviewProgress != 8 {
+		t.Fatalf("reset: %+v", stats)
 	}
 	get(t, dashboardApp(tx, 10), "/dates", 200, &dates)
 	if dates.Today != today.Format(time.DateOnly) || !reflect.DeepEqual(dates.Dates, []string{dates.Today, "2024-11-03"}) {
@@ -527,7 +577,7 @@ func TestDashboardPostgres(t *testing.T) {
 		t.Fatalf("combined Los Angeles calendar = %+v, want %+v", losAngelesCombined.Calendar, dates)
 	}
 	exec(`
-        INSERT INTO media_clips VALUES(17,21),(18,22);
+        INSERT INTO quiz_clips VALUES(17,21),(18,22);
         INSERT INTO progress VALUES
         (21,'clip_question',17,3,1,now(),now()),
         (21,'clip_question',18,3,1,now(),now()),

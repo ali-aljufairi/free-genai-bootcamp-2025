@@ -95,7 +95,15 @@ export function useFuriganaMode() {
   return useContext(Context)?.mode ?? "off"
 }
 
-function ruby(text: string, spans: ReadingSpan[], prefs: Preferences) {
+type RenderText = (text: string, offset: number) => ReactNode
+
+function ruby(text: string, spans: ReadingSpan[], prefs: Preferences, renderText?: RenderText) {
+  let offset = 0
+  function part(value: string) {
+    const result = renderText ? renderText(value, offset) : value
+    offset += value.length
+    return result
+  }
   const chars = Array.from(text)
   const parts: ReactNode[] = []
   let index = 0
@@ -104,21 +112,29 @@ function ruby(text: string, spans: ReadingSpan[], prefs: Preferences) {
     if (!span.kana || span.start < index || span.end <= span.start || span.end > chars.length) continue
     const rest = chars.slice(span.end, span.end + span.kana.length + 2).join("")
     if (rest.startsWith("（" + span.kana + "）") || rest.startsWith("(" + span.kana + ")")) continue
-    parts.push(chars.slice(index, span.start).join(""))
+    parts.push(part(chars.slice(index, span.start).join("")))
     parts.push(
       <ruby className="study-ruby" key={span.start} lang="ja">
-        {chars.slice(span.start, span.end).join("")}
+        {part(chars.slice(span.start, span.end).join(""))}
         <rt>{span.kana}</rt>
       </ruby>,
     )
     index = span.end
   }
-  if (!index) return text
-  parts.push(chars.slice(index).join(""))
+  if (!index) return part(text)
+  parts.push(part(chars.slice(index).join("")))
   return parts
 }
 
-function Annotated({ text, prefs }: { text: string; prefs: Preferences }) {
+function Annotated({
+  text,
+  prefs,
+  renderText,
+}: {
+  text: string
+  prefs: Preferences
+  renderText?: RenderText
+}) {
   const { data } = useQuery({
     queryKey: ["furigana", prefs.userId, text],
     queryFn: () => prefs.get(text),
@@ -126,7 +142,7 @@ function Annotated({ text, prefs }: { text: string; prefs: Preferences }) {
     staleTime: Infinity,
     gcTime: 5 * 60_000,
   })
-  return data ? ruby(text, data, prefs) : text
+  return data ? ruby(text, data, prefs, renderText) : renderText ? renderText(text, 0) : text
 }
 
 export function ReadingText({
@@ -135,7 +151,9 @@ export function ReadingText({
   hidden = false,
   kana,
   level,
+  renderText,
 }: {
+  renderText?: RenderText
   text: string
   spans?: ReadingSpan[]
   hidden?: boolean
@@ -143,9 +161,19 @@ export function ReadingText({
   level?: number
 }) {
   const prefs = useContext(Context)
-  if (hidden || !prefs || prefs.mode === "off" || !/[\p{Script=Han}]/u.test(text)) return text
+  if (hidden || !prefs || prefs.mode === "off" || !/[\p{Script=Han}]/u.test(text))
+    return renderText ? renderText(text, 0) : text
   if (kana && kana !== text)
-    return ruby(text, [{ start: 0, end: Array.from(text).length, kana, level: level ?? 0 }], prefs)
-  if (text.length > 8000) return text
-  return spans ? ruby(text, spans, prefs) : <Annotated text={text} prefs={prefs} />
+    return ruby(
+      text,
+      [{ start: 0, end: Array.from(text).length, kana, level: level ?? 0 }],
+      prefs,
+      renderText,
+    )
+  if (text.length > 8000) return renderText ? renderText(text, 0) : text
+  return spans ? (
+    ruby(text, spans, prefs, renderText)
+  ) : (
+    <Annotated text={text} prefs={prefs} renderText={renderText} />
+  )
 }

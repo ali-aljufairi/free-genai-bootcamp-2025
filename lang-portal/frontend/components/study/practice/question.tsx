@@ -170,7 +170,7 @@ export function Question({
         event.altKey ||
         (event.target instanceof Element &&
           event.target.closest(
-            'input, select, textarea, [contenteditable], [role="dialog"], [role="alertdialog"]',
+            'input, select, textarea, [contenteditable], dialog, [role="dialog"], [role="alertdialog"]',
           ))
       )
         return

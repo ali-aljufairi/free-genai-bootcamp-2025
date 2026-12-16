@@ -86,6 +86,7 @@ test("progress separates started and completed practice, scopes all calls and li
         return {
           items_in_review: 9,
           reviews_completed_today: 7,
+          daily_review_progress: 10,
           review_counts: counts,
           total_sessions_completed: 12,
           total_study_sessions: 45,
@@ -124,6 +125,7 @@ test("progress separates started and completed practice, scopes all calls and li
     ...settings,
     items_in_review: 9,
     reviews_completed_today: 7,
+    daily_review_progress: 10,
     review_counts: counts,
     study_streak_days: 3,
     total_sessions_completed: 12,

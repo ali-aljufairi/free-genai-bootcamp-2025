@@ -14,7 +14,7 @@ const clipColumns = `c.id, c.source, c.transcribed, c.series_title AS series, c.
 const clipPoolSize = 300
 
 func clipQuestions(db *gorm.DB, userID int64, config Config) ([]Question, error) {
-	query := db.Table("media_clips AS c").Select(clipColumns).
+	query := db.Table("quiz_clips AS c").Select(clipColumns).
 		Joins("LEFT JOIN progress p ON p.user_id = c.user_id AND p.item_type = ? AND p.item_id = c.id", Clips.progressType()).
 		Where("c.user_id = ?", userID)
 	if config.Series != "" {
@@ -66,7 +66,7 @@ func clipQuestions(db *gorm.DB, userID int64, config Config) ([]Question, error)
 		return out, nil
 	}
 	var pool []clipRow
-	err := db.Table("media_clips AS c").Select(clipColumns).
+	err := db.Table("quiz_clips AS c").Select(clipColumns).
 		Where("c.user_id = ?", userID).
 		Order(gorm.Expr("(c.series_title = ?) DESC, RANDOM()", config.Series)).
 		Limit(clipPoolSize).Find(&pool).Error

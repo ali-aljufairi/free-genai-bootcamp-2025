@@ -12,7 +12,11 @@ import (
 
 // Both dashboard summaries use the same eligibility rules as quiz selection.
 const playableScheduledReviewsSQL = `, playable AS (
-		SELECT * FROM scheduled WHERE kind NOT IN ('grammar_question', 'reading_question')
+		SELECT * FROM scheduled WHERE kind NOT IN ('grammar_question', 'reading_question', 'clip_question')
+		UNION ALL
+		SELECT p.* FROM scheduled p
+		JOIN quiz_clips c ON c.id = p.item_id AND c.user_id = @uid
+		WHERE p.kind = 'clip_question'
 		UNION ALL
 		SELECT p.* FROM scheduled p
 		JOIN jlpt_grammar_questions q ON q.id = p.item_id
