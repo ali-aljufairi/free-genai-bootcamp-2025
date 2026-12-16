@@ -22,6 +22,7 @@ import Grammar from "@/app/srs-review/grammar/page"
 import Reading from "@/app/srs-review/reading/page"
 import Words from "@/app/srs-review/vocabulary/page"
 import Kanji from "@/app/srs-review/kanji/page"
+import KanjiPractice from "@/app/study/kanji/page"
 import WordsPractice from "@/app/study/words/page"
 import Courses from "@/app/study/courses/page"
 import Flashcards from "@/app/study/flashcards/page"
@@ -50,6 +51,7 @@ const pages = {
   "/srs-review/vocabulary": Words,
   "/srs-review/kanji": Kanji,
   "/study/words": WordsPractice,
+  "/study/kanji": KanjiPractice,
   "/study/courses": Courses,
   "/study/flashcards": Flashcards,
   "/groups": Groups,

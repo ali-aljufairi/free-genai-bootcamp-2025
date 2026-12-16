@@ -186,3 +186,50 @@ test("automatic review accepts a sparse card with an alternate reading and rejec
   })
   await assert.rejects(() => begin(api, config), /repeated/)
 })
+
+test("combined kanji practice keeps sparse choices and retries the original shuffled pick", async () => {
+  const card = {
+    id: 901,
+    question: { character: "千" },
+    correct_index: 1,
+    options: [
+      { meanings: "north" },
+      { onyomi: "セン", meanings: "thousand" },
+      { onyomi: "ゴ", meanings: "five" },
+    ],
+  }
+  const requests = []
+  const api = {
+    flashcardsV2: {
+      start: async () => ({ id: 74, cards: [card] }),
+      submit: async (body) => {
+        requests.push(body)
+        if (requests.length === 1) throw new Error("offline")
+        return { session_id: 74, correct_count: 1, total: 1, results: [{ card_id: 901, user_answer: 1 }] }
+      },
+    },
+  }
+  const config = {
+    subject: "kanji",
+    settings: {
+      flashcard_type: "kanji",
+      kanji_options: { show_character: true, ask_for_onyomi: true, ask_for_english: true },
+      shuffle_options: true,
+    },
+  }
+  const run = await begin(api, config)
+  assert.deepEqual(run.prompts[0].prompt, ["千"])
+  assert.deepEqual(run.prompts[0].options, ["north", "セン · thousand", "ゴ · five"])
+  assert.equal(run.prompts[0].correct, 1)
+  await assert.rejects(() => save(api, run, [1]), /offline/)
+  assert.equal((await save(api, run, [1])).correct_count, 1)
+  assert.deepEqual(requests, Array(2).fill({ session_id: 74, answers: [{ card_id: 901, answer: 1 }] }))
+  await assert.rejects(
+    () =>
+      begin(api, {
+        ...config,
+        settings: { ...config.settings, kanji_options: { show_character: true, ask_for_kunyomi: true } },
+      }),
+    SessionContentError,
+  )
+})
