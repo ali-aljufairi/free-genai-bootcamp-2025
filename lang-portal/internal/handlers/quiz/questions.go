@@ -13,12 +13,33 @@ const readingPassageSQL = `COALESCE(
 
 const HasReadingPassageSQL = readingPassageSQL + ` COLLATE "C" ~ '(^|>)[^<>]*[ぁ-ゖァ-ヺ一-龯]'`
 
+// Match the practice screen's plain-text choices, then collapse Unicode whitespace
+// (including full-width spaces) independently of the database locale.
+const plainChoiceSQL = `regexp_replace(
+    regexp_replace(
+        regexp_replace(
+            regexp_replace(choice #>> '{}', '<br[[:space:]]*/{0,1}[[:space:]]*>|</(p|div|tr|li)>', ' ', 'gi'),
+            '<rt>', '（', 'gi'),
+        '</rt>', '）', 'gi'),
+    '<[^>]*>', '', 'g')`
+
+const normalizedChoiceSQL = `btrim(regexp_replace(
+    replace(replace(replace(replace(replace(replace(` + plainChoiceSQL + `,
+        '&nbsp;', ' '), '&amp;', '&'), '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&#39;', '''') COLLATE "C",
+    U&'[\0009-\000D\0020\0085\00A0\1680\2000-\200A\2028\2029\202F\205F\3000]+', ' ', 'g'))`
+
 const ValidQuestionSQL = `NULLIF(TRIM(q.question_text), '') IS NOT NULL
     AND CASE WHEN jsonb_typeof(q.answers) = 'array' THEN
         jsonb_array_length(q.answers) >= 2
         AND q.correct_answer_index BETWEEN 0 AND jsonb_array_length(q.answers) - 1
-        AND NOT EXISTS (SELECT FROM jsonb_array_elements(q.answers) choice
-            WHERE jsonb_typeof(choice) <> 'string' OR TRIM(choice #>> '{}') = '')
+        AND NOT EXISTS (
+            SELECT FROM (
+                SELECT jsonb_typeof(choice) AS kind, ` + normalizedChoiceSQL + ` AS visible_choice
+                FROM jsonb_array_elements(q.answers) choice
+            ) AS choices
+            GROUP BY kind, visible_choice
+            HAVING kind <> 'string' OR visible_choice = '' OR count(*) > 1
+        )
     ELSE FALSE END`
 
 func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question, error) {

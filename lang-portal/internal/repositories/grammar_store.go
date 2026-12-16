@@ -3,6 +3,7 @@ package repositories
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -59,9 +60,16 @@ type GrammarPoint struct {
 
 type GrammarPointDetail struct {
 	GrammarPoint
-	Examples []GrammarExample `json:"examples"`
-	Details  *GrammarDetails  `json:"details"`
-	Readings []GrammarReading `json:"readings"`
+	Examples  []GrammarExample  `json:"examples"`
+	Relations []GrammarRelation `json:"relations"`
+	Details   *GrammarDetails   `json:"details"`
+	Readings  []GrammarReading  `json:"readings"`
+}
+
+type GrammarRelation struct {
+	ID          int64  `json:"id"`
+	Pattern     string `json:"pattern"`
+	Description string `json:"description"`
 }
 
 type GrammarExample struct {
@@ -145,15 +153,30 @@ func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDeta
 		return nil, fmt.Errorf("grammar point not found: %w", err)
 	}
 
-	var examples []GrammarExample
+	var rows []GrammarExample
 	err = s.DB.Table("grammar_examples").
 		Select("id, japanese, english").
 		Where("grammar_id = ?", grammarID).
 		Order("id").
-		Find(&examples).Error
+		Find(&rows).Error
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get examples: %w", err)
+	}
+
+	examples := make([]GrammarExample, 0, len(rows))
+	relations := make([]GrammarRelation, 0)
+	for _, row := range rows {
+		label, related := strings.CutPrefix(row.Japanese, "[SYNONYM]")
+		if !related {
+			examples = append(examples, row)
+			continue
+		}
+		pattern, description := strings.TrimSpace(label), row.English
+		if pattern == "までに" && (gp.BaseForm == "Noun + まで" || gp.BaseForm == "Verb + まで") {
+			description = "まで marks an endpoint (until). までに marks a deadline (by)."
+		}
+		relations = append(relations, GrammarRelation{ID: row.ID, Pattern: pattern, Description: description})
 	}
 
 	var details *GrammarDetails
@@ -199,6 +222,7 @@ func (s *GrammarStore) GetGrammarPointDetail(grammarID int64) (*GrammarPointDeta
 	result := &GrammarPointDetail{
 		GrammarPoint: gp,
 		Examples:     examples,
+		Relations:    relations,
 		Details:      details,
 		Readings:     readings,
 	}

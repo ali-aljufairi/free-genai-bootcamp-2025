@@ -230,6 +230,62 @@ func TestReadingPassagesBeforeAndAfterBackfill(t *testing.T) {
 	}
 }
 
+func TestAmbiguousChoicesStayOutOfNewSessions(t *testing.T) {
+	db := postgresFixture(t)
+	config := Config{Level: 4, QuestionType: "all", QuestionCount: 1, ShuffleOptions: true}
+	issued, err := start(db, Grammar, 1, config)
+	if err != nil || len(issued.Questions) != 1 || issued.Questions[0].ID != 721 {
+		t.Fatalf("issue original question: %+v, %v", issued, err)
+	}
+	original := issued.Questions[0]
+	sql(t, db, `
+		UPDATE jlpt_grammar_questions SET answers = '["鳥","鳥"]' WHERE id = 721;
+		INSERT INTO jlpt_questions(id,original_id,title,level,tag,kind,raw_data)
+		SELECT id,id,'Fixture',4,'grammar','grammar_choice','{}' FROM generate_series(50,55) id;
+		INSERT INTO jlpt_grammar_questions(id,question_id,question_type,question_text,answers,correct_answer_index) VALUES
+			(50,50,'grammar_choice','Duplicate distractor','["山","空　の色"," <b>空</b>\tの色 "]',0),
+			(51,51,'grammar_choice','Blank','["山","\u3000\t\n"]',0),
+			(52,52,'grammar_choice','Bad key','["山","川"]',2),
+			(53,53,'grammar_choice','Non-string','["山",null]',0),
+			(54,54,'grammar_choice','Valid A','["山","川","空"]',2),
+			(55,55,'grammar_choice','Valid B','["本","紙","手"]',1);
+		INSERT INTO progress(user_id,item_type,item_id,next_due)
+		SELECT 1,'grammar_question',id,now()-interval '2 days'
+		FROM jlpt_grammar_questions WHERE id IN (721,50,51,52,53);
+		INSERT INTO progress(user_id,item_type,item_id,next_due) VALUES
+			(1,'grammar_question',54,now()-interval '1 day'),
+			(2,'grammar_question',55,now()-interval '1 day'),
+			(2,'grammar_question',50,now()-interval '3 days');
+	`)
+	config.QuestionCount = 10
+	practice, err := questions(db, Grammar, 1, config)
+	if err != nil || len(practice) != 2 {
+		t.Fatalf("practice picks: %+v, %v", practice, err)
+	}
+	want := map[int64]string{54: "空", 55: "紙"}
+	for _, q := range practice {
+		if q.Answers[q.CorrectIndex] != want[q.ID] {
+			t.Fatalf("unexpected question or shuffled key: %+v", q)
+		}
+	}
+	config.QuestionCount, config.UseSRS = 1, true
+	for user, id := range map[int64]int64{1: 54, 2: 55} {
+		due, err := questions(db, Grammar, user, config)
+		if err != nil || len(due) != 1 || due[0].ID != id {
+			t.Fatalf("learner %d review picks: %+v, %v", user, due, err)
+		}
+	}
+	submission := Submission{SessionID: issued.ID, Answers: []Answer{choice(original.ID, original.CorrectIndex)}}
+	if _, err := submit(db, Grammar, 2, submission); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("another learner submitted the issued quiz: %v", err)
+	}
+	result, err := submit(db, Grammar, 1, submission)
+	if err != nil || result.Score != 1 {
+		t.Fatalf("could not grade the original snapshot: %+v, %v", result, err)
+	}
+	checkCount(t, db, 1, "SELECT count(*) FROM progress WHERE user_id=1 AND item_type='grammar_question' AND item_id=721 AND correct_cnt=1")
+}
+
 func TestPostgresQuizLifecycle(t *testing.T) {
 	db := postgresFixture(t)
 	config := Config{Level: 5, QuestionType: "all", QuestionCount: 2, ShuffleOptions: true}
