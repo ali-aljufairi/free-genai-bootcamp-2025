@@ -2,6 +2,21 @@ import { memo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] }
+
+function remarkLineBreaks() {
+  return function convert(node: MarkdownNode) {
+    if (!node.children) return
+    for (const [index, child] of node.children.entries()) {
+      if (child.type === "html" && /^<br\s*\/?>$/i.test(child.value?.trim() ?? "")) {
+        node.children[index] = { type: "break" }
+      } else {
+        convert(child)
+      }
+    }
+  }
+}
+
 const components: Partial<Components> = {
   pre: ({ children }) => <>{children}</>,
   p: ({ node: _node, children, ...props }) => {
@@ -104,8 +119,8 @@ const components: Partial<Components> = {
   },
   table: ({ node: _node, children, ...props }) => {
     return (
-      <div className="my-4 overflow-x-auto">
-        <table className="min-w-full border border-white" {...props}>
+      <div className="my-4 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
+        <table className="min-w-full border border-border" {...props}>
           {children}
         </table>
       </div>
@@ -120,7 +135,7 @@ const components: Partial<Components> = {
   },
   tbody: ({ node: _node, children, ...props }) => {
     return (
-      <tbody className="divide-y divide-white" {...props}>
+      <tbody className="divide-y divide-border" {...props}>
         {children}
       </tbody>
     )
@@ -135,7 +150,7 @@ const components: Partial<Components> = {
   th: ({ node: _node, children, ...props }) => {
     return (
       <th
-        className="px-4 py-2 text-left text-sm font-semibold text-foreground border border-white"
+        className="border border-border px-4 py-2 text-left text-sm font-semibold text-foreground [overflow-wrap:normal] first:min-w-28 nth-2:min-w-36"
         {...props}
       >
         {children}
@@ -144,14 +159,14 @@ const components: Partial<Components> = {
   },
   td: ({ node: _node, children, ...props }) => {
     return (
-      <td className="px-4 py-2 text-sm border border-white" {...props}>
+      <td className="border border-border px-4 py-2 align-top text-sm [overflow-wrap:normal]" {...props}>
         {children}
       </td>
     )
   },
 }
 
-const remarkPlugins = [remarkGfm]
+const remarkPlugins = [remarkGfm, remarkLineBreaks]
 
 const NonMemoizedMarkdown = ({ children }: { children: string }) => {
   return (

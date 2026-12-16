@@ -295,6 +295,10 @@ func TestDashboardPostgres(t *testing.T) {
 	CREATE TEMP TABLE review_items (session_id BIGINT, item_type TEXT, item_id BIGINT, correct BOOLEAN, created_at TIMESTAMPTZ);
 	CREATE TEMP TABLE words (id BIGINT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT, part_of_speech TEXT, jlpt INT, audio_path TEXT);
 	CREATE TEMP TABLE kanji (id BIGINT PRIMARY KEY, meanings JSONB, onyomi TEXT, kunyomi TEXT, character TEXT, jlpt INT, audio_path TEXT);
+	CREATE TEMP TABLE word_practice_senses (
+		headword TEXT, preference INTEGER, kana TEXT, romaji TEXT, english TEXT, part_of_speech TEXT
+	);
+	ALTER TABLE kanji ADD COLUMN heisig_en TEXT, ADD COLUMN detail TEXT;
 	CREATE TEMP TABLE jlpt_questions (id BIGINT PRIMARY KEY, tag TEXT, raw_data JSONB);
 	CREATE TEMP TABLE jlpt_grammar_questions (
 		id BIGINT PRIMARY KEY, question_id BIGINT, answers JSONB, correct_answer_index INT, question_text TEXT

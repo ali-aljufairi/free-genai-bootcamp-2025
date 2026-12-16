@@ -27,6 +27,7 @@ func TestSeedRebuildsWordBuilderAfterImport(t *testing.T) {
 		}
 	})
 	if _, err := db.Exec("SET search_path = " + schema + `, pg_catalog;
+		CREATE FUNCTION repair_course_word_spellings() RETURNS void LANGUAGE sql AS $$ SELECT NULL::void $$;
 		CREATE TABLE item_relations (id bigint PRIMARY KEY, from_id bigint, to_id bigint);
 		CREATE MATERIALIZED VIEW kanji_adjacency_map AS
 			SELECT from_id AS word_id, to_id AS kanji_id FROM item_relations;

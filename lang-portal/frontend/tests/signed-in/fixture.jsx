@@ -22,6 +22,8 @@ import Reading from "@/app/srs-review/reading/page"
 import Words from "@/app/srs-review/vocabulary/page"
 import Kanji from "@/app/srs-review/kanji/page"
 import WordsPractice from "@/app/study/words/page"
+import Courses from "@/app/study/courses/page"
+import Flashcards from "@/app/study/flashcards/page"
 import Vocabulary from "@/app/vocabulary/page"
 import Groups from "@/app/groups/page"
 import GrammarLibrary from "@/app/grammar/page"
@@ -47,6 +49,8 @@ const pages = {
   "/srs-review/vocabulary": Words,
   "/srs-review/kanji": Kanji,
   "/study/words": WordsPractice,
+  "/study/courses": Courses,
+  "/study/flashcards": Flashcards,
   "/groups": Groups,
   "/grammar": GrammarLibrary,
   "/vocabulary": Vocabulary,
@@ -63,7 +67,7 @@ if (window.scenario.streamPlan) {
 function Fixture() {
   const path = usePathname()
   const params = useMemo(() => {
-    const match = /^\/study\/(quiz|chat)\/([^/]+)$/.exec(path)
+    const match = /^\/study\/(quiz|chat|agent)\/([^/]+)$/.exec(path)
     return match && Promise.resolve({ type: match[1], id: decodeURIComponent(match[2]) })
   }, [path])
   if (params)

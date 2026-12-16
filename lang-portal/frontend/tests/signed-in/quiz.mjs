@@ -60,14 +60,17 @@ async function play(page) {
       await expect(page.getByText(explanation, { exact: false })).toHaveCount(0)
       const option = page.locator("main ol button").nth(pick - 1)
       if (page.viewportSize().width < 640) await option.tap()
-      else await page.keyboard.press(String(pick))
+      else {
+        await option.focus()
+        await page.keyboard.press(String(pick))
+      }
       const feedback = page.getByRole("status").filter({ hasText: grammar_point })
       await expect(feedback).toContainText(explanation)
       await expect(feedback).toContainText(pick === 4 ? "The answer is を." : "Correct!")
-      await expect(option).toBeDisabled()
+      await expect(option).toHaveAttribute("aria-disabled", "true")
       await expect(progress).toHaveAttribute("value", String(index + 1))
       const next = button(page, index === 2 ? "See score" : "Next question")
-      await expect(next).toBeFocused()
+      await expect(option).toBeFocused()
       if (index === 1 && round === 1) await inspect(page)
       await next.click()
     }

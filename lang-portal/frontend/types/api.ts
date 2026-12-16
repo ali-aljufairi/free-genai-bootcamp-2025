@@ -151,6 +151,7 @@ export interface Flashcard {
   options: FlashcardContent[]
   correct_index: number
   item_id: number
+  reveal?: { correct: FlashcardContent; choices: FlashcardContent[] }
   item_type: string
   audio_path?: string | null
 }

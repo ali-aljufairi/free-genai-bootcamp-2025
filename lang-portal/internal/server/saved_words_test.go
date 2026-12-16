@@ -34,6 +34,7 @@ func TestSavedWordsAcrossAllPersonalGroups(t *testing.T) {
 		CREATE TEMP TABLE groups(id INT PRIMARY KEY, user_id INT);
 		INSERT INTO groups SELECT id,11 FROM generate_series(1,8) AS id;
 		INSERT INTO groups VALUES (9,22),(10,NULL);
+		CREATE TEMP TABLE vocabulary_library_equivalents(canonical_id INT, duplicate_id INT);
 		CREATE TEMP TABLE words(id INT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT,
 			part_of_speech TEXT DEFAULT 'noun', jlpt INT DEFAULT 5, level INT, audio_path TEXT);
 		INSERT INTO words(id,kana,kanji,romaji,english) VALUES
@@ -107,6 +108,7 @@ func TestLibrarySearchRestoresPersonalGroupIDs(t *testing.T) {
 		INSERT INTO users VALUES (11,'user_one'),(22,'user_two');
 		CREATE TEMP TABLE groups(id INT PRIMARY KEY, user_id INT);
 		INSERT INTO groups VALUES (1,11),(2,11),(3,22),(4,NULL);
+		CREATE TEMP TABLE vocabulary_library_equivalents(canonical_id INT, duplicate_id INT);
 		CREATE TEMP TABLE words(id INT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT,
 			part_of_speech TEXT, jlpt INT, level INT, audio_path TEXT);
 		INSERT INTO words(id,kanji) VALUES (7,'空'), (8,'雲');

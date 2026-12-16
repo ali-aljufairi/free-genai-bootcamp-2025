@@ -53,6 +53,7 @@ func (h *FlashcardHandler) StartFlashcardSession(c *fiber.Ctx) error {
 		Total:     len(cards),
 	}
 
+	h.attachFlashcardReveals(config.FlashcardType, session.Cards)
 	if err := h.createFlashcardSession(&session); err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
 			"error": "Failed to create flashcard session",

@@ -18,7 +18,13 @@ function FeedbackText({ text }: { text: string }) {
 
 export function Feedback({ prompt }: { prompt: Prompt }) {
   const feedback = prompt.feedback
-  if (!feedback) return null
+  if (!feedback) {
+    return prompt.explanation ? (
+      <p className="mt-2 leading-relaxed whitespace-pre-line">
+        <FeedbackText text={prompt.explanation} />
+      </p>
+    ) : null
+  }
   const { translation, explanation, structure, grammar_point_id: grammarId } = feedback
   const glosses = feedback.glosses?.length === prompt.options.length ? feedback.glosses : undefined
   const reportSubject = encodeURIComponent(`Sorami question ${prompt.id} (${prompt.quizQuestionType})`)

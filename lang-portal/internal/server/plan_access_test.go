@@ -71,6 +71,7 @@ func TestFreeGroupExceptionIsPersonalAndScoped(t *testing.T) {
 	f := newAccessFixture(t)
 	if err := f.db.Exec(`
 		CREATE TABLE groups(id INTEGER PRIMARY KEY, user_id INTEGER);
+		CREATE TABLE vocabulary_library_equivalents(canonical_id INT, duplicate_id INT);
 		CREATE TABLE words(id INTEGER PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT, part_of_speech TEXT, jlpt INTEGER, level INTEGER, audio_path TEXT);
 		CREATE TABLE word_groups(word_id INTEGER,group_id INTEGER);
 		CREATE TABLE progress(user_id INTEGER,item_type TEXT,item_id INTEGER,correct_cnt INTEGER);

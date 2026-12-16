@@ -147,6 +147,33 @@ func (s *WordsStore) Search(params SearchWordsParams) ([]models.Word, int64, err
 	if len(params.GroupID) > 0 {
 		members := groupItemIDs(s.DB, "word_groups", "word_id", params.UserID, params.GroupID)
 		query = query.Where("words.id IN (?)", members)
+	} else {
+		// Prefer the ID the learner already saved or practiced. When filtering
+		// by progress, compare only entries that match the same filter.
+		var alternativeProgress string
+		if params.CorrectCount != nil {
+			alternativeProgress = " AND (COALESCE(alt_progress.correct_cnt, 0) >= 1) = (COALESCE(p.correct_cnt, 0) >= 1)"
+		}
+		query = query.Where(`NOT EXISTS (
+			SELECT 1
+			FROM vocabulary_library_equivalents AS pair
+			JOIN words AS alternative ON alternative.id = CASE
+				WHEN words.id = pair.canonical_id THEN pair.duplicate_id ELSE pair.canonical_id END
+			LEFT JOIN progress AS alt_progress ON alt_progress.user_id = ?
+				AND alt_progress.item_type = 'word' AND alt_progress.item_id = alternative.id
+			WHERE words.id IN (pair.canonical_id, pair.duplicate_id)`+alternativeProgress+`
+			  AND (
+				EXISTS (SELECT 1 FROM word_groups wg JOIN groups g ON g.id = wg.group_id
+				        WHERE wg.word_id = alternative.id AND g.user_id = ?),
+				COALESCE(alt_progress.correct_cnt, 0),
+				alternative.id = pair.canonical_id
+			  ) > (
+				EXISTS (SELECT 1 FROM word_groups wg JOIN groups g ON g.id = wg.group_id
+				        WHERE wg.word_id = words.id AND g.user_id = ?),
+				COALESCE(p.correct_cnt, 0),
+				words.id = pair.canonical_id
+			  )
+		)`, params.UserID, params.UserID, params.UserID)
 	}
 
 	var words []models.Word

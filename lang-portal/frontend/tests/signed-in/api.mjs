@@ -103,7 +103,9 @@ const api = {
         }
         return mochi()
       case "/api/langportal/users/me":
-        return window.scenario.userId === "alternate" ? alternate : { user: { ...user }, settings }
+        return window.scenario.userId === "alternate"
+          ? alternate
+          : { user: { ...user, email: window.scenario.email }, settings }
       case "/api/langportal/users/me/settings":
         if (window.scenario.userId === "alternate") return alternate.settings
         if (failPreferences && calls.filter((call) => call.path === path).length === 1) {
@@ -150,7 +152,9 @@ const api = {
       case "/api/langportal/dashboard/activity_dates":
         return { dates: firstVisit ? [] : [date] }
       case "/api/flashcards/courses":
-        return []
+        return window.scenario.courseUnits ? [{ id: 1, name: "MimiKara", level: 1 }] : []
+      case "/api/flashcards/courses/1/units":
+        return window.scenario.courseUnits
     }
     return shelf("get", path) ?? unexpected(path)
   },
@@ -281,7 +285,7 @@ const api = {
     if (path === "/api/flashcards/start") {
       return {
         id: 201,
-        cards: [
+        cards: window.scenario.practiceCards ?? [
           {
             id: 821,
             question: { kana: "そら", character: "空" },
@@ -302,7 +306,7 @@ const api = {
     if (/^\/api\/langportal\/(grammar|reading)\/start$/.test(path)) {
       return {
         id: 200,
-        questions: [
+        questions: window.scenario.practiceQuestions ?? [
           {
             id: 724,
             question_text: "空（　）青いです。",
