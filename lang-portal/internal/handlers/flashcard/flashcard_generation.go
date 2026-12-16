@@ -3,18 +3,20 @@ package flashcard
 import (
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"strings"
 
 	"gorm.io/gorm"
 )
 
 type flashcardCandidate struct {
-	ID           int64
-	Question     FlashcardContent `gorm:"embedded;embeddedPrefix:q_"`
-	Answer       FlashcardContent `gorm:"embedded;embeddedPrefix:a_"`
-	JLPT         *int
-	PartOfSpeech string
-	AudioPath    *string
+	Written, Reading, OtherReading *string
+	ID                             int64
+	Question                       FlashcardContent `gorm:"embedded;embeddedPrefix:q_"`
+	Answer                         FlashcardContent `gorm:"embedded;embeddedPrefix:a_"`
+	JLPT                           *int
+	PartOfSpeech                   string
+	AudioPath                      *string
 }
 
 type practiceField struct {
@@ -38,7 +40,7 @@ func (config *FlashcardConfig) practiceFields() []practiceField {
 		{"character", "item.character", opts.ShowCharacter, opts.AskForCharacter},
 		{"onyomi", "item.onyomi", opts.ShowOnyomi, opts.AskForOnyomi},
 		{"kunyomi", "item.kunyomi", opts.ShowKunyomi, opts.AskForKunyomi},
-		{"meanings", "item.meanings ->> 0", opts.ShowEnglish, opts.AskForEnglish},
+		{"meanings", "CASE WHEN item.character = '懸' AND item.meanings ->> 0 = 'consult' THEN 'suspend' ELSE item.meanings ->> 0 END", opts.ShowEnglish, opts.AskForEnglish},
 	}
 }
 
@@ -47,9 +49,10 @@ func catalogQuery(db *gorm.DB, config *FlashcardConfig, requirePrompt bool) *gor
 	var query *gorm.DB
 	if config.FlashcardType == FlashcardTypeWord {
 		query = db.Table("words AS item")
-		columns = append(columns, "item.part_of_speech")
+		columns = append(columns, "item.part_of_speech", "item.kanji AS written", "item.kana AS reading")
 	} else {
 		query = db.Table("kanji AS item")
+		columns = append(columns, "item.character AS written", "item.onyomi AS reading", "item.kunyomi AS other_reading")
 	}
 
 	var prompts, answers []string
@@ -190,8 +193,15 @@ func (item flashcardCandidate) card(config *FlashcardConfig, choices []Flashcard
 			}
 		})
 	}
+	var context []string
+	for _, v := range []*string{item.Written, item.Reading, item.OtherReading} {
+		if v != nil && strings.TrimSpace(*v) != "" && !slices.Contains(context, *v) {
+			context = append(context, *v)
+		}
+	}
 	return Flashcard{
-		Type: config.FlashcardType, ItemType: string(config.FlashcardType), ItemID: item.ID,
+		Context: context,
+		Type:    config.FlashcardType, ItemType: string(config.FlashcardType), ItemID: item.ID,
 		Question: item.Question, Answer: item.Answer, AudioPath: item.AudioPath,
 		Options: choices, CorrectIndex: correct,
 	}

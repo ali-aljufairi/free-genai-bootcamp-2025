@@ -1,3 +1,4 @@
+import { tableBreaks } from "./table-breaks"
 import { memo } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -104,8 +105,13 @@ const components: Partial<Components> = {
   },
   table: ({ node: _node, children, ...props }) => {
     return (
-      <div className="my-4 overflow-x-auto">
-        <table className="min-w-full border border-white" {...props}>
+      <div
+        role="region"
+        aria-label="Scrollable table"
+        tabIndex={0}
+        className="my-4 max-w-full overflow-x-auto"
+      >
+        <table className="min-w-full table-auto border border-border [overflow-wrap:normal]" {...props}>
           {children}
         </table>
       </div>
@@ -135,7 +141,7 @@ const components: Partial<Components> = {
   th: ({ node: _node, children, ...props }) => {
     return (
       <th
-        className="px-4 py-2 text-left text-sm font-semibold text-foreground border border-white"
+        className="min-w-28 px-3 py-2 text-left text-sm font-semibold text-foreground border border-white"
         {...props}
       >
         {children}
@@ -144,14 +150,14 @@ const components: Partial<Components> = {
   },
   td: ({ node: _node, children, ...props }) => {
     return (
-      <td className="px-4 py-2 text-sm border border-white" {...props}>
+      <td className="min-w-28 px-3 py-2 align-top text-sm leading-relaxed border border-border" {...props}>
         {children}
       </td>
     )
   },
 }
 
-const remarkPlugins = [remarkGfm]
+const remarkPlugins = [remarkGfm, tableBreaks]
 
 const NonMemoizedMarkdown = ({ children }: { children: string }) => {
   return (

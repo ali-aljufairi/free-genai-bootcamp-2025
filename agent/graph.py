@@ -21,7 +21,7 @@ class PlanState(State, total=False):
     email_recipient: str
 
 
-def create_learning_plan_graph():
+def create_learning_plan_graph(*, deliver: bool = True):
     """
     Create and compile the Learning Plan Generator workflow graph.
 
@@ -37,7 +37,8 @@ def create_learning_plan_graph():
     builder.add_node("plan_generation", plan_generation_node)
     builder.add_node("resource_recommendation", resource_recommendation_node)
     builder.add_node("plan_optimization", plan_optimization_node)
-    builder.add_node("send_email", send_learning_plan_email_node)
+    if deliver:
+        builder.add_node("send_email", send_learning_plan_email_node)
 
     builder.add_edge(START, "user_analysis")
     builder.add_edge("user_analysis", "weakness_identification")
@@ -47,15 +48,22 @@ def create_learning_plan_graph():
     builder.add_edge("youtube_videos_search", "plan_generation")
     builder.add_edge("plan_generation", "resource_recommendation")
     builder.add_edge("resource_recommendation", "plan_optimization")
-    builder.add_edge("plan_optimization", "send_email")
-    builder.add_edge("send_email", END)
+    if deliver:
+        builder.add_edge("plan_optimization", "send_email")
+        builder.add_edge("send_email", END)
+    else:
+        builder.add_edge("plan_optimization", END)
 
     graph = builder.compile()
     return graph
 
 
 def run_learning_plan_generator(
-    user_id: int, learning_goal: str | None = None, token: str | None = None
+    user_id: int,
+    learning_goal: str | None = None,
+    token: str | None = None,
+    *,
+    deliver: bool = True,
 ):
     """
     Run the Learning Plan Generator workflow.
@@ -68,7 +76,7 @@ def run_learning_plan_generator(
     Returns:
         dict: The complete learning plan data including analysis, weaknesses, plan, and recommendations
     """
-    graph = create_learning_plan_graph()
+    graph = create_learning_plan_graph(deliver=deliver)
 
     initial_state = {
         "user_id": user_id,

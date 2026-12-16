@@ -284,6 +284,7 @@ const api = {
         cards: [
           {
             id: 821,
+            context: window.scenario.cardContext,
             question: { kana: "そら", character: "空" },
             correct_index: 1,
             options: ["River", "Sky", "Sea", "Earth"].map((text) => ({ english: text, meanings: text })),
@@ -305,11 +306,12 @@ const api = {
         questions: [
           {
             id: 724,
-            question_text: "空（　）青いです。",
+            question_text: window.scenario.targetBlank ?? "空（　）青いです。",
             answers: ["を", "が", "に", "へ"],
-            passage: path.includes("reading")
-              ? (window.scenario.passage ?? "<p>今日は晴れです。<br>空が青いです。</p>")
-              : null,
+            passage:
+              window.scenario.targetBlank || path.includes("reading")
+                ? (window.scenario.passage ?? "<p>今日は晴れです。<br>空が青いです。</p>")
+                : null,
             correct_index: 1,
             explanation: "が marks the subject.",
           },

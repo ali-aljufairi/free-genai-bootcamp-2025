@@ -1,3 +1,4 @@
+import { formatStructure } from "./structure"
 import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowRight, CheckCircle2 } from "lucide-react"
 import type { GrammarPoint } from "@/hooks/api/useGrammar"
@@ -37,7 +38,7 @@ export function GrammarCard({
             </span>
           )}
         </div>
-        {point.structure && <p className={grammar.structure}>{point.structure}</p>}
+        {point.structure && <p className={grammar.structure}>{formatStructure(point.structure)}</p>}
         <span className={grammar.status}>
           {point.is_learned && (
             <span className={grammar.learned}>

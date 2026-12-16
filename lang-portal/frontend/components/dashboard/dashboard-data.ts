@@ -57,6 +57,26 @@ export function normalizeStats(stats: QuickStats) {
   return counts ? stats : { ...stats, total_sessions_completed: undefined }
 }
 
+export function reviewSchedule(stats?: QuickStats) {
+  const when = stats?.next_review_at
+  if (!when || !Number.isFinite(Date.parse(when))) {
+    return "Save a practice set and its cards will return here when due."
+  }
+  try {
+    const localTime = new Intl.DateTimeFormat("en", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: stats?.review_timezone ?? "UTC",
+      timeZoneName: "short",
+    }).format(new Date(when))
+    return `Next scheduled review · ${localTime}`
+  } catch {
+    return "Your next review is scheduled. Check back later."
+  }
+}
+
 export function dailyReviewGoal(target?: number, completed?: number) {
   if (!target) return "Choose your level and daily goal"
   const goal = `${target} ${target === 1 ? "review" : "reviews"}`
@@ -273,7 +293,7 @@ export function nextStudy({
     }
   }
 
-  if (last && last.href !== "/study") {
+  if (!firstVisit && last && last.href !== "/study") {
     return {
       href: last.href,
       sessionType: last.sessionType,

@@ -11,7 +11,11 @@ const readingPassageSQL = `COALESCE(
          THEN NULLIF(TRIM(j.raw_data->'general'->>'txt_read'), '') END,
     NULLIF(q.passage, j.raw_data->'general'->>'text_read_en'))`
 
-const HasReadingPassageSQL = readingPassageSQL + ` COLLATE "C" ~ '(^|>)[^<>]*[ぁ-ゖァ-ヺ一-龯]'`
+// #143: hold only the disputed subquestions until passage and choices are reviewed.
+// This predicate is shared with the dashboard due counts.
+const HasReadingPassageSQL = `NOT (j.original_id = 16397 AND q.question_text LIKE '%植物のかおりを楽しんできました%')
+    AND NOT (j.original_id = 16364 AND q.question_text LIKE '%このメールからわかることは何か%')
+    AND ` + readingPassageSQL + ` COLLATE "C" ~ '(^|>)[^<>]*[ぁ-ゖァ-ヺ一-龯]'`
 
 const ValidQuestionSQL = `NULLIF(TRIM(q.question_text), '') IS NOT NULL
     AND CASE WHEN jsonb_typeof(q.answers) = 'array' THEN
@@ -32,7 +36,7 @@ func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question,
 	}
 	query := db.Table(table).
 		Select(`
-            q.id, q.question_id, q.question_type, q.question_text, q.answers,
+            j.original_id, q.id, q.question_id, q.question_type, q.question_text, q.answers,
             q.correct_answer_index AS correct_index, j.level,
             COALESCE(NULLIF(q.explanations->>'en', ''), q.explanation) AS explanation,
             `+passage+" AS passage").
@@ -62,8 +66,11 @@ func questions(db *gorm.DB, kind Kind, userID int64, config Config) ([]Question,
 	if err := query.Limit(config.QuestionCount).Find(&picks).Error; err != nil {
 		return nil, err
 	}
-	if config.ShuffleOptions {
-		for i := range picks {
+	for i := range picks {
+		if kind == Grammar {
+			picks[i].reviewGrammar()
+		}
+		if config.ShuffleOptions && !picks[i].numberedFeedback() {
 			picks[i].shuffle()
 		}
 	}

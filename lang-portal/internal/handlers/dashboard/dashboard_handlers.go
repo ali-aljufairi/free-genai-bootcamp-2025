@@ -64,6 +64,8 @@ type QuickStats struct {
 	StudyStreakDays        int          `json:"study_streak_days"`
 	TotalSessionsCompleted int64        `json:"total_sessions_completed"`
 	ReviewsCompletedToday  int64        `json:"reviews_completed_today"`
+	NextReviewAt           *time.Time   `json:"next_review_at"`
+	ReviewTimezone         string       `json:"review_timezone" gorm:"-"`
 	ItemsInReview          int64        `json:"items_in_review"`
 	ReviewCounts           ReviewCounts `json:"review_counts" gorm:"-"`
 }
@@ -226,6 +228,9 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	var stats QuickStats
 	err = h.DB.Raw(learnerClockSQL+`
 		SELECT COUNT(*) AS total_study_sessions, COUNT(ended_at) AS total_sessions_completed,
+			(SELECT MIN(next_due) FROM progress
+			 WHERE user_id = @uid AND next_due > CURRENT_TIMESTAMP
+			   AND item_type IN ('word','kanji','grammar_question','reading_question','clip_question')) AS next_review_at,
 			COALESCE(SUM(COALESCE(total_correct, 0) + COALESCE(total_incorrect, 0)) FILTER (
 				WHERE DATE(ended_at AT TIME ZONE zone) = today AND (
 					(session_type IN ('vocabulary_review', 'kanji_study')
@@ -264,6 +269,7 @@ func (h *DashboardHandler) GetQuickStats(c *fiber.Ctx) error {
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "Database error"})
 	}
+	stats.ReviewTimezone = zone
 	stats.ReviewCounts = counts
 	stats.ItemsInReview = counts.Vocabulary + counts.Kanji + counts.Grammar + counts.Reading + counts.Clips
 	calendar, err := h.activityDays(userID, zone)

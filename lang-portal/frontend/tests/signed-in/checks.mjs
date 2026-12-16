@@ -327,7 +327,15 @@ async function flashcards(page, subject) {
   await visit(page, "/srs-review/" + subject)
   await button(page, "Start review").click()
   await expect(page.getByRole("heading", { name: "Choose the match" })).toBeVisible()
-  await page.getByRole("button", { name: /Earth/ }).click()
+  const context = page.getByText(subject === "kanji" ? "そら" : "空", { exact: true })
+  await expect(context).toHaveCount(0)
+  const choice = page.getByRole("button", { name: /Earth/ })
+  await page.evaluate(() => document.fonts.ready)
+  const before = await choice.boundingBox()
+  await choice.click()
+  await expect(context).toBeVisible()
+  const after = await choice.boundingBox()
+  assert.ok(Math.abs(before.y - after.y) <= 1, "Answer stays in place when feedback appears")
   await expect(page.getByText("The answer is Sky.")).toBeVisible()
   await checkReviewAction(page, "Save and finish")
   await expect(button(page, "Save and finish")).toBeInViewport({ ratio: 1 })
@@ -751,7 +759,22 @@ test("offline signed-in components", async (t) => {
       { due: 0 },
       async (page) => {
         await visit(page, "/srs-review")
-        await expect(link(page, "Study something new")).toHaveAttribute("href", "/study")
+        await expect(page.getByText(/No reviews due now/)).toBeVisible()
+        await expect(link(page, "Study vocabulary")).toHaveAttribute("href", "/study/words")
+      },
+    ],
+    [
+      "target blank and choices stay reachable",
+      { targetBlank: "[4]", passage: "[1] [2] [3] " + "今日は晴れです。".repeat(100) + "空[4]青いです。" },
+      async (page) => {
+        await visit(page, "/srs-review/grammar")
+        await button(page, "Start review").click()
+        await link(page, "Find blank [4]").click()
+        await expect(page.locator("mark#practice-blank")).toBeInViewport()
+        if (page.viewportSize().width < 640) await link(page, "Choices for [4]").click()
+        await expect(page.locator("#practice-choices ol")).toBeInViewport()
+        await page.keyboard.press("2")
+        await expect(page.getByText("Correct!", { exact: true })).toBeVisible()
       },
     ],
     ...["grammar", "reading"].map((subject) => [
@@ -761,7 +784,7 @@ test("offline signed-in components", async (t) => {
     ]),
     ...["vocabulary", "kanji"].map((subject) => [
       subject + " flashcard feedback and save",
-      {},
+      { cardContext: [subject === "kanji" ? "そら" : "空"] },
       (page) => flashcards(page, subject),
     ]),
     ["new free learner", { plan: "free", firstVisit: true }, firstVisit],

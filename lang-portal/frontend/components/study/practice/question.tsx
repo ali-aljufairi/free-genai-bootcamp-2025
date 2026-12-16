@@ -55,6 +55,8 @@ export function Question({
   onSettings,
 }: Props) {
   const answered = answer !== undefined
+  const marker = prompt.prompt[0]?.match(/^\[\d+\]$/)?.[0]
+  const blank = marker && prompt.passage?.includes(marker) ? marker : undefined
   useLessonTopic(
     [
       prompt.prompt.join(" · "),
@@ -84,6 +86,7 @@ export function Question({
     const element = answered ? next.current : (passage.current ?? title.current)
     if (!element) return
     element.focus({ preventScroll: true })
+    if (answered && !prompt.clip) return
     element.scrollIntoView({
       block: element === passage.current || (prompt.clip && !answered) ? "start" : "nearest",
     })
@@ -123,7 +126,7 @@ export function Question({
 
   return (
     <section className="min-w-0">
-      <div className="mb-3 flex items-center gap-4 text-sm font-medium tabular-nums sm:mb-4">
+      <div className="mb-3 flex min-h-11 items-center gap-4 text-sm font-medium tabular-nums sm:mb-4">
         <span>
           {index + 1} of {total}
         </span>
@@ -149,12 +152,12 @@ export function Question({
       <div
         className={
           cards
-            ? "grid grid-cols-1 items-stretch gap-4 border-y border-border sm:gap-8 md:grid-cols-[43%_1fr]"
+            ? "grid grid-cols-1 items-start gap-4 border-y border-border sm:gap-8 md:grid-cols-[43%_1fr]"
             : "grid gap-4 border-y border-border py-5 sm:gap-6 sm:py-6 md:grid-cols-2 md:gap-12"
         }
       >
         {cards ? (
-          <div className="flex min-w-0 items-center justify-center gap-4 bg-[var(--blue)] px-4 py-3 text-[var(--paper)] sm:px-7 sm:py-6 md:flex-col md:py-10">
+          <div className="flex min-w-0 items-center justify-center gap-4 bg-[var(--blue)] px-4 py-3 text-[var(--paper)] sm:px-7 sm:py-6 md:min-h-96 md:flex-col md:py-10">
             <div
               ref={title}
               role="heading"
@@ -203,21 +206,69 @@ export function Question({
                 Passage question {passagePosition.current} of {passagePosition.total}
               </p>
             )}
+            {blank && (
+              <a
+                href="#practice-blank"
+                lang="en"
+                className="inline-block font-semibold text-primary underline"
+              >
+                Find blank {blank}
+              </a>
+            )}
             {prompt.passage && (
-              <p ref={passage} tabIndex={-1} className="scroll-mt-4 text-lg leading-[2] outline-none">
-                <ReadingText text={prompt.passage} />
+              <p ref={passage} tabIndex={-1} className="scroll-mt-24 text-lg leading-[2] outline-none">
+                {blank ? (
+                  <>
+                    <ReadingText text={prompt.passage.slice(0, prompt.passage.indexOf(blank))} />
+                    <mark
+                      id="practice-blank"
+                      tabIndex={-1}
+                      className="scroll-mt-20 bg-[var(--sun)] px-1 font-bold text-[var(--ink)] underline"
+                    >
+                      {blank}
+                    </mark>
+                    <ReadingText text={prompt.passage.slice(prompt.passage.indexOf(blank) + blank.length)} />
+                    <a
+                      href="#practice-choices"
+                      lang="en"
+                      className="ml-2 text-sm text-primary underline md:hidden"
+                    >
+                      Choices for {blank}
+                    </a>
+                  </>
+                ) : (
+                  <ReadingText text={prompt.passage} />
+                )}
               </p>
             )}
             <h2
               ref={title}
               tabIndex={-1}
-              className="text-xl leading-relaxed font-semibold outline-none sm:text-2xl"
+              className={blank ? "sr-only" : "text-xl leading-[2] font-semibold outline-none sm:text-2xl"}
             >
               <ReadingText text={prompt.prompt[0]} />
             </h2>
           </div>
         )}
-        <div className={cards ? "min-w-0 self-center pb-6 md:py-9 md:pr-7" : "min-w-0"}>
+        <div
+          id="practice-choices"
+          tabIndex={-1}
+          className={
+            cards
+              ? "min-w-0 pb-6 md:py-9 md:pr-7"
+              : blank
+                ? "min-w-0 scroll-mt-16 md:sticky md:top-16 md:self-start"
+                : "min-w-0"
+          }
+        >
+          {blank && (
+            <h2 className="mb-3 text-xl font-semibold">
+              Choose the answer for{" "}
+              <a href="#practice-blank" className="text-primary underline">
+                {blank}
+              </a>
+            </h2>
+          )}
           {cards && (
             <h2 className="mb-4 text-2xl font-semibold tracking-tight sm:text-3xl">Choose the match</h2>
           )}
@@ -230,7 +281,7 @@ export function Question({
                 <li key={i} className="border-t border-border">
                   <button
                     type="button"
-                    className={`group flex min-h-14 w-full items-center gap-3 py-3 text-left text-lg enabled:hover:text-primary sm:gap-5 ${match ? "font-bold text-[var(--success)]" : missed ? "font-semibold text-destructive" : ""}`}
+                    className={`group flex min-h-14 w-full items-center gap-3 py-2 text-left text-lg leading-[2] enabled:hover:text-primary sm:gap-5 ${match ? "text-[var(--success)]" : missed ? "text-destructive" : ""}`}
                     disabled={answered}
                     onClick={() => pick(i)}
                   >
@@ -255,24 +306,30 @@ export function Question({
               )
             })}
           </ol>
-          {answered && (
-            <div className="mt-5 space-y-4 wrap-anywhere">
-              <div role="status">
-                <strong className={success ? "text-[var(--success)]" : "text-destructive"}>
-                  {success ? "Correct!" : `The answer is ${prompt.options[prompt.correct]}.`}
-                </strong>
-                {prompt.explanation && (
-                  <p className="mt-2 leading-relaxed whitespace-pre-line">
-                    <ReadingText text={prompt.explanation} />
-                  </p>
-                )}
+          <div className="min-h-32">
+            {answered && (
+              <div className="space-y-2 pt-2 wrap-anywhere sm:space-y-4 sm:pt-5">
+                <div role="status">
+                  <strong className={success ? "text-[var(--success)]" : "text-destructive"}>
+                    {success ? "Correct!" : `The answer is ${prompt.options[prompt.correct]}.`}
+                  </strong>
+                  {prompt.explanation && (
+                    <p
+                      className={
+                        cards ? "ml-2 inline leading-relaxed" : "mt-2 leading-relaxed whitespace-pre-line"
+                      }
+                    >
+                      <ReadingText text={prompt.explanation} />
+                    </p>
+                  )}
+                </div>
+                <button type="button" ref={next} className="action w-full sm:w-auto" onClick={onNext}>
+                  {index === total - 1 ? finishLabel : cards ? "Next card" : "Next question"}{" "}
+                  <ArrowRight className="size-5" />
+                </button>
               </div>
-              <button type="button" ref={next} className="action w-full sm:w-auto" onClick={onNext}>
-                {index === total - 1 ? finishLabel : cards ? "Next card" : "Next question"}{" "}
-                <ArrowRight className="size-5" />
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </section>

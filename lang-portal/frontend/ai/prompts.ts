@@ -30,63 +30,12 @@ Clearly list typical uses, such as:
 
 ⸻
 
-2. Practice Block
-
-Step 1: Sentence Transformation Practice
-	•	Provide a list of contextual cue pairs (some abstract, some concrete).
-	•	Give students a nearly complete example sentence in the correct structure, leaving only 1–2 words (verbs or adjectives) blank for transformation.
-	•	Students should transform or supply the missing words using the grammar point.
-	•	Format:
-
-(cue 1) + (cue 2)  
-→ 忙(いそが)しいし、＿＿＿し、＿＿＿し。
-
-Example Cues (Moderate Complexity):
-	•	(忙しい) + (約束がある)  
-	  → 忙(いそが)しいし、約束(やくそく)も＿＿＿し。  
-	•	(面白い) + (主人公がかっこいい)  
-	  → このアニメは面白(おもしろ)いし、主人公(しゅじんこう)がかっこいいし、＿＿＿。  
-	•	(彼は優しい) + (責任感がある)  
-	  → 彼(かれ)は優(やさ)しいし、責任感(せきにんかん)も＿＿＿し。  
-	•	(眠い) + (電車の中)  
-	  → 眠(ねむ)いし、電車(でんしゃ)の中(なか)だし、＿＿＿。  
-	•	(料理が上手だ) + (丁寧に作る)  
-	  → 彼女(かのじょ)は料理(りょうり)が上手(じょうず)だし、丁寧(ていねい)に＿＿＿し。
-
-⸻
-
-Step 2: Self-Check Examples (with Hiragana) 
-	•	Provide model sentences based on the cues.
-	•	Always include furigana (hiragana above kanji).
-	•	Use natural, slightly varied word order to build real-world fluency.
-	•	Optionally add a brief translation for self-verification.
-
-Example Answers:
-
-	• 忙(いそが)しいし、約束(やくそく)もあるし、今日は早(はや)く帰(かえ)ります。
-
-	• このアニメは面白(おもしろ)いし、主人公(しゅじんこう)がかっこいいし、毎週(まいしゅう)見(み)ています。
-
-	• 彼(かれ)は優(やさ)しいし、責任感(せきにんかん)もあるし、信頼(しんらい)できます。
-
-	• 眠(ねむ)いし、電車(でんしゃ)の中(なか)だし、ちょっと寝(ね)ようと思(おも)います。
-
-	• 彼女(かのじょ)は料理(りょうり)が上手(じょうず)だし、丁寧(ていねい)に作(つく)るし、お弁当(べんとう)が楽(たの)しみです。
-
-
-How to Adapt for Other Grammar Points
-
-When applying this structure to other grammar points:
-	•	Replace the grammar explanation, form, and uses section accordingly.
-	•	Update practice cues to suit the grammatical function.
-	•	Maintain sentence complexity appropriate for JLPT N4 but introduce variations (tense, politeness, etc.) for growth.
-	•	Always include furigana in model answers.
-
-	• Make sure the self check examples are varied and natural, not just direct translations of the cues. 	
-	
-
-	• Ensure that you provie the thing that whole sentence so that the student can see how the grammar fits into a complete thought.
-
+2. Optional practice
+Give complete, natural Japanese examples with readings and matching English translations in the explanation above. Never write a separate question, cue list or answer key there.
+For practice, finish with a single line beginning 【練習】 followed by one complete Japanese sentence. Mark exactly the target expression in 〔〕. The app will hide that expression and derive the self-check from the same sentence.
+For example, when teaching が with 上手, use 【練習】田中さんは日本語〔が〕上手です。
+For particle practice put only the missing particle inside the brackets. Keep the noun visible. Do not repeat that particle outside the brackets. Choose a context where the intended reading is clear.
+Use only Japanese text and punctuation on this final line. No Markdown, translation, additional answer or blank. If unsure, omit this line and give the explanation alone.
 `,
 
   "japanese-only":

@@ -86,20 +86,23 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
   const sent = result?.email_sent === true
   const recipient = typeof result?.email_recipient === "string" ? result.email_recipient.trim() : ""
 
-  async function generate(event: FormEvent) {
+  async function generate(event: FormEvent, preview = false) {
     event.preventDefault()
-    if (sending.current || !hasAddress || profile.isError || sent) return
+    if (sending.current || (!preview && (!hasAddress || profile.isError)) || sent) return
     sending.current = true
     setPending(true)
     setError("")
     try {
-      const response = await post<PlanResponse>("/api/agent/plan/generate", {
-        learning_goal: goal.trim() || undefined,
-      })
+      const response = await post<PlanResponse>(
+        preview ? "/api/agent/plan/preview" : "/api/agent/plan/generate",
+        {
+          learning_goal: goal.trim() || undefined,
+        },
+      )
       const data = response.data ?? response
       if (response.status && response.status !== "success") throw new Error("Plan unavailable")
       setResult(data)
-      if (data.email_sent !== true) {
+      if (!preview && data.email_sent !== true) {
         setError(
           data.email_sent === false
             ? "Your plan wasn’t sent. You can try again with the same goal."
@@ -112,7 +115,11 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
       } else if (cause instanceof ApiError && cause.status === 403) {
         setError("Your account doesn’t have access to study plans.")
       } else {
-        setError("We couldn’t confirm delivery. Check your inbox before trying again.")
+        setError(
+          preview
+            ? "Couldn’t preview the plan. Try again."
+            : "We couldn’t confirm delivery. Check your inbox before trying again.",
+        )
       }
     } finally {
       sending.current = false
@@ -215,6 +222,14 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
                 )}
               </div>
               <button
+                type="button"
+                className="text-link min-h-11"
+                disabled={pending}
+                onClick={(event) => void generate(event, true)}
+              >
+                Preview without sending
+              </button>
+              <button
                 type="submit"
                 className="action w-full sm:w-auto"
                 disabled={pending || !hasAddress || profile.isError}
@@ -242,6 +257,9 @@ function PlanForm({ onComplete }: Pick<AgentStudyProps, "onComplete">) {
             <AlertCircle className="mt-0.5 size-5 shrink-0" aria-hidden />
             {error}
           </p>
+        )}
+        {result && !sent && !error && (
+          <p role="status">Preview only. Create and send generates a new plan that may differ.</p>
         )}
         {result && <PlanPreview result={result} />}
         {sent && (

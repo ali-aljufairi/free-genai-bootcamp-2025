@@ -24,6 +24,14 @@ class RandomSentenceApiTests(unittest.TestCase):
     def tearDown(self) -> None:
         writing_api.api.dependency_overrides = {}
 
+    def test_disputed_generated_pair_uses_fallback(self):
+        with patch("api.japanese_app") as app:
+            app.get_random_word.return_value = ("ちくちくと", "", "", "")
+            app.current_sentence_data.sentence = "風がちくちくと吹いている。"
+            app.current_sentence_data.english = "The wind is blowing gently."
+            response = self.client.get("/api/writing/random-sentence")
+        self.assertIn(response.json(), writing_api.FALLBACK_SENTENCE_POOL)
+
     def test_random_sentence_returns_fallback_when_word_service_unavailable(
         self,
     ) -> None:

@@ -4,7 +4,7 @@ import { LearnerMochi } from "@/components/coach/mochi-rewards"
 import { StudyLink } from "@/components/study-session/study-link"
 import { ArrowRight } from "lucide-react"
 import { useQuickStats } from "@/hooks/api/useDashboard"
-import { reviewQueues } from "@/components/dashboard/dashboard-data"
+import { reviewQueues, reviewSchedule } from "@/components/dashboard/dashboard-data"
 
 export default function ReviewPage() {
   const stats = useQuickStats()
@@ -26,7 +26,7 @@ export default function ReviewPage() {
                 </button>
               </>
             ) : due === 0 ? (
-              "You’re all caught up."
+              `No reviews due now. ${reviewSchedule(stats.data)}`
             ) : (
               <>
                 <strong className="text-primary">{due}</strong> {due === 1 ? "item" : "items"} due across all
@@ -37,9 +37,9 @@ export default function ReviewPage() {
           {due === 0 && (
             <StudyLink
               className="mt-5 inline-flex items-center gap-3 font-semibold text-primary hover:underline"
-              href="/study"
+              href="/study/words"
             >
-              Study something new <ArrowRight className="size-4" />
+              Study vocabulary <ArrowRight className="size-4" />
             </StudyLink>
           )}
         </div>

@@ -1,5 +1,6 @@
 "use client"
 
+import { formatStructure } from "./structure"
 import { useLessonTopic } from "@/components/coach/lesson-context"
 import Link from "next/link"
 import { useParams, useSearchParams } from "next/navigation"
@@ -117,7 +118,9 @@ function Point({
       {structure && (
         <section className={grammar.section}>
           <h2>Structure</h2>
-          <p className="max-w-prose text-lg leading-relaxed whitespace-pre-line text-primary">{structure}</p>
+          <p className="max-w-prose text-lg leading-relaxed whitespace-pre-line text-primary">
+            {formatStructure(structure)}
+          </p>
         </section>
       )}
 

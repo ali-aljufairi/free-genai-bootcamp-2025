@@ -67,6 +67,7 @@ test("flashcards show requested fields only and submit card IDs instead of vocab
   const card = {
     id: 6,
     item_id: 822,
+    context: ["空", "そら"],
     correct_index: 0,
     question: { kana: "そら", kanji: "空", english: "sky" },
     options: [{ part_of_speech: "noun" }, { part_of_speech: "verb" }],
@@ -83,6 +84,7 @@ test("flashcards show requested fields only and submit card IDs instead of vocab
   const settings = { flashcard_type: "word", word_options: { show_kana: true, ask_for_part_of_speech: true } }
   const run = await begin(api, { subject: "words", settings })
   assert.deepEqual(run.prompts[0].prompt, ["そら"])
+  assert.equal(run.prompts[0].explanation, "空")
   assert.deepEqual(run.prompts[0].options, ["noun", "verb"])
   assert.equal((await save(api, run, [0])).correct_count, 1)
   api.flashcardsV2.submit = async () => ({

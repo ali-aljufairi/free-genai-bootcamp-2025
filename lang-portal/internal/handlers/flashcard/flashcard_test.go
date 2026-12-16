@@ -481,3 +481,24 @@ func TestPartOfSpeechPractice(t *testing.T) {
 	testRequest(t, h, 7, "/submit", `{"session_id":2,"answers":[{"card_id":1,"answer":3},{"card_id":2,"answer":3},{"card_id":3,"answer":3},{"card_id":4,"answer":3}]}`, 200)
 	checkCount(t, h.db, "SELECT COUNT(*) FROM progress WHERE correct_cnt=1", 4)
 }
+
+func TestReviewedCatalog(t *testing.T) {
+	h := newTestHandler(t)
+	execFixture(t, h.db, `INSERT INTO units VALUES (1,3,'Unit 1','1'),(10,3,'Unit 10','10'),(2,3,'Unit 2','2'),(3,3,'Appendix','3');
+ INSERT INTO words(id,kana,kanji,english) VALUES (88,'ほうぼう','方々','they');
+ INSERT INTO kanji(id,character,meanings) VALUES (89,'懸','["consult","suspend"]');`)
+	units, err := h.getCourseUnits(1, 3)
+	if err != nil || len(units) != 4 || units[1].ID != 2 || units[2].ID != 10 || units[3].ID != 3 {
+		t.Fatal(units, err)
+	}
+	for _, kind := range []FlashcardType{FlashcardTypeWord, FlashcardTypeKanji} {
+		cfg := &FlashcardConfig{FlashcardType: kind, WordOptions: &WordPracticeOptions{ShowKana: true, AskForEnglish: true}, KanjiOptions: &KanjiPracticeOptions{ShowCharacter: true, AskForEnglish: true}}
+		var row flashcardCandidate
+		if err := catalogQuery(h.db, cfg, true).Where("item.id IN (88,89)").Take(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		if kind == FlashcardTypeWord && row.Answer.displayKey() != "here and there" || kind == FlashcardTypeKanji && row.Answer.displayKey() != "suspend" {
+			t.Fatal(row.Answer.displayKey())
+		}
+	}
+}

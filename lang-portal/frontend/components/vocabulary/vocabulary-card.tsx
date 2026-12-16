@@ -9,7 +9,15 @@ import { AudioPlayer } from "./audio-player"
 import styles from "./library.module.css"
 import rows from "./vocabulary.module.css"
 
-export function VocabularyCard({ entry, children }: { entry: UnifiedItem; children: ReactNode }) {
+export function VocabularyCard({
+  entry,
+  children,
+  distinguish,
+}: {
+  entry: UnifiedItem
+  children: ReactNode
+  distinguish?: boolean
+}) {
   const term = entryTerm(entry)
   const word = entry.kind === "word" ? entry.item : null
   const kanji = entry.kind === "kanji" ? entry.item : null
@@ -55,6 +63,7 @@ export function VocabularyCard({ entry, children }: { entry: UnifiedItem; childr
         <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
           {!!entry.item.jlpt && <span className={styles.kicker}>N{entry.item.jlpt}</span>}
           <span className="capitalize">{part || entry.kind}</span>
+          {distinguish && <span>Entry #{entry.item.id}</span>}
           {!!kanji?.stroke_count && (
             <span>
               {kanji.stroke_count} {kanji.stroke_count === 1 ? "stroke" : "strokes"}

@@ -1,3 +1,4 @@
+import { grammarPractice } from "@/ai/grammar-practice"
 import { readLearningSummary } from "@/lib/server/learning-summary"
 import { readJson } from "@/lib/server/request-body"
 import { tutorModel } from "@/ai/providers"
@@ -128,6 +129,7 @@ export async function POST(req: Request) {
   const result = streamText({
     ...tutorModel(selectedModel),
     system,
+    experimental_transform: selectedPrompt === "Grammar-Explainer" ? grammarPractice : undefined,
     messages: convertToModelMessages(messages.filter((message) => message.parts.length)),
     onError: () => {},
   })

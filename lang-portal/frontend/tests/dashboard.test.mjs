@@ -12,8 +12,22 @@ import {
   normalizeStats,
   reviewPath,
   reviewQueues,
+  reviewSchedule,
   sessionCount,
 } from "../components/dashboard/dashboard-data.ts"
+
+test("a started activity does not replace the first vocabulary set", () => {
+  const last = activityLink({ type: "quiz", name: "Grammar Quiz" })
+  assert.equal(nextStudy({ subscribed: true, due: 0, firstVisit: true, last }).href, "/study/words")
+})
+
+test("review guidance uses the scheduled instant in the learner’s timezone", () => {
+  assert.match(reviewSchedule({}), /Save a practice set/)
+  assert.match(reviewSchedule({ next_review_at: "bad" }), /Save a practice set/)
+  const next = { next_review_at: "2027-01-01T23:30:00Z" }
+  assert.match(reviewSchedule({ ...next, review_timezone: "Asia/Tokyo" }), /Jan 2.*8:30/)
+  assert.match(reviewSchedule({ ...next, review_timezone: "UTC" }), /Jan 1.*11:30/)
+})
 
 test("reviews take priority over the most recent activity", () => {
   const last = activityLink({ type: "quiz", name: "Grammar Quiz" })

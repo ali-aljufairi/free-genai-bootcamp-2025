@@ -85,7 +85,7 @@ export function Setup({
       }
     >
       {!settingsOnly && (
-        <div className="relative isolate flex min-w-0 items-center justify-center overflow-hidden bg-[var(--blue)] py-2 text-[var(--paper)] sm:py-4 lg:flex-col lg:gap-4 lg:self-stretch lg:py-12">
+        <div className="relative isolate flex min-w-0 items-center justify-center overflow-hidden bg-[var(--blue)] py-2 text-[var(--paper)] sm:py-4 lg:flex-col lg:gap-4 lg:py-8">
           <span lang="ja" className="font-serif text-5xl font-bold lg:text-7xl">
             {subjects[subject].jp}
           </span>
@@ -105,7 +105,10 @@ export function Setup({
           if (!disabled) onStart()
         }}
       >
-        <fieldset disabled={pending} className="min-w-0 space-y-4 sm:space-y-5">
+        <fieldset
+          disabled={pending}
+          className="min-w-0 space-y-3 [&_button]:scroll-mb-44 [&_input]:scroll-mb-44 [&_select]:scroll-mb-44 [&_summary]:scroll-mb-44"
+        >
           {!review && !courses && (
             <fieldset className="min-w-0">
               <legend className={label}>JLPT level</legend>
@@ -268,7 +271,7 @@ export function Setup({
               Practice options
               <ChevronDown className="ml-auto size-4 group-open:rotate-180" />
             </summary>
-            <div className="space-y-5 pb-5">
+            <div className="space-y-3 pb-3">
               {fields && !review && !courses && (!words || !p.course) && (
                 <fieldset>
                   <legend className={label}>Include other JLPT levels</legend>
@@ -318,7 +321,7 @@ export function Setup({
                 </label>
               )}
               {fields && !automatic && (
-                <div className={group}>
+                <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
                   {fields.map((field, i) => (
                     <label className={label} key={field}>
                       {field}
@@ -402,28 +405,39 @@ export function Setup({
               {error}
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-start">
-            <button type="submit" disabled={Boolean(disabled)} className="action w-full sm:w-auto">
-              {settingsOnly
-                ? "Save practice settings"
-                : pending
-                  ? "Preparing…"
-                  : onResume
-                    ? "Apply settings"
-                    : review
-                      ? "Start review"
-                      : "Start practice"}{" "}
-              <ArrowRight className="size-5" />
-            </button>
+          <div
+            className={
+              settingsOnly ? "py-2" : "sticky bottom-0 z-10 border-t border-border bg-background py-2"
+            }
+          >
             {onResume && (
-              <button
-                type="button"
-                onClick={onResume}
-                className="min-h-11 font-semibold text-primary underline underline-offset-4"
-              >
-                Resume session
-              </button>
+              <p className="mb-1 text-sm text-muted-foreground">
+                Changing the question set clears your answers. Resume keeps the current set.
+              </p>
             )}
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 sm:justify-start">
+              <button type="submit" disabled={Boolean(disabled)} className="action w-full sm:w-auto">
+                {settingsOnly
+                  ? "Save practice settings"
+                  : pending
+                    ? "Preparing…"
+                    : onResume
+                      ? "Apply settings"
+                      : review
+                        ? "Start review"
+                        : "Start practice"}{" "}
+                <ArrowRight className="size-5" />
+              </button>
+              {onResume && (
+                <button
+                  type="button"
+                  onClick={onResume}
+                  className="min-h-11 font-semibold text-primary underline underline-offset-4"
+                >
+                  Resume session
+                </button>
+              )}
+            </div>
           </div>
         </fieldset>
       </form>

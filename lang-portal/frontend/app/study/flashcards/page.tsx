@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react"
 import { SubscriptionGate } from "@/components/subscription/subscription-gate"
 
 const paths = [
-  ["words", "言葉", "Vocabulary", "Read a word and recall its meaning."],
+  ["words", "言葉", "Vocabulary practice", "The same word cards and settings as in Study."],
   ["kanji", "漢字", "Kanji", "Match characters with readings and meanings."],
 ]
 

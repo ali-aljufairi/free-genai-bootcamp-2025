@@ -195,7 +195,6 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
   const post = useTutorPost()
   const checking = useRef(false)
   const [canvasError, setCanvasError] = useState("")
-  const feedback = useRef<HTMLDivElement>(null)
   const check = useMutation({
     mutationFn: (image: string) => checkDrawing(post, prompt, image),
     retry: false,
@@ -214,12 +213,6 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
   const result = check.data
   const recognized = result?.recognized_text ?? result?.transcription
   const single = prompt.mode === "kanji"
-
-  useEffect(() => {
-    if (active && (result || check.error || canvasError)) {
-      feedback.current?.scrollIntoView({ block: "nearest" })
-    }
-  }, [active, result, check.error, canvasError])
 
   function submit() {
     if (disabled || checking.current || result) return
@@ -345,7 +338,7 @@ function Worksheet({ prompt, active, loading, refresh }: WorksheetProps) {
             Eraser on. Choose Draw to switch back to your pen.
           </p>
         )}
-        <div ref={feedback} className="scroll-mb-4 empty:hidden">
+        <div className="empty:hidden">
           {canvasError && (
             <p role="alert" className="text-destructive">
               {canvasError}

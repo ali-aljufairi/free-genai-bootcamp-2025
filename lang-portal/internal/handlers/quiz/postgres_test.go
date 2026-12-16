@@ -280,3 +280,34 @@ func TestPostgresQuizLifecycle(t *testing.T) {
 		t.Fatalf("all-level due items %+v %v", due, err)
 	}
 }
+
+func TestReviewedPostgres(t *testing.T) {
+	db := postgresFixture(t)
+	sql(t, db, `
+ UPDATE jlpt_questions SET original_id=6945 WHERE id=11;
+ UPDATE jlpt_grammar_questions SET question_text='どれも同じ品質だというなら ＿ にこしたことはない。',answers='["価格","安全性","大きさ","安い"]',correct_answer_index=1 WHERE id=417;
+ UPDATE jlpt_questions SET original_id=16397 WHERE id=14;
+ UPDATE jlpt_reading_questions SET question_text='「①植物のかおりを楽しんできました」とあるが、その楽しみかたはどれか。' WHERE id=417;
+ INSERT INTO jlpt_questions(id,original_id,title,level,tag,kind,raw_data) VALUES (15,16364,'Notice',5,'read','short_passage','{}');
+ INSERT INTO jlpt_reading_questions(id,question_id,question_type,question_text,passage,answers,correct_answer_index) VALUES (418,15,'short_passage','このメールからわかることは何か。','お知らせ','["一","二"]',1);
+ `)
+	cfg := Config{Level: 5, QuestionType: "all", QuestionCount: 10, ShuffleOptions: true}
+	picks, err := questions(db, Grammar, 1, cfg)
+	if err != nil || len(picks) != 2 {
+		t.Fatal(err, picks)
+	}
+	for _, q := range picks {
+		if q.ID == 417 && q.Answers[q.CorrectIndex] != "安い" {
+			t.Fatal(q)
+		}
+	}
+	picks, err = questions(db, Reading, 1, cfg)
+	if err != nil || len(picks) != 0 {
+		t.Fatal(err, picks)
+	}
+	sql(t, db, `UPDATE jlpt_reading_questions SET question_text='別の質問' WHERE id=417`)
+	picks, err = questions(db, Reading, 1, cfg)
+	if err != nil || len(picks) != 1 || picks[0].ID != 417 {
+		t.Fatal(err, picks)
+	}
+}

@@ -33,6 +33,19 @@ def check_api_keys():
     api_keys = {
         "GROQ_API_KEY": GROQ_API_KEY,
     }
+    return await _plan(request, authorization, claims, deliver=True)
+
+
+@api.post("/api/agent/plan/preview", response_model=LearningPlanResponse)
+async def preview_learning_plan(
+    request: LearningPlanRequest,
+    authorization: str = Header(None),
+    claims=verified_claims,
+):
+    return await _plan(request, authorization, claims, deliver=False)
+
+
+async def _plan(request, authorization, claims, *, deliver: bool):
     missing_keys = [key for key, value in api_keys.items() if not value]
     return missing_keys
 
@@ -116,6 +129,7 @@ async def generate_learning_plan(
             run_learning_plan_generator,
             user_id=user_id,
             learning_goal=request.learning_goal,
+            deliver=deliver,
             token=token,
         )
 

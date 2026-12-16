@@ -77,6 +77,7 @@ func (c Config) validate(kind Kind) error {
 }
 
 type Question struct {
+	OriginalID   int      `json:"-" gorm:"column:original_id"`
 	ID           int64    `json:"id"`
 	QuestionID   int64    `json:"question_id"`
 	QuestionType string   `json:"question_type"`

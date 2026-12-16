@@ -26,7 +26,7 @@ import { activityLimit } from "@/lib/learner-start"
 import { useLastIntroduction } from "@/components/learn/completion"
 import { lessons } from "@/lib/intro-lessons"
 import { ActivityFeed } from "./activity-feed"
-import { activityResult, dailyReviewGoal, nextStudy, reviewPath } from "./dashboard-data"
+import { activityResult, dailyReviewGoal, nextStudy, reviewPath, reviewSchedule } from "./dashboard-data"
 import { DashboardSkeleton } from "./dashboard-skeleton"
 import { StatsCards } from "./stats-cards"
 import { StudyAction } from "./study-action"
@@ -71,16 +71,11 @@ function Overview({ name }: { name: string | null }) {
   const due = reviews?.items_in_review
   const counts = stats.data?.review_counts
   const review = reviewPath(due, counts)
-  const sessions = stats.data?.total_study_sessions
+  const sessions = reviews?.total_sessions_completed ?? reviews?.total_study_sessions
   const level = settings.data?.current_jlpt_level
   const target = settings.data?.daily_review_target
   const last = items?.[0]
-  const firstVisit =
-    sessions === 0 &&
-    words === 0 &&
-    due === 0 &&
-    activity.data?.items.length === 0 &&
-    calendar.data?.dates.length === 0
+  const firstVisit = sessions === 0 && words === 0 && due === 0 && !reviews?.next_review_at
   const introduction = useLastIntroduction()
   const action = nextStudy({
     completedIntroduction: introduction,
@@ -153,7 +148,10 @@ function Overview({ name }: { name: string | null }) {
             <SlidersHorizontal aria-hidden="true" />
             <span>
               <strong>{level ? `JLPT N${level}` : "Learning preferences"}</strong>
-              <span>{dailyReviewGoal(target, reviews?.reviews_completed_today)}</span>
+              <span>
+                {target ? "Daily goal · " : ""}
+                {dailyReviewGoal(target, reviews?.reviews_completed_today)}
+              </span>
             </span>
             <span className={styles.rowLink}>
               Edit <ArrowRight aria-hidden="true" />
@@ -213,7 +211,7 @@ function Overview({ name }: { name: string | null }) {
                   {!hasActiveSubscription
                     ? "Reviewing saved items requires a paid plan."
                     : due === 0
-                      ? "Nothing due right now"
+                      ? reviewSchedule(reviews)
                       : stats.isLoading
                         ? "Checking your reviews…"
                         : "Review count unavailable."}

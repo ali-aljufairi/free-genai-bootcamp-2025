@@ -84,6 +84,12 @@ def _build_random_sentence_response(token: str | None) -> RandomSentenceResponse
     japanese, _, _, _ = japanese_app.get_random_word(token)
     japanese_app.generate_sentence(japanese_app.current_word)
     sentence = japanese_app.current_sentence_data
+    # #136: use the existing fallback pending review of this generated pair.
+    if (
+        sentence.sentence.strip() == "風がちくちくと吹いている。"
+        and sentence.english.strip().lower().rstrip(".") == "the wind is blowing gently"
+    ):
+        raise ValueError("Sentence awaiting language review")
     return RandomSentenceResponse(
         sentence=sentence.sentence,
         english=sentence.english,

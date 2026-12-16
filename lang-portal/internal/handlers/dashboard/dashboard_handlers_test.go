@@ -295,7 +295,7 @@ func TestDashboardPostgres(t *testing.T) {
 	CREATE TEMP TABLE review_items (session_id BIGINT, item_type TEXT, item_id BIGINT, correct BOOLEAN, created_at TIMESTAMPTZ);
 	CREATE TEMP TABLE words (id BIGINT PRIMARY KEY, kana TEXT, kanji TEXT, romaji TEXT, english TEXT, part_of_speech TEXT, jlpt INT, audio_path TEXT);
 	CREATE TEMP TABLE kanji (id BIGINT PRIMARY KEY, meanings JSONB, onyomi TEXT, kunyomi TEXT, character TEXT, jlpt INT, audio_path TEXT);
-	CREATE TEMP TABLE jlpt_questions (id BIGINT PRIMARY KEY, tag TEXT, raw_data JSONB);
+	CREATE TEMP TABLE jlpt_questions (id BIGINT PRIMARY KEY, tag TEXT, raw_data JSONB, original_id INT DEFAULT 0);
 	CREATE TEMP TABLE jlpt_grammar_questions (
 		id BIGINT PRIMARY KEY, question_id BIGINT, answers JSONB, correct_answer_index INT, question_text TEXT
 	);
@@ -338,7 +338,7 @@ func TestDashboardPostgres(t *testing.T) {
 	}
 	var progress StudyProgress
 	get(t, app, "/stats", 200, &stats)
-	if stats != (QuickStats{TotalStudySessions: 2, TotalActiveGroups: 1}) {
+	if stats != (QuickStats{TotalStudySessions: 2, TotalActiveGroups: 1, ReviewTimezone: "UTC"}) {
 		t.Fatalf("starts, empty chats, or another learner counted as practice: %+v", stats)
 	}
 	get(t, app, "/dates", 200, &dates)
@@ -385,6 +385,9 @@ func TestDashboardPostgres(t *testing.T) {
 		(7,'word',101,1,0,now(),CURRENT_DATE + 1);
 	`)
 	get(t, app, "/stats", 200, &stats)
+	if stats.NextReviewAt == nil || stats.ReviewTimezone == "" {
+		t.Fatalf("missing scheduled review: %+v", stats)
+	}
 	if stats.TotalStudySessions != 3 || stats.TotalSessionsCompleted != 2 || stats.StudyStreakDays != 7 || stats.ItemsInReview != 4 {
 		t.Fatalf("after completion: %+v", stats)
 	}
@@ -484,11 +487,17 @@ func TestDashboardPostgres(t *testing.T) {
 	`)
 	for range 2 {
 		get(t, tokyoApp, "/stats", 200, &stats)
+		if stats.NextReviewAt == nil || stats.ReviewTimezone != "Asia/Tokyo" {
+			t.Fatalf("missing Tokyo review: %+v", stats)
+		}
 		if stats.ReviewsCompletedToday != 7 {
 			t.Fatalf("graded reviews on the learner's day = %d, want 7", stats.ReviewsCompletedToday)
 		}
 	}
 	get(t, dashboardApp(tx, 10), "/stats", 200, &stats)
+	if stats.NextReviewAt != nil || stats.ReviewTimezone != "UTC" {
+		t.Fatalf("another learner’s schedule leaked: %+v", stats)
+	}
 	if stats.ReviewsCompletedToday != 20 {
 		t.Fatalf("other learner's UTC review count = %d, want 20", stats.ReviewsCompletedToday)
 	}

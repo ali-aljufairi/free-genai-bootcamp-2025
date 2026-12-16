@@ -37,6 +37,8 @@ export interface QuickStats {
   study_streak_days: number
   total_sessions_completed?: number
   reviews_completed_today?: number
+  next_review_at?: string | null
+  review_timezone?: string
   items_in_review?: number
   review_counts?: ReviewCounts
 }
@@ -144,6 +146,7 @@ export interface FlashcardContent {
 }
 
 export interface Flashcard {
+  context?: string[]
   id: number
   type: FlashcardType
   question: FlashcardContent

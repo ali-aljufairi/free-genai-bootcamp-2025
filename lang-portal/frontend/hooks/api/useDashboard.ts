@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect } from "react"
 import { useAuth } from "@clerk/nextjs"
 import { queryOptions, useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api-client"
@@ -58,10 +59,28 @@ export function useLearningHistoryQuery() {
 }
 
 export function useQuickStats() {
-  return useDashboardQuery("quick-stats", async (api) => {
+  const stats = useDashboardQuery("quick-stats", async (api) => {
     const { stats, calendar } = normalizeOverview(await api.getQuickStats())
     return { ...stats, calendar }
   })
+  const { refetch } = stats
+  const scheduled = stats.data?.next_review_at
+  useEffect(() => {
+    if (!scheduled) return
+    const due = Date.parse(scheduled)
+    if (!Number.isFinite(due)) return
+    let timer: number
+    function schedule() {
+      const delay = due - Date.now() + 1000
+      timer =
+        delay > 2_147_483_647
+          ? window.setTimeout(schedule, 2_147_483_647)
+          : window.setTimeout(() => void refetch(), Math.max(0, delay))
+    }
+    schedule()
+    return () => window.clearTimeout(timer)
+  }, [scheduled, refetch])
+  return stats
 }
 
 export function useStudyProgress() {

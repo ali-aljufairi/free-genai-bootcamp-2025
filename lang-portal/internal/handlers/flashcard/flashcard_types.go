@@ -85,6 +85,7 @@ type FlashcardContent struct {
 }
 
 type Flashcard struct {
+	Context      []string           `json:"context,omitempty"`
 	ID           int64              `json:"id"`
 	Type         FlashcardType      `json:"type"`
 	Question     FlashcardContent   `json:"question"`

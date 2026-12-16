@@ -149,6 +149,18 @@ export function VocabularyGrid({
 }) {
   const { favorite } = useVocabularyActions()
   const favoriteGroup = groups.find((group) => group.id === favoriteId)
+  const counts = new Map<string, number>()
+  const identity = (entry: UnifiedItem) =>
+    entry.kind === "word"
+      ? JSON.stringify([
+          entryTerm(entry),
+          entry.item.kana,
+          entry.item.english,
+          entry.item.jlpt,
+          entry.item.part_of_speech,
+        ])
+      : String(entry.item.id)
+  for (const entry of items) counts.set(identity(entry), (counts.get(identity(entry)) ?? 0) + 1)
   const destination = favoriteGroup?.name ?? "Favorites"
   return (
     <ul aria-label="Vocabulary">
@@ -162,7 +174,7 @@ export function VocabularyGrid({
           favorite.variables.kind === entry.kind
         const label = inFavorites ? `Saved to ${destination}` : `Save to ${destination}`
         return (
-          <VocabularyCard key={key} entry={entry}>
+          <VocabularyCard key={key} entry={entry} distinguish={(counts.get(identity(entry)) ?? 0) > 1}>
             <button
               type="button"
               className={styles.icon}

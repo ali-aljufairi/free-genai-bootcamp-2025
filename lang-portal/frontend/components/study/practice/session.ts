@@ -56,6 +56,15 @@ function plainText(content?: string | null) {
     .trim()
 }
 
+function feedback(content?: string | null) {
+  return plainText(content?.replace(/<(div|p|li)\b[^>]*>/gi, "\n"))
+    .replace(/&gt;/g, ">")
+    .replace(/###|[■□](?=\s*(?:Explanation|Structure|Information))/gi, "\n")
+    .replace(/\(i\)\s*$/i, "")
+    .replace(/[ \t]*\n\s*/g, "\n")
+    .trim()
+}
+
 function quizPrompt(question: GrammarQuestion): Prompt {
   return {
     id: question.id,
@@ -63,7 +72,7 @@ function quizPrompt(question: GrammarQuestion): Prompt {
     options: question.answers.map(plainText),
     correct: question.correct_index,
     passage: plainText(question.passage),
-    explanation: plainText(question.explanation),
+    explanation: feedback(question.explanation),
   }
 }
 
@@ -95,6 +104,7 @@ function cardPrompt(card: Flashcard, config: FlashcardConfig): Prompt {
     prompt,
     options: card.options.map((choice) => visible(choice, false).join(" · ")),
     correct: card.correct_index,
+    explanation: card.context?.filter((value) => !prompt.includes(value)).join(" · "),
     audio: text ? { text, path: card.audio_path } : undefined,
   }
 }
