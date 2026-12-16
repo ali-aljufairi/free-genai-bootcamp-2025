@@ -15,6 +15,7 @@ import Dashboard from "@/app/dashboard/page"
 import Study from "@/app/study/page"
 import Clips from "@/app/study/clips/page"
 import ChatPage from "@/app/study/chat/[id]/page"
+import CompanionStudySessionPage from "@/app/study/companion-study/[id]/page"
 import StudySession from "@/app/study/[type]/[id]/page"
 import Review from "@/app/srs-review/page"
 import Grammar from "@/app/srs-review/grammar/page"
@@ -67,14 +68,20 @@ if (window.scenario.streamPlan) {
 function Fixture() {
   const path = usePathname()
   const params = useMemo(() => {
-    const match = /^\/study\/(quiz|chat|agent)\/([^/]+)$/.exec(path)
+    const match = /^\/study\/(quiz|chat|agent|companion-study)\/([^/]+)$/.exec(path)
     return match && Promise.resolve({ type: match[1], id: decodeURIComponent(match[2]) })
   }, [path])
   if (params)
     return (
       <ClientLayout startup={startup}>
         <Suspense>
-          {path.startsWith("/study/chat/") ? <ChatPage params={params} /> : <StudySession params={params} />}
+          {path.startsWith("/study/chat/") ? (
+            <ChatPage params={params} />
+          ) : path.startsWith("/study/companion-study/") ? (
+            <CompanionStudySessionPage params={params} />
+          ) : (
+            <StudySession params={params} />
+          )}
         </Suspense>
       </ClientLayout>
     )

@@ -67,6 +67,7 @@ export const notFound = () => {
   throw Error("Unknown fixture lesson")
 }
 export const captureException = (error) => console.error(error)
+export const addBreadcrumb = () => {}
 export const metrics = {
   distribution(name, value, options) {
     if (window.scenario.recordTimings) (window.timings ??= []).push({ name, value, ...options })

@@ -6,7 +6,10 @@ import (
 	"lang-portal/internal/database/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+var ErrGroupNotOwned = errors.New("not authorized to modify this group")
 
 type GroupsStore struct {
 	DB *gorm.DB
@@ -91,11 +94,34 @@ func (s *GroupsStore) Update(id int64, name string, description *string) (*model
 
 	group.Name = name
 	group.Description = description
-	if err := s.DB.Save(&group).Error; err != nil {
-		return nil, err
+	result := s.DB.Model(&group).Select("name", "description").Updates(&group)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, gorm.ErrRecordNotFound
 	}
 
 	return &group, nil
+}
+
+func (s *GroupsStore) DeleteOwned(groupID, userID int64) error {
+	return s.DB.Transaction(func(tx *gorm.DB) error {
+		var group models.Group
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&group, groupID).Error; err != nil {
+			return err
+		}
+		if group.UserID == nil || *group.UserID != userID {
+			return ErrGroupNotOwned
+		}
+
+		if err := tx.Model(&models.User{}).
+			Where("id = ? AND favorite_group_id = ?", userID, groupID).
+			UpdateColumn("favorite_group_id", nil).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", userID).Delete(&group).Error
+	})
 }
 
 func (s *GroupsStore) RemoveWord(groupID, wordID int64) error {

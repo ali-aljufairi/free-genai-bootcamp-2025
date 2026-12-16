@@ -28,7 +28,7 @@ export function IdlePanel({
         <div className="min-w-0" aria-live="polite">
           <p className="text-sm font-semibold text-[var(--sun)] sm:text-base">Try saying</p>
           <p
-            className="my-2 text-xl leading-relaxed font-semibold text-pretty sm:text-2xl lg:text-3xl"
+            className="my-2 text-xl leading-relaxed font-semibold text-pretty sm:text-2xl lg:text-3xl [&_rt]:text-[length:max(0.75rem,0.53em)] [&_rt]:text-[var(--paper)]"
             lang="ja"
           >
             <ReadingText text={assistant.example} />

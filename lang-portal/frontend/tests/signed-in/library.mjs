@@ -5,6 +5,80 @@ import { button, inspect, link, visit } from "./browser.mjs"
 const calls = (page) => page.evaluate(() => window.calls)
 const heading = (page, name) => page.getByRole("heading", { name, exact: true })
 
+async function deleteGroup(page) {
+  await page.emulateMedia({ colorScheme: "dark" })
+  await visit(page, "/vocabulary?type=both")
+  for (const term of ["空", "山"]) await expect(button(page, "Saved to Favorites · " + term)).toBeDisabled()
+  await page.evaluate(() => history.pushState(null, "", "/groups"))
+  await link(page, "Manage Favorites").click()
+  await expect(button(page, "Clear favorite group · Favorites")).toHaveAttribute("aria-pressed", "true")
+
+  const trigger = button(page, "Delete group")
+  const dialog = page.getByRole("alertdialog", { name: "Delete Favorites?" })
+  const confirm = button(dialog, "Delete group")
+  await trigger.click()
+  await expect(dialog).toContainText("Your words, kanji and study progress will be kept.")
+  await expect(button(dialog, "Cancel")).toBeFocused()
+  await button(dialog, "Cancel").click()
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  const deletes = async () => (await calls(page)).filter(({ method }) => method === "delete")
+  assert.equal((await deletes()).length, 0)
+
+  await trigger.click()
+  await confirm.click()
+  await expect(dialog.getByRole("alert")).toHaveText("Couldn’t delete this group. Try again.")
+  await expect(page.locator("main h2", { hasText: "Favorites" })).toBeAttached()
+  const before = (await calls(page)).length
+  await confirm.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(heading(page, "Create your first group")).toBeVisible()
+  assert.equal(new URL(page.url()).search, "")
+  assert.deepEqual(
+    (await deletes()).map(({ path }) => path),
+    Array(2).fill("/api/langportal/groups/111"),
+  )
+  for (const path of ["/api/langportal/groups", "/api/langportal/users/me"]) {
+    await expect
+      .poll(async () =>
+        (await calls(page)).slice(before).some((call) => call.method === "get" && call.path === path),
+      )
+      .toBe(true)
+  }
+
+  const receipt = page.getByRole("listitem").filter({ hasText: "Group deleted" })
+  const checkToast = async (theme, background, foreground, border) => {
+    await expect(receipt).toBeVisible()
+    await expect(receipt.locator("..")).toHaveAttribute("data-sonner-theme", theme)
+    await expect(receipt).toHaveCSS("background-color", background)
+    await expect(receipt).toHaveCSS("color", foreground)
+    await expect(receipt).toHaveCSS("border-top-color", border)
+  }
+  await checkToast("light", "rgb(255, 255, 255)", "rgb(16, 33, 60)", "rgb(0, 115, 77)")
+  await page.emulateMedia({ colorScheme: "light" })
+  await button(page, "Switch light or dark theme").click()
+  await checkToast("dark", "rgb(29, 32, 35)", "rgb(246, 248, 255)", "rgb(101, 220, 173)")
+  await button(receipt, "Close toast").click()
+  await page.evaluate(() => history.pushState(null, "", "/vocabulary?type=both"))
+  for (const term of ["空", "山"]) await expect(button(page, "Save to Favorites · " + term)).toBeEnabled()
+  for (const path of ["/api/langportal/words/search?", "/api/langportal/kanji?"]) {
+    assert.ok(
+      (await calls(page))
+        .slice(before)
+        .some(
+          (call) => call.method === "get" && call.path.startsWith(path) && !call.path.includes("group_id"),
+        ),
+    )
+  }
+  const after = (await calls(page)).length
+  await page.evaluate(() => history.pushState(null, "", "/groups?group=111"))
+  await expect(heading(page, "Group unavailable")).toBeVisible()
+  assert.equal(
+    (await calls(page)).slice(after).some(({ path }) => path.includes("group_id=111")),
+    false,
+  )
+}
+
 async function manageFreeGroup(page) {
   await visit(page, "/groups")
   await expect(heading(page, "Couldn’t load your groups")).toBeVisible()
@@ -358,6 +432,11 @@ async function grammarFormatting(page) {
 }
 
 export const libraryCases = [
+  [
+    "delete confirmation, recovery, cache refresh and app-themed toasts",
+    { failOnce: ["delete groups/111"] },
+    deleteGroup,
+  ],
   ["grammar patterns, footnotes and usage paragraphs", { grammarSamples }, grammarFormatting],
   [
     "free group management, favorite rollback and removal retry",

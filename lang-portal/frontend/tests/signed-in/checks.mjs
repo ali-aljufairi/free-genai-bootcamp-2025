@@ -490,6 +490,46 @@ async function changedSettings(page) {
   await expect(page.getByLabel("Session length")).toHaveValue("5")
 }
 
+async function conversationRuby(page) {
+  if (page.viewportSize().width < 640) await page.setViewportSize({ width: 320, height: 844 })
+  await visit(page, "/study/companion-study/fixture")
+  const reading = page.locator("main ruby rt").filter({ hasText: "しゅうまつ" })
+  await expect(reading).toBeVisible()
+  const measure = () =>
+    reading.evaluate((rt) => {
+      let card = rt.parentElement
+      while (card && getComputedStyle(card).backgroundColor === "rgba(0, 0, 0, 0)") card = card.parentElement
+      const luminance = (rgb) =>
+        rgb
+          .match(/\d+/g)
+          .map((value) => Number(value) / 255)
+          .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, channel, i) => sum + channel * [0.2126, 0.7152, 0.0722][i], 0)
+      const style = getComputedStyle(rt)
+      const colors = [style.color, getComputedStyle(card).backgroundColor].map(luminance)
+      const main = rt.closest("main")
+      return {
+        contrast: (Math.max(...colors) + 0.05) / (Math.min(...colors) + 0.05),
+        size: Number.parseFloat(style.fontSize),
+        overflow: main.scrollWidth - main.clientWidth,
+      }
+    })
+  for (const theme of ["light", "dark"]) {
+    await expect(page.locator("html")).toHaveClass(new RegExp(theme))
+    await page.evaluate(() => (document.documentElement.style.fontSize = "100%"))
+    const regular = await measure()
+    assert.ok(regular.contrast >= 4.5, `${theme} at 100%: ${regular.contrast}`)
+    assert.ok(regular.size >= 12)
+    assert.ok(regular.overflow <= 1)
+    await page.evaluate(() => (document.documentElement.style.fontSize = "150%"))
+    const enlarged = await measure()
+    assert.ok(enlarged.contrast >= 4.5, `${theme} at 150%: ${enlarged.contrast}`)
+    assert.ok(enlarged.size >= regular.size * 1.49)
+    assert.ok(enlarged.overflow <= 1)
+    if (theme === "light") await button(page, "Switch light or dark theme").click()
+  }
+}
+
 test("offline signed-in components", async (t) => {
   const assets = await buildAssets()
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
@@ -499,6 +539,7 @@ test("offline signed-in components", async (t) => {
     ...trialChecks,
     ...onboardingCases,
     ...libraryCases,
+    ["Conversation furigana contrast in both themes at default and larger text sizes", {}, conversationRuby],
     [
       "hidden translations, explicit reveal and required answer choices",
       { hideEnglish: true },

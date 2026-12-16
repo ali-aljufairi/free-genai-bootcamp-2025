@@ -1,11 +1,13 @@
 package group
 
 import (
+	"errors"
 	"lang-portal/internal/repositories"
 	"lang-portal/internal/services"
 	"strconv"
 
 	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
 )
 
 type GroupHandler struct {
@@ -92,6 +94,30 @@ func (h *GroupHandler) UpdateGroup(c *fiber.Ctx) error {
 	}
 
 	return c.JSON(group)
+}
+
+func (h *GroupHandler) DeleteGroup(c *fiber.Ctx) error {
+	userID, ok := c.Locals("user_id").(int64)
+	if !ok || userID == 0 {
+		return c.Status(401).JSON(fiber.Map{"error": "User not authenticated"})
+	}
+
+	groupID, err := strconv.ParseInt(c.Params("id"), 10, 32)
+	if err != nil || groupID <= 0 {
+		return c.Status(400).JSON(fiber.Map{"error": "Invalid group ID"})
+	}
+
+	err = h.Service.DeleteGroup(groupID, userID)
+	switch {
+	case err == nil:
+		return c.SendStatus(fiber.StatusNoContent)
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return c.Status(404).JSON(fiber.Map{"error": "Group not found"})
+	case errors.Is(err, repositories.ErrGroupNotOwned):
+		return c.Status(403).JSON(fiber.Map{"error": repositories.ErrGroupNotOwned.Error()})
+	default:
+		return c.Status(500).JSON(fiber.Map{"error": "Failed to delete group"})
+	}
 }
 
 func (h *GroupHandler) AddWord(c *fiber.Ctx) error {

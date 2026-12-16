@@ -60,6 +60,7 @@ async function bundle(output) {
           new webpack.optimize.LimitChunkCountPlugin({ maxChunks: 1 }),
           new webpack.DefinePlugin({
             "process.env.NEXT_PUBLIC_APP_URL": JSON.stringify("https://sorami.invalid"),
+            "process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY": JSON.stringify(""),
           }),
         ],
         optimization: { minimize: false },

@@ -34,7 +34,15 @@ func (s *GroupsService) UpdateGroup(groupID int64, name string, description *str
 		return nil, errors.New("not authorized to modify this group")
 	}
 
-	return s.Store.Update(groupID, name, description)
+	updated, err := s.Store.Update(groupID, name, description)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, errors.New("group not found")
+	}
+	return updated, err
+}
+
+func (s *GroupsService) DeleteGroup(groupID, userID int64) error {
+	return s.Store.DeleteOwned(groupID, userID)
 }
 
 func (s *GroupsService) AddWord(groupID, wordID, userID int64) error {

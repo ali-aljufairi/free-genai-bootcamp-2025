@@ -104,7 +104,12 @@ export function library(user, created_at) {
     if (!match) return
     const [, id, kind, item] = match
     const group = groups.find((row) => row.id === Number(id))
-    if (!group) throw new ApiError("Not yours", { status: 403 })
+    if (!group) throw new ApiError("Group not found", { status: 404 })
+    if (!kind && method === "delete") {
+      groups.splice(groups.indexOf(group), 1)
+      if (user.favorite_group_id === group.id) user.favorite_group_id = null
+      return { success: true }
+    }
     if (!kind && method === "put") {
       Object.assign(group, payload)
       return { ...group }
