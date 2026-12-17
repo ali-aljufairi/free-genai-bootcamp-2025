@@ -157,10 +157,10 @@ function LearningForm({ saved }: { saved: UserSettings }) {
         {voice && (
           <div className={styles.row}>
             <div>
-              <label htmlFor="openai-voice">Try OpenAI pronunciation</label>
+              <label htmlFor="openai-voice">Natural pronunciation</label>
               <p id="voice-help">
-                On this device, send the Japanese words and example sentences you play to OpenAI for
-                AI-generated speech. Recordings play first. Your device voice takes over if needed.
+                Play words and example sentences in a natural voice on this device. The Japanese you play is
+                sent to OpenAI. Recordings play first.
               </p>
             </div>
             <Switch

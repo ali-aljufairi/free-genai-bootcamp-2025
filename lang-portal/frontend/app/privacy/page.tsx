@@ -112,9 +112,9 @@ const sections = [
           stop sharing it at any time without deleting your progress.
         </p>
         <p>
-          If you turn on OpenAI pronunciation in Learning preferences, Sorami sends the Japanese text you play
-          to OpenAI to generate speech when a saved recording isn’t available. Sorami may keep that audio in
-          server memory for up to five minutes for replay by your account. You can turn off this option on
+          If you turn on Natural pronunciation in Learning preferences, Sorami sends the Japanese text you
+          play to OpenAI to generate speech when a saved recording isn’t available. Sorami may keep that audio
+          in server memory for up to five minutes for replay by your account. You can turn off this option on
           each device.
         </p>
         <p>

@@ -36,16 +36,15 @@ export async function pronunciation(page) {
     }
   })
   await visit(page, "/settings/learning")
-  const toggle = page.getByRole("switch", { name: "Try OpenAI pronunciation" })
+  const toggle = page.getByRole("switch", { name: "Natural pronunciation" })
   await expect(toggle).not.toBeChecked()
-  await expect(toggle).toHaveAccessibleDescription(/AI-generated speech/)
+  await expect(toggle).toHaveAccessibleDescription(/sent to OpenAI/)
   await toggle.press("Space")
   await expect(toggle).toBeChecked()
   await inspect(page)
 
   await visit(page, "/grammar/71")
   const play = button(page, "Play audio").first()
-  await expect(play).toHaveAccessibleDescription("AI-generated pronunciation by OpenAI")
   await play.press("Enter")
   await expect.poll(() => page.evaluate(() => window.played)).toMatch(/^blob:/)
   assert.deepEqual(await page.evaluate(() => window.requests), [{ text: "山です。" }])

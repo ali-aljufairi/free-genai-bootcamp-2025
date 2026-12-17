@@ -49,11 +49,9 @@ export default function Listen({ slug, index, term }: { slug: string; index: num
         onClick={toggle}
         className={styles.audio}
         aria-label={(playing ? "Pause " : "Hear ") + term}
-        aria-description="AI-generated pronunciation"
         title={playing ? "Pause pronunciation" : "Listen to the pronunciation"}
       >
-        {playing ? <Pause size={21} /> : <Volume2 size={21} />}
-        AI voice
+        {playing ? <Pause size={21} aria-hidden /> : <Volume2 size={21} aria-hidden />}
       </button>
       {error && <small role="status">Audio unavailable. Try again.</small>}
     </>

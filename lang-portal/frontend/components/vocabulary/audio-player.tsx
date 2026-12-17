@@ -113,8 +113,7 @@ export function AudioPlayer({ audioPath, text, className }: AudioPlayerProps) {
       )}
       onClick={play}
       aria-label={label}
-      aria-description={aiVoice ? "AI-generated pronunciation by OpenAI" : undefined}
-      title={aiVoice && !active ? "Play AI-generated pronunciation by OpenAI" : label}
+      title={label}
       aria-pressed={active}
       disabled={!audioPath && !text}
     >
